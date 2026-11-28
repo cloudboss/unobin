@@ -568,14 +568,12 @@ func TestCredentialOnlyConfigurationChangePersistsWithoutMutation(t *testing.T) 
 	require.NoError(t, err)
 	step := findStep(t, plan, "resource.x")
 	require.Equal(t, DecisionNoOp, step.Decision)
-	require.Equal(t,
-		map[string]any{"endpoint": "https://create.example"},
-		step.PriorConfiguration,
-	)
-	require.Equal(t,
-		map[string]any{"endpoint": "https://current.example"},
-		step.Configuration,
-	)
+	priorCfg, err := step.PriorConfiguration.PublicMap()
+	require.NoError(t, err)
+	require.Equal(t, map[string]any{"endpoint": "https://create.example"}, priorCfg)
+	curCfg, err := step.Configuration.PublicMap()
+	require.NoError(t, err)
+	require.Equal(t, map[string]any{"endpoint": "https://current.example"}, curCfg)
 
 	_, err = planAndApplyExisting(exec, plan)
 	require.NoError(t, err)
@@ -585,10 +583,9 @@ func TestCredentialOnlyConfigurationChangePersistsWithoutMutation(t *testing.T) 
 
 	snap, err := store.Current()
 	require.NoError(t, err)
-	require.Equal(t,
-		map[string]any{"endpoint": "https://current.example"},
-		snap.Find("resource.x").Configuration,
-	)
+	savedCfg, err := snap.Find("resource.x").Configuration.PublicMap()
+	require.NoError(t, err)
+	require.Equal(t, map[string]any{"endpoint": "https://current.example"}, savedCfg)
 }
 
 func TestSelectedConfigurationChangeReplacesResource(t *testing.T) {

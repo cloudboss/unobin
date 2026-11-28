@@ -180,7 +180,7 @@ type PlanStep struct {
 
 	Decision         Decision            `json:"decision"`
 	Inputs           map[string]any      `json:"inputs,omitempty"`
-	Configuration    map[string]any      `json:"configuration,omitempty"`
+	Configuration    *state.Projection   `json:"configuration,omitempty"`
 	UnresolvedInputs map[string][]string `json:"unresolved-inputs,omitempty"`
 
 	// DeferredConfig names the library-config node whose pending evaluation
@@ -188,12 +188,12 @@ type PlanStep struct {
 	// configuration resolves, before selecting a permitted operation.
 	DeferredConfig string `json:"deferred-config,omitempty"`
 
-	// PriorInputs is the body the last apply evaluated, recorded so the plan
+	// PriorInputs is the body the last apply evaluated, so the plan
 	// can show a changed field as `old -> new` rather than the new value
 	// alone. Nil for a create, where there is no prior to compare against.
 	PriorInputs map[string]any `json:"prior-inputs,omitempty"`
-	// PriorConfiguration is the configuration recorded with the prior target.
-	PriorConfiguration map[string]any `json:"prior-configuration,omitempty"`
+	// PriorConfiguration is the durable configuration projection saved with the prior target.
+	PriorConfiguration *state.Projection `json:"prior-configuration,omitempty"`
 
 	PriorBinding    *state.Binding `json:"prior-binding,omitempty"`
 	PriorOutputs    map[string]any `json:"prior-outputs,omitempty"`
@@ -404,7 +404,7 @@ func (e *Executor) Plan(ctx context.Context) (*Plan, error) {
 				Inputs:             prior.Inputs,
 				PriorInputs:        prior.Inputs,
 				PriorOutputs:       prior.Outputs,
-				PriorConfiguration: prior.Configuration,
+				PriorConfiguration: prior.Configuration.Clone(),
 				DependsOn:          prior.DependsOn,
 				SensitiveInputs:    prior.SensitiveInputs,
 				SensitiveOutputs:   prior.SensitiveOutputs,
@@ -497,10 +497,14 @@ func (e *Executor) readDestroyTarget(
 	if err != nil {
 		return false, err
 	}
+	priorConfig, err := step.PriorConfiguration.PublicMap()
+	if err != nil {
+		return false, err
+	}
 	prior := resourcePrior{
 		Inputs:        step.PriorInputs,
 		Outputs:       step.PriorOutputs,
-		Configuration: step.PriorConfiguration,
+		Configuration: priorConfig,
 	}
 	observed, err := e.readObserved(ctx, rt, alias, cfg, prior)
 	if errors.Is(err, ErrNotFound) {
@@ -851,6 +855,11 @@ func (e *Executor) planConfigNode(rs *runState, n *Node, address string) (*PlanS
 	if err != nil {
 		return nil, diagnostic.Context(address, err)
 	}
+	proj, err := durableProjection(value)
+	if err != nil {
+		return nil, diagnostic.Context(address, err)
+	}
+	step.Configuration = &proj
 	if value.kind == valueObject && !value.pendingDomain {
 		inputs, err := value.displayMap()
 		if err != nil {
@@ -1130,7 +1139,7 @@ func (e *Executor) planOneResource(
 	if config, pending := e.pendingInternalConfig(rs, n, addr); pending {
 		step.DeferredConfig = config
 	} else {
-		configuration, err := e.configurationInputFor(rs, n, addr)
+		configuration, err := e.configurationProjectionFor(rs, n, addr)
 		if err != nil {
 			return nil, err
 		}
@@ -1140,7 +1149,11 @@ func (e *Executor) planOneResource(
 		step.Decision = DecisionCreate
 		return step, nil
 	}
-	step.PriorConfiguration = cloneMap(prior.Configuration)
+	step.PriorConfiguration = prior.Configuration.Clone()
+	priorConfig, err := prior.Configuration.PublicMap()
+	if err != nil {
+		return nil, err
+	}
 	inputs := withoutPending(display, unresolved)
 	priorBinding := bindingFromEntry(prior)
 	bindingChanged := !sameBinding(priorBinding, step.Binding)
@@ -1199,7 +1212,7 @@ func (e *Executor) planOneResource(
 			Inputs:        priorInputs,
 			Outputs:       migrated.Outputs,
 			Observed:      migrated.Outputs,
-			Configuration: prior.Configuration,
+			Configuration: priorConfig,
 		})
 		if err != nil {
 			return nil, err
@@ -1245,7 +1258,7 @@ func (e *Executor) planOneResource(
 		prior: resourcePrior{
 			Inputs:        priorInputs,
 			Outputs:       migrated.Outputs,
-			Configuration: prior.Configuration,
+			Configuration: priorConfig,
 		},
 		inputsSame:      inputsSame,
 		fallbackBinding: fallbackBinding(bindingChanged, implementationChanged, priorBinding),

@@ -15,10 +15,12 @@ import (
 
 func TestSnapshotNormalizationPreservesPayloads(t *testing.T) {
 	snapshot := state.NewSnapshot(state.FactoryInfo{ContentRevision: "abcdef123456"}, "dev")
+	cfgProj, err := state.ProjectPublicMap(map[string]any{"token": "content-revision abcdef123456"})
+	require.NoError(t, err)
 	snapshot.Entries = []*state.Entry{{
 		Address: "resource.item", Category: "resource",
 		Binding:       &state.Binding{Alias: "example", Export: "item"},
-		Configuration: map[string]any{"token": "content-revision abcdef123456"},
+		Configuration: cfgProj,
 		Inputs:        map[string]any{"name": "item"}, Outputs: map[string]any{"id": "first"},
 		DependsOn: []string{"resource.parent"},
 	}}
@@ -57,7 +59,9 @@ func TestSnapshotNormalizationPreservesPayloads(t *testing.T) {
 	files["intermediate.json"] = first
 	require.ErrorContains(t, compareFileGoldens(dir, goldens, files, false), "differs from golden")
 	snapshot.Entries[0].Outputs["id"] = "first"
-	snapshot.Entries[0].Configuration["token"] = "changed"
+	changedCfg, err := state.ProjectPublicMap(map[string]any{"token": "changed"})
+	require.NoError(t, err)
+	snapshot.Entries[0].Configuration = changedCfg
 	assert.NotEqual(t, first, write())
 }
 

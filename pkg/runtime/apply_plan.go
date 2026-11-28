@@ -288,6 +288,9 @@ func (e *Executor) applyAction(ctx context.Context, rs *runState, step *PlanStep
 		hash = t.Hash
 	}
 
+	if err := e.ensureNextScopes(rs, step.Address); err != nil {
+		return err
+	}
 	rs.upsertNext(&state.Entry{
 		Address:          step.Address,
 		Composite:        false,
@@ -330,16 +333,21 @@ func (e *Executor) applyResource(
 			step.Address, diffFields(planned, applied, step.SensitiveInputs))
 	}
 	cfg := e.configFor(rs, prep.node, step.Address)
-	configuration, err := e.configurationInputFor(rs, prep.node, step.Address)
+	configuration, err := e.configurationProjectionFor(rs, prep.node, step.Address)
 	if err != nil {
 		return err
 	}
-	if step.DeferredConfig == "" && !sameInputs(step.Configuration, configuration) {
-		return fmt.Errorf(
-			"resource %s configuration changed since the plan was computed; plan again\n%s",
-			step.Address,
-			diffFields(step.Configuration, configuration, nil),
-		)
+	if step.DeferredConfig == "" {
+		if err := compareConfigurationProjections(step.Configuration, configuration); err != nil {
+			return fmt.Errorf(
+				"resource %s configuration changed since the plan was computed; plan again\n%s",
+				step.Address, err,
+			)
+		}
+	}
+	priorConfig, err := step.PriorConfiguration.PublicMap()
+	if err != nil {
+		return err
 	}
 	if step.Decision != DecisionCreate {
 		missing := false
@@ -357,7 +365,7 @@ func (e *Executor) applyResource(
 			}
 			observed, err := e.readObserved(ctx, readRT, readAlias, readCfg, resourcePrior{
 				Inputs: step.PriorInputs, Outputs: step.PriorOutputs,
-				Configuration: step.PriorConfiguration,
+				Configuration: priorConfig,
 			})
 			if err != nil && !errors.Is(err, ErrNotFound) {
 				return diagnostic.Context("deferred read", err)
@@ -419,7 +427,7 @@ func (e *Executor) applyResource(
 			Inputs:        step.PriorInputs,
 			Outputs:       step.PriorOutputs,
 			Observed:      step.ObservedOutputs,
-			Configuration: step.PriorConfiguration,
+			Configuration: priorConfig,
 		})
 		if err != nil {
 			return diagnostic.Context("update", err)
@@ -466,7 +474,7 @@ func (e *Executor) applyResource(
 		prior := resourcePrior{
 			Inputs:        step.PriorInputs,
 			Outputs:       step.PriorOutputs,
-			Configuration: step.PriorConfiguration,
+			Configuration: priorConfig,
 		}
 		observed, readErr := e.readObserved(
 			ctx,
@@ -529,6 +537,9 @@ func (e *Executor) applyResource(
 	); err != nil {
 		return err
 	}
+	if err := e.ensureNextScopes(rs, step.Address); err != nil {
+		return err
+	}
 	rs.upsertNext(&state.Entry{
 		Address:          step.Address,
 		Composite:        false,
@@ -583,11 +594,15 @@ func (e *Executor) reclassifyResourceApply(
 	if step.PriorBinding != nil && !sameBinding(step.PriorBinding, step.Binding) {
 		return DecisionReplace, []string{"binding"}, nil
 	}
+	priorConfig, err := step.PriorConfiguration.PublicMap()
+	if err != nil {
+		return "", nil, err
+	}
 	prior, err := e.resolveResourcePrior(resourcePrior{
 		Inputs:        step.PriorInputs,
 		Outputs:       step.PriorOutputs,
 		Observed:      step.ObservedOutputs,
-		Configuration: step.PriorConfiguration,
+		Configuration: priorConfig,
 	})
 	if err != nil {
 		return "", nil, err
@@ -659,10 +674,14 @@ func (e *Executor) applyDestroy(ctx context.Context, rs *runState, step *PlanSte
 	if err != nil {
 		return err
 	}
+	priorConfig, err := step.PriorConfiguration.PublicMap()
+	if err != nil {
+		return err
+	}
 	prior := resourcePrior{
 		Inputs:        step.PriorInputs,
 		Outputs:       step.PriorOutputs,
-		Configuration: step.PriorConfiguration,
+		Configuration: priorConfig,
 	}
 	observed, readErr := e.readObserved(
 		ctx,
@@ -704,6 +723,7 @@ func (e *Executor) applyDestroy(ctx context.Context, rs *runState, step *PlanSte
 	rs.mu.Lock()
 	defer rs.mu.Unlock()
 	rs.removeNext(step.Address)
+	pruneUnusedScopes(rs.next)
 	_, err = e.persist(rs)
 	return err
 }
@@ -716,6 +736,7 @@ func (e *Executor) removeRecord(rs *runState, step *PlanStep) error {
 	rs.mu.Lock()
 	defer rs.mu.Unlock()
 	rs.removeNext(step.Address)
+	pruneUnusedScopes(rs.next)
 	_, err := e.persist(rs)
 	return err
 }
@@ -819,6 +840,9 @@ func (e *Executor) applyData(ctx context.Context, rs *runState, step *PlanStep) 
 	if err := seedScopeValue(
 		prep.parent, prep.node.Category(), prep.node.Address, prep.instKey, attrs,
 	); err != nil {
+		return err
+	}
+	if err := e.ensureNextScopes(rs, step.Address); err != nil {
 		return err
 	}
 	rs.upsertNext(&state.Entry{

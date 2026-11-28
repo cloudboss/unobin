@@ -68,11 +68,18 @@ func (e *Executor) scopeBoundary(
 	if rs.scopeSnapshot == nil {
 		return nil, fmt.Errorf("composite %s: boundary node not in DAG", address)
 	}
-	entry := rs.scopeSnapshot.find(address)
-	if entry == nil || !entry.Composite {
+	var category Category
+	var binding *state.Binding
+	if sc := rs.scopeSnapshot.snapshot.FindScope(address); sc != nil {
+		category = Category(sc.Category)
+		binding = sc.Binding
+	} else if entry := rs.scopeSnapshot.find(address); entry != nil && entry.Composite {
+		category = Category(entry.Category)
+		binding = entry.Binding
+	} else {
 		return nil, fmt.Errorf("composite %s: boundary entry not in state", address)
 	}
-	alias, export, ok := entryBindingParts(entry)
+	alias, export, ok := bindingParts(binding)
 	if !ok {
 		return nil, fmt.Errorf("composite %s: missing binding", address)
 	}
@@ -80,7 +87,6 @@ func (e *Executor) scopeBoundary(
 	if library == nil {
 		return nil, fmt.Errorf("composite %s: library %q is not imported", address, alias)
 	}
-	category := Category(entry.Category)
 	composite := library.Composite(category, export)
 	if composite == nil || composite.SyntaxBody == nil {
 		return nil, fmt.Errorf("composite %s: library %s has no %s %q",
@@ -100,7 +106,15 @@ func (e *Executor) stateScopeInputs(
 	rs *runState, boundary *Node, address string, parent *EvalContext,
 ) (*evaluatedValue, error) {
 	saved := map[string]any{}
-	if entry := rs.scopeSnapshot.find(address); entry != nil {
+	if sc := rs.scopeSnapshot.snapshot.FindScope(address); sc != nil && sc.Arguments != nil {
+		pub, err := sc.Arguments.PublicMap()
+		if err != nil {
+			return nil, err
+		}
+		if pub != nil {
+			saved = pub
+		}
+	} else if entry := rs.scopeSnapshot.find(address); entry != nil {
 		saved = entry.Inputs
 	}
 	if boundary.Body == nil {

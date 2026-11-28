@@ -111,6 +111,13 @@ func (e *Executor) Refresh(ctx context.Context) (result *RefreshResult, err erro
 		res.Refreshed++
 	}
 	rs.nextEntries = nil
+	if len(rs.prior.Scopes) > 0 {
+		rs.next.Scopes = make([]*state.Scope, 0, len(rs.prior.Scopes))
+		for _, sc := range rs.prior.Scopes {
+			rs.next.Scopes = append(rs.next.Scopes, cloneScope(sc))
+		}
+		pruneUnusedScopes(rs.next)
+	}
 	rs.next.Outputs = rs.prior.Outputs
 
 	rev, err := e.persist(rs)
@@ -147,10 +154,14 @@ func (e *Executor) refreshLeaf(
 	if err != nil {
 		return nil, false, err
 	}
+	priorConfig, err := ent.Configuration.PublicMap()
+	if err != nil {
+		return nil, false, err
+	}
 	observed, err := e.readObserved(ctx, rt, alias, cfg, resourcePrior{
 		Inputs:        migrated.Inputs,
 		Outputs:       migrated.Outputs,
-		Configuration: ent.Configuration,
+		Configuration: priorConfig,
 	})
 	if errors.Is(err, ErrNotFound) {
 		return nil, true, nil
@@ -169,7 +180,7 @@ func (e *Executor) refreshLeaf(
 		TriggerHash:      ent.TriggerHash,
 		Inputs:           migrated.Inputs,
 		Outputs:          observed,
-		Configuration:    cloneMap(ent.Configuration),
+		Configuration:    ent.Configuration.Clone(),
 		DependsOn:        ent.DependsOn,
 	}, false, nil
 }

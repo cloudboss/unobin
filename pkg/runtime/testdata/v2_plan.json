@@ -1,0 +1,46 @@
+{
+  "format-version": 2,
+  "factory": {
+    "name": "legacy-factory",
+    "version": "v1.0.0",
+    "content-revision": "abc123def456"
+  },
+  "stack": "prod",
+  "state-rev": "rev-1",
+  "generated-at": "2026-06-01T00:00:00Z",
+  "inputs": {
+    "env": "prod"
+  },
+  "steps": [
+    {
+      "address": "resource.server",
+      "node-kind": "resource",
+      "binding": {
+        "alias": "cloud",
+        "library-path": "example.com/cloud",
+        "kind": "server"
+      },
+      "decision": "update",
+      "inputs": {
+        "name": "web-2"
+      },
+      "configuration": {
+        "region": "us-east-1",
+        "retries": 3
+      },
+      "prior-inputs": {
+        "name": "web-1"
+      },
+      "prior-configuration": {
+        "region": "us-east-1",
+        "retries": 2
+      },
+      "prior-outputs": {
+        "id": "srv-1"
+      },
+      "observed-outputs": {
+        "id": "srv-1"
+      }
+    }
+  ]
+}

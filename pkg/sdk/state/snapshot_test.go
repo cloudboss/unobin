@@ -28,7 +28,12 @@ func sampleSnapshot() *Snapshot {
 				SchemaVersion: 1,
 				Inputs:        map[string]any{"cidr-block": "10.0.0.0/16"},
 				Outputs:       map[string]any{"id": "vpc-abc"},
-				Configuration: map[string]any{"region": "us-east-1"},
+				Configuration: &Projection{
+					Kind: ProjectionObject,
+					Members: map[string]Projection{
+						"region": {Kind: ProjectionKnown, Type: "string", Value: "us-east-1"},
+					},
+				},
 			},
 			{
 				Address:   "resource.web",
@@ -59,7 +64,12 @@ func TestSnapshotPreservesLargeIntegers(t *testing.T) {
 	entry.Inputs = map[string]any{"object": map[string]any{
 		"sizes": []any{size, -size, int64(math.MaxInt64), int64(math.MinInt64)},
 	}}
-	entry.Configuration = map[string]any{"generation": size}
+	entry.Configuration = &Projection{
+		Kind: ProjectionObject,
+		Members: map[string]Projection{
+			"generation": {Kind: ProjectionKnown, Type: "integer", Value: size},
+		},
+	}
 	entry.Outputs = map[string]any{"size": size, "ratio": 0.25}
 	snapshot := sampleSnapshot()
 	snapshot.Entries = []*Entry{entry}
@@ -178,7 +188,7 @@ func TestSnapshotJSONShape(t *testing.T) {
 	require.NoError(t, err)
 	out := string(b)
 	require.True(t, strings.HasSuffix(out, "\n"))
-	require.Contains(t, out, `"format-version": 2`)
+	require.Contains(t, out, `"format-version": 3`)
 	require.Contains(t, out, `"address": "resource.main"`)
 	require.Contains(t, out, `"composite": false`)
 	require.Contains(t, out, `"composite": true`)
@@ -189,11 +199,11 @@ func TestSnapshotJSONShape(t *testing.T) {
 	require.Contains(t, out, `"library-path": "example.com/aws"`)
 	require.Contains(t, out, `"kind": "vpc"`)
 	require.Contains(t, out, `"configuration": {`)
-	require.Contains(t, out, `"region": "us-east-1"`)
+	require.Contains(t, out, `"region": {`)
+	require.Contains(t, out, `"value": "us-east-1"`)
 	require.NotContains(t, out, `"node-kind":`)
 	require.NotContains(t, out, `"selector":`)
 	require.NotContains(t, out, `"export":`)
-	require.NotContains(t, out, `"type":`)
 	require.NotContains(t, out, `"kind": "resource"`)
 	require.NotContains(t, out, `"library-type"`)
 }

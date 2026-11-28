@@ -124,17 +124,39 @@ func (e *Executor) configFor(rs *runState, n *Node, address string) any {
 	return emptyDecodedConfig(e.librariesFor(n)[n.Alias])
 }
 
-func (e *Executor) configurationInputFor(
+func (e *Executor) configurationProjectionFor(
 	rs *runState, n *Node, address string,
-) (map[string]any, error) {
+) (*state.Projection, error) {
 	if addr, ok := e.configurationAddress(address, n.Alias); ok {
 		value, ok := rs.operation.internalConfigurationInput(addr)
 		if !ok || value == nil {
 			return nil, fmt.Errorf("library config %s has not been evaluated", addr)
 		}
-		return value.ordinaryMap()
+		proj, err := durableProjection(value)
+		if err != nil {
+			return nil, err
+		}
+		return &proj, nil
 	}
-	return mapify(emptyDecodedConfig(e.librariesFor(n)[n.Alias])), nil
+	return state.ProjectPublicMap(mapify(emptyDecodedConfig(e.librariesFor(n)[n.Alias])))
+}
+
+func compareConfigurationProjections(planned, actual *state.Projection) error {
+	empty := func(p *state.Projection) bool {
+		return p == nil || (p.Kind == state.ProjectionObject && len(p.Members) == 0)
+	}
+	if empty(planned) && empty(actual) {
+		return nil
+	}
+	left := state.Projection{Kind: state.ProjectionObject, Members: map[string]state.Projection{}}
+	if planned != nil {
+		left = *planned
+	}
+	right := state.Projection{Kind: state.ProjectionObject, Members: map[string]state.Projection{}}
+	if actual != nil {
+		right = *actual
+	}
+	return state.CompareProjections(left, right)
 }
 
 func emptyDecodedConfig(lib *Library) any {
@@ -445,7 +467,14 @@ func (e *Executor) prepareApplySnapshot(rs *runState) {
 
 func cloneSnapshot(s *state.Snapshot) *state.Snapshot {
 	out := state.NewSnapshot(s.Factory, s.Stack)
+	out.ImportedFormatVersion = s.ImportedFormatVersion
 	out.Outputs = cloneMap(s.Outputs)
+	if len(s.Scopes) > 0 {
+		out.Scopes = make([]*state.Scope, 0, len(s.Scopes))
+		for _, sc := range s.Scopes {
+			out.Scopes = append(out.Scopes, cloneScope(sc))
+		}
+	}
 	out.Entries = make([]*state.Entry, 0, len(s.Entries))
 	for _, ent := range s.Entries {
 		out.Entries = append(out.Entries, cloneEntry(ent))
@@ -453,16 +482,27 @@ func cloneSnapshot(s *state.Snapshot) *state.Snapshot {
 	return out
 }
 
+func cloneScope(sc *state.Scope) *state.Scope {
+	if sc == nil {
+		return nil
+	}
+	out := *sc
+	out.Binding = cloneBinding(sc.Binding)
+	out.Arguments = sc.Arguments.Clone()
+	return &out
+}
+
 func cloneEntry(ent *state.Entry) *state.Entry {
 	if ent == nil {
 		return nil
 	}
 	out := *ent
+	out.Binding = cloneBinding(ent.Binding)
 	out.SensitiveInputs = append([]string(nil), ent.SensitiveInputs...)
 	out.SensitiveOutputs = append([]string(nil), ent.SensitiveOutputs...)
 	out.Inputs = cloneMap(ent.Inputs)
 	out.Outputs = cloneMap(ent.Outputs)
-	out.Configuration = cloneMap(ent.Configuration)
+	out.Configuration = ent.Configuration.Clone()
 	out.DependsOn = append([]string(nil), ent.DependsOn...)
 	return &out
 }
@@ -515,6 +555,82 @@ func pruneStateEntries(snap *state.Snapshot, steps []PlanStep) {
 		}
 	}
 	snap.Entries = out
+	pruneUnusedScopes(snap)
+}
+
+func pruneUnusedScopes(snap *state.Snapshot) {
+	if snap == nil || len(snap.Scopes) == 0 {
+		return
+	}
+	needed := map[string]bool{}
+	for _, ent := range snap.Entries {
+		if ent.Composite {
+			needed[ent.Address] = true
+		}
+		for parent := DirectParent(ent.Address); parent != ""; parent = DirectParent(parent) {
+			needed[parent] = true
+		}
+	}
+	kept := snap.Scopes[:0]
+	for _, sc := range snap.Scopes {
+		if needed[sc.Address] {
+			kept = append(kept, sc)
+		}
+	}
+	if len(kept) == 0 {
+		snap.Scopes = nil
+		return
+	}
+	snap.Scopes = kept
+}
+
+func (e *Executor) ensureNextScopes(rs *runState, address string) error {
+	var ancestors []string
+	for parent := DirectParent(address); parent != ""; parent = DirectParent(parent) {
+		ancestors = append(ancestors, parent)
+	}
+	for i := len(ancestors) - 1; i >= 0; i-- {
+		scopeAddr := ancestors[i]
+		if rs.next.FindScope(scopeAddr) != nil {
+			continue
+		}
+		boundary := e.DAG.Nodes[declarationAddress(scopeAddr)]
+		if boundary == nil {
+			continue
+		}
+		scope := rs.composites[scopeAddr]
+		if err := e.upsertNextScope(rs, boundary, scopeAddr, scope); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (e *Executor) upsertNextScope(
+	rs *runState, boundary *Node, address string, scope *EvalContext,
+) error {
+	var argsProj *state.Projection
+	var err error
+	if scope != nil && scope.inputValue != nil && scope.inputValue.kind != valueNull {
+		proj, err := durableProjection(scope.inputValue)
+		if err != nil {
+			return err
+		}
+		argsProj = &proj
+	} else if scope != nil && scope.Inputs != nil {
+		argsProj, err = state.ProjectPublicMap(scope.Inputs)
+		if err != nil {
+			return err
+		}
+	}
+	rs.next.UpsertScope(&state.Scope{
+		Address:   address,
+		Parent:    DirectParent(address),
+		Category:  string(boundary.Category()),
+		Binding:   bindingForNode(boundary),
+		Arguments: argsProj,
+	})
+	return nil
 }
 
 // scopeMapForCategory returns the scope map a node's value belongs in,
@@ -571,6 +687,12 @@ func (e *Executor) finalizeComposite(
 	}
 	_, instKey := splitInstanceAddress(instAddr)
 	if err := seedScopeValue(parent, n.Category(), n.Address, instKey, outputValue); err != nil {
+		return err
+	}
+	if err := e.ensureNextScopes(rs, instAddr); err != nil {
+		return err
+	}
+	if err := e.upsertNextScope(rs, n, instAddr, scope); err != nil {
 		return err
 	}
 	rs.upsertNext(&state.Entry{

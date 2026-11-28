@@ -1,0 +1,53 @@
+{
+  "format-version": 2,
+  "factory": {
+    "name": "legacy-factory",
+    "version": "v1.0.0",
+    "content-revision": "abc123def456"
+  },
+  "stack": "prod",
+  "generated-at": "2026-06-01T00:00:00Z",
+  "entries": [
+    {
+      "address": "resource.app",
+      "category": "resource",
+      "composite": true,
+      "binding": {
+        "alias": "bundle",
+        "library-path": "example.com/bundle",
+        "kind": "app"
+      },
+      "inputs": {
+        "name": "web",
+        "replicas": 3
+      },
+      "outputs": {
+        "id": "app-1"
+      }
+    },
+    {
+      "address": "resource.app/resource.server",
+      "category": "resource",
+      "composite": false,
+      "binding": {
+        "alias": "cloud",
+        "library-path": "example.com/cloud",
+        "kind": "server"
+      },
+      "schema-version": 1,
+      "inputs": {
+        "name": "web"
+      },
+      "outputs": {
+        "id": "srv-1"
+      },
+      "configuration": {
+        "region": "us-east-1",
+        "retries": 2
+      }
+    }
+  ],
+  "outputs": {
+    "app-id": "app-1"
+  }
+}

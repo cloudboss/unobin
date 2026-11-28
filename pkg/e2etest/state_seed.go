@@ -1,7 +1,6 @@
 package e2etest
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -21,8 +20,8 @@ func seedState(workspace string, c CompiledCase) error {
 	if err != nil {
 		return fmt.Errorf("read state seed %s: %w", c.StateSeed, err)
 	}
-	var snap sdkstate.Snapshot
-	if err := json.Unmarshal(body, &snap); err != nil {
+	snap, err := sdkstate.DecodeSnapshot(body)
+	if err != nil {
 		return fmt.Errorf("decode state seed %s: %w", c.StateSeed, err)
 	}
 	if snap.Stack == "" {
@@ -43,7 +42,7 @@ func seedState(workspace string, c CompiledCase) error {
 	if err != nil {
 		return err
 	}
-	rev, err := store.Write(&snap)
+	rev, err := store.Write(snap)
 	if err != nil {
 		return fmt.Errorf("write state seed %s: %w", c.StateSeed, err)
 	}

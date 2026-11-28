@@ -1,7 +1,9 @@
 package runtime
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/cloudboss/unobin/pkg/sdk/state"
@@ -66,12 +68,14 @@ func ApplyEntryMoves(
 	for i := range moves {
 		fromEntry := stateRefs[moves[i].From.String()]
 		toNode := targetNodes[moves[i].To.String()]
-		moves[i].Prefix = fromEntry != nil && fromEntry.Composite
+		moves[i].Prefix = fromEntry != nil && fromEntry.Composite ||
+			snap.FindScope(moves[i].From.Address) != nil
 		moves[i].Prefix = moves[i].Prefix || toNode.IsComposite()
 	}
 	if mode == EntryMoveStrict {
 		for _, move := range moves {
-			if stateRefs[move.From.String()] == nil {
+			if stateRefs[move.From.String()] == nil &&
+				snap.FindScope(move.From.Address) == nil {
 				return nil, nil, fmt.Errorf("no entry at %s", move.From.String())
 			}
 		}
@@ -109,10 +113,31 @@ func ApplyEntryMoves(
 	for _, ent := range out.Entries {
 		ent.DependsOn = rewriteMovedDependsOn(ent.DependsOn, addressMoves)
 	}
+	for _, move := range moves {
+		if move.Prefix {
+			if _, ok := addressMoves[move.From.Address]; !ok {
+				addressMoves[move.From.Address] = move.To.Address
+			}
+		}
+	}
+	rewriteMovedScopes(out, addressMoves)
 	if err := out.Validate(); err != nil {
 		return nil, nil, err
 	}
 	return out, results, nil
+}
+
+func rewriteMovedScopes(snap *state.Snapshot, addressMoves map[string]string) {
+	if snap == nil || len(snap.Scopes) == 0 || len(addressMoves) == 0 {
+		return
+	}
+	for _, sc := range snap.Scopes {
+		sc.Address = rewriteMovedAddress(sc.Address, addressMoves)
+		sc.Parent = DirectParent(sc.Address)
+	}
+	slices.SortFunc(snap.Scopes, func(a, b *state.Scope) int {
+		return cmp.Compare(a.Address, b.Address)
+	})
 }
 
 func normalizeEntryMoveSpecs(specs []EntryMoveSpec) ([]normalizedEntryMove, error) {

@@ -35,11 +35,13 @@ func TestFullPlanComparisonDetectsChangesOutsideStepInputs(t *testing.T) {
 			summary, err := planSummaryJSON(dir, "plan.ubp", true, false)
 			require.NoError(t, err)
 			value := map[string]any{"token": "must-remain-visible"}
+			proj, err := state.ProjectPublicMap(value)
+			require.NoError(t, err)
 			switch field {
 			case "configuration":
-				plan.Steps[0].Configuration = value
+				plan.Steps[0].Configuration = proj
 			case "prior-configuration":
-				plan.Steps[0].PriorConfiguration = value
+				plan.Steps[0].PriorConfiguration = proj
 			case "prior-outputs":
 				plan.Steps[0].PriorOutputs = value
 			case "observed-outputs":

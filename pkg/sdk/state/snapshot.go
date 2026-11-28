@@ -2,23 +2,43 @@ package state
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/cloudboss/unobin/internal/jsonvalue"
+	"github.com/cloudboss/unobin/pkg/stateref"
 )
 
-// CurrentFormatVersion is the schema version this package reads and writes
-// for snapshots. Older versions error on read.
-const CurrentFormatVersion = 2
+const (
+	// LegacyFormatVersion is the prior snapshot schema version imported via
+	// compatibility decoding.
+	LegacyFormatVersion = 2
 
-// Binding identifies the implementation selected for an entry.
+	// CurrentFormatVersion is the schema version this package writes for
+	// snapshots. Older versions below LegacyFormatVersion error on read.
+	CurrentFormatVersion = 3
+)
+
+// Binding identifies the implementation selected for an entry or scope.
 type Binding struct {
 	Alias       string `json:"alias"`
 	LibraryPath string `json:"library-path,omitempty"`
 	Export      string `json:"kind,omitempty"`
+}
+
+// Scope describes an enclosing composite call scope stored independently from
+// observation entries so surviving child resources retain their scope metadata
+// even when a composite call is unsaved or removed from source.
+type Scope struct {
+	Address   string      `json:"address"`
+	Parent    string      `json:"parent,omitempty"`
+	Category  string      `json:"category"`
+	Binding   *Binding    `json:"binding"`
+	Arguments *Projection `json:"arguments,omitempty"`
 }
 
 // Entry describes a resource, data observation, action, or composite call.
@@ -43,11 +63,11 @@ type Entry struct {
 	Inputs  map[string]any `json:"inputs,omitempty"`
 	Outputs map[string]any `json:"outputs,omitempty"`
 
-	// Configuration contains the library settings reviewed for this resource.
-	// The current configuration supplies access settings; this value identifies
-	// the target that was managed when the entry was written.
-	Configuration map[string]any `json:"configuration,omitempty"`
-	DependsOn     []string       `json:"depends-on,omitempty"`
+	// Configuration contains the durable projection of library settings reviewed
+	// for this resource. Public fields identify the managed target; temporary
+	// fields are marked temporary without storing their payloads.
+	Configuration *Projection `json:"configuration,omitempty"`
+	DependsOn     []string    `json:"depends-on,omitempty"`
 }
 
 type entryJSON struct {
@@ -61,7 +81,7 @@ type entryJSON struct {
 	TriggerHash      string         `json:"trigger-hash,omitempty"`
 	Inputs           map[string]any `json:"inputs,omitempty"`
 	Outputs          map[string]any `json:"outputs,omitempty"`
-	Configuration    map[string]any `json:"configuration,omitempty"`
+	Configuration    *Projection    `json:"configuration,omitempty"`
 	DependsOn        []string       `json:"depends-on,omitempty"`
 }
 
@@ -98,7 +118,6 @@ func (e *Entry) UnmarshalJSON(b []byte) error {
 	raw.entryJSON.Composite = *raw.Composite
 	jsonvalue.CoerceNumbers(raw.Inputs)
 	jsonvalue.CoerceNumbers(raw.Outputs)
-	jsonvalue.CoerceNumbers(raw.Configuration)
 	*e = Entry(raw.entryJSON)
 	return nil
 }
@@ -119,8 +138,11 @@ type Snapshot struct {
 	Factory       FactoryInfo    `json:"factory"`
 	Stack         string         `json:"stack"`
 	GeneratedAt   time.Time      `json:"generated-at"`
+	Scopes        []*Scope       `json:"scopes,omitempty"`
 	Entries       []*Entry       `json:"entries"`
 	Outputs       map[string]any `json:"outputs,omitempty"`
+
+	ImportedFormatVersion int `json:"-"`
 }
 
 // NewSnapshot returns an empty snapshot at the current schema version.
@@ -144,7 +166,35 @@ func (s *Snapshot) Find(address string) *Entry {
 	return nil
 }
 
-// EncodeSnapshot serializes s as pretty-printed JSON with a trailing
+// FindScope returns the scope at address, or nil.
+func (s *Snapshot) FindScope(address string) *Scope {
+	for _, sc := range s.Scopes {
+		if sc.Address == address {
+			return sc
+		}
+	}
+	return nil
+}
+
+// UpsertScope replaces an existing scope with the same address or appends a
+// new scope, keeping scopes sorted by address.
+func (s *Snapshot) UpsertScope(scope *Scope) {
+	if scope == nil {
+		return
+	}
+	for i, existing := range s.Scopes {
+		if existing != nil && existing.Address == scope.Address {
+			s.Scopes[i] = scope
+			return
+		}
+	}
+	s.Scopes = append(s.Scopes, scope)
+	slices.SortFunc(s.Scopes, func(a, b *Scope) int {
+		return cmp.Compare(a.Address, b.Address)
+	})
+}
+
+// EncodeSnapshot serializes s as pretty-printed format-3 JSON with a trailing
 // newline. Map keys are sorted by encoding/json so two encodes of the same
 // snapshot produce identical bytes.
 func EncodeSnapshot(s *Snapshot) ([]byte, error) {
@@ -158,21 +208,33 @@ func EncodeSnapshot(s *Snapshot) ([]byte, error) {
 	return append(b, '\n'), nil
 }
 
-// DecodeSnapshot parses a JSON snapshot and restores integer values as int64.
+// DecodeSnapshot parses a format-3 JSON snapshot or imports a format-2
+// snapshot through the legacy adapter, restoring integer values as int64.
 func DecodeSnapshot(b []byte) (*Snapshot, error) {
+	if err := jsonvalue.CheckStrict(b); err != nil {
+		return nil, fmt.Errorf("snapshot: %w", err)
+	}
 	var header struct {
 		FormatVersion int `json:"format-version"`
 	}
 	if err := json.Unmarshal(b, &header); err != nil {
 		return nil, fmt.Errorf("snapshot: %w", err)
 	}
-	if header.FormatVersion != CurrentFormatVersion {
+	switch header.FormatVersion {
+	case CurrentFormatVersion:
+		return decodeSnapshotV3(b)
+	case LegacyFormatVersion:
+		return decodeLegacyV2Snapshot(b)
+	default:
 		return nil, fmt.Errorf(
 			"snapshot: unsupported format-version %d (this build expects %d); recreate the state",
 			header.FormatVersion,
 			CurrentFormatVersion,
 		)
 	}
+}
+
+func decodeSnapshotV3(b []byte) (*Snapshot, error) {
 	var s Snapshot
 	decoder := json.NewDecoder(bytes.NewReader(b))
 	decoder.UseNumber()
@@ -186,14 +248,132 @@ func DecodeSnapshot(b []byte) (*Snapshot, error) {
 	return &s, nil
 }
 
-// Validate checks every entry's category and required fields, and
-// rejects duplicate addresses within a snapshot.
+type legacyV2Entry struct {
+	Address          string         `json:"address"`
+	Category         string         `json:"category"`
+	Composite        *bool          `json:"composite"`
+	Binding          *Binding       `json:"binding,omitempty"`
+	SchemaVersion    int            `json:"schema-version,omitempty"`
+	SensitiveInputs  []string       `json:"sensitive-inputs,omitempty"`
+	SensitiveOutputs []string       `json:"sensitive-outputs,omitempty"`
+	TriggerHash      string         `json:"trigger-hash,omitempty"`
+	Inputs           map[string]any `json:"inputs,omitempty"`
+	Outputs          map[string]any `json:"outputs,omitempty"`
+	Configuration    map[string]any `json:"configuration,omitempty"`
+	DependsOn        []string       `json:"depends-on,omitempty"`
+}
+
+type legacyV2Snapshot struct {
+	FormatVersion int              `json:"format-version"`
+	Factory       FactoryInfo      `json:"factory"`
+	Stack         string           `json:"stack"`
+	GeneratedAt   time.Time        `json:"generated-at"`
+	Entries       []*legacyV2Entry `json:"entries"`
+	Outputs       map[string]any   `json:"outputs,omitempty"`
+}
+
+func decodeLegacyV2Snapshot(b []byte) (*Snapshot, error) {
+	var legacy legacyV2Snapshot
+	decoder := json.NewDecoder(bytes.NewReader(b))
+	decoder.UseNumber()
+	if err := decoder.Decode(&legacy); err != nil {
+		return nil, fmt.Errorf("snapshot: %w", err)
+	}
+	jsonvalue.CoerceNumbers(legacy.Outputs)
+	snap := &Snapshot{
+		FormatVersion:         CurrentFormatVersion,
+		ImportedFormatVersion: LegacyFormatVersion,
+		Factory:               legacy.Factory,
+		Stack:                 legacy.Stack,
+		GeneratedAt:           legacy.GeneratedAt,
+		Outputs:               legacy.Outputs,
+	}
+	if legacy.Entries != nil {
+		snap.Entries = make([]*Entry, 0, len(legacy.Entries))
+	}
+	for i, raw := range legacy.Entries {
+		if raw == nil {
+			return nil, fmt.Errorf("snapshot: entries[%d] is nil", i)
+		}
+		if raw.Composite == nil {
+			return nil, fmt.Errorf("snapshot: entry %q missing composite", raw.Address)
+		}
+		jsonvalue.CoerceNumbers(raw.Inputs)
+		jsonvalue.CoerceNumbers(raw.Outputs)
+		jsonvalue.CoerceNumbers(raw.Configuration)
+		cfgProj, err := ProjectPublicMap(raw.Configuration)
+		if err != nil {
+			return nil, fmt.Errorf("snapshot: entry %q configuration: %w", raw.Address, err)
+		}
+		ent := &Entry{
+			Address:          raw.Address,
+			Category:         raw.Category,
+			Composite:        *raw.Composite,
+			Binding:          raw.Binding,
+			SchemaVersion:    raw.SchemaVersion,
+			SensitiveInputs:  raw.SensitiveInputs,
+			SensitiveOutputs: raw.SensitiveOutputs,
+			TriggerHash:      raw.TriggerHash,
+			Inputs:           raw.Inputs,
+			Outputs:          raw.Outputs,
+			Configuration:    cfgProj,
+			DependsOn:        raw.DependsOn,
+		}
+		snap.Entries = append(snap.Entries, ent)
+		if ent.Composite {
+			argsProj, err := ProjectPublicMap(ent.Inputs)
+			if err != nil {
+				return nil, fmt.Errorf("snapshot: scope %q arguments: %w", ent.Address, err)
+			}
+			var bindingCopy *Binding
+			if ent.Binding != nil {
+				copyVal := *ent.Binding
+				bindingCopy = &copyVal
+			}
+			snap.UpsertScope(&Scope{
+				Address:   ent.Address,
+				Parent:    parentAddress(ent.Address),
+				Category:  ent.Category,
+				Binding:   bindingCopy,
+				Arguments: argsProj,
+			})
+		}
+	}
+	if err := snap.Validate(); err != nil {
+		return nil, err
+	}
+	return snap, nil
+}
+
+// Validate checks format version, scope catalog closure, entry categories,
+// required bindings, durable configuration projections, and duplicate addresses.
 func (s *Snapshot) Validate() error {
 	if s.FormatVersion != CurrentFormatVersion {
 		return fmt.Errorf("snapshot: format-version is %d, expected %d",
 			s.FormatVersion, CurrentFormatVersion)
 	}
-	seen := make(map[string]bool, len(s.Entries))
+	scopeSet := make(map[string]*Scope, len(s.Scopes))
+	for i, sc := range s.Scopes {
+		if sc == nil {
+			return fmt.Errorf("snapshot: scopes[%d] is nil", i)
+		}
+		if sc.Address == "" {
+			return fmt.Errorf("snapshot: scopes[%d] missing address", i)
+		}
+		if _, dup := scopeSet[sc.Address]; dup {
+			return fmt.Errorf("snapshot: duplicate scope %q", sc.Address)
+		}
+		if err := sc.validate(); err != nil {
+			return err
+		}
+		scopeSet[sc.Address] = sc
+	}
+	for _, sc := range s.Scopes {
+		if sc.Parent != "" && scopeSet[sc.Parent] == nil {
+			return fmt.Errorf("snapshot: scope %q missing parent scope %q", sc.Address, sc.Parent)
+		}
+	}
+	entrySet := make(map[string]*Entry, len(s.Entries))
 	for i, e := range s.Entries {
 		if e == nil {
 			return fmt.Errorf("snapshot: entries[%d] is nil", i)
@@ -201,43 +381,120 @@ func (s *Snapshot) Validate() error {
 		if e.Address == "" {
 			return fmt.Errorf("snapshot: entries[%d] missing address", i)
 		}
-		if seen[e.Address] {
+		if _, dup := entrySet[e.Address]; dup {
 			return fmt.Errorf("snapshot: duplicate address %q", e.Address)
 		}
-		seen[e.Address] = true
 		if err := e.validate(); err != nil {
 			return err
+		}
+		entrySet[e.Address] = e
+	}
+	for _, e := range s.Entries {
+		parent := parentAddress(e.Address)
+		if parent == "" {
+			continue
+		}
+		if scopeSet[parent] != nil {
+			continue
+		}
+		parentEntry := entrySet[parent]
+		if parentEntry != nil && parentEntry.Composite {
+			continue
+		}
+		return fmt.Errorf("snapshot: entry %q missing enclosing scope %q", e.Address, parent)
+	}
+	return nil
+}
+
+func (sc *Scope) validate() error {
+	if err := validateCategory("scope", sc.Address, sc.Category); err != nil {
+		return err
+	}
+	if err := validateBinding("scope", sc.Address, sc.Binding); err != nil {
+		return err
+	}
+	if expected := parentAddress(sc.Address); sc.Parent != expected {
+		return fmt.Errorf("snapshot: scope %q parent is %q, expected %q",
+			sc.Address, sc.Parent, expected)
+	}
+	if sc.Arguments != nil {
+		if err := sc.Arguments.Validate(); err != nil {
+			return fmt.Errorf("snapshot: scope %q arguments: %w", sc.Address, err)
+		}
+		if sc.Arguments.Kind != ProjectionObject {
+			return fmt.Errorf("snapshot: scope %q arguments must be an object projection",
+				sc.Address)
+		}
+		if sc.Arguments.ContainsPending() {
+			return fmt.Errorf("snapshot: scope %q arguments cannot contain pending values",
+				sc.Address)
 		}
 	}
 	return nil
 }
 
 func (e *Entry) validate() error {
-	if err := e.validateCategory("resource", "data-source", "action"); err != nil {
+	if err := validateCategory("entry", e.Address, e.Category); err != nil {
 		return err
 	}
-	return e.validateGraphBinding()
-}
-
-func (e *Entry) validateCategory(allowed ...string) error {
-	if e.Category == "" {
-		return fmt.Errorf("snapshot: entry %q missing category", e.Address)
+	if err := validateBinding("entry", e.Address, e.Binding); err != nil {
+		return err
 	}
-	if slices.Contains(allowed, e.Category) {
-		return nil
+	if e.Configuration != nil {
+		if err := e.Configuration.Validate(); err != nil {
+			return fmt.Errorf("snapshot: entry %q configuration: %w", e.Address, err)
+		}
+		if e.Configuration.Kind != ProjectionObject {
+			return fmt.Errorf("snapshot: entry %q configuration must be an object projection",
+				e.Address)
+		}
+		if e.Configuration.ContainsPending() {
+			return fmt.Errorf("snapshot: entry %q configuration cannot contain pending values",
+				e.Address)
+		}
 	}
-	return fmt.Errorf("snapshot: entry %q has category %q", e.Address, e.Category)
-}
-
-func (e *Entry) validateGraphBinding() error {
-	if e.Binding == nil {
-		return fmt.Errorf("snapshot: entry %q binding missing", e.Address)
-	}
-	if e.Binding.Alias == "" {
-		return fmt.Errorf("snapshot: entry %q binding missing alias", e.Address)
-	}
-	if e.Binding.Export == "" {
-		return fmt.Errorf("snapshot: entry %q binding missing kind", e.Address)
+	for _, dep := range e.DependsOn {
+		if dep == "" {
+			return fmt.Errorf("snapshot: entry %q has empty dependency", e.Address)
+		}
+		if dep == e.Address {
+			return fmt.Errorf("snapshot: entry %q cannot depend on itself", e.Address)
+		}
 	}
 	return nil
+}
+
+func validateCategory(kind, address, category string) error {
+	if category == "" {
+		return fmt.Errorf("snapshot: %s %q missing category", kind, address)
+	}
+	switch category {
+	case "resource", "data-source", "action":
+		return nil
+	default:
+		return fmt.Errorf("snapshot: %s %q has category %q", kind, address, category)
+	}
+}
+
+func validateBinding(kind, address string, binding *Binding) error {
+	if binding == nil {
+		return fmt.Errorf("snapshot: %s %q binding missing", kind, address)
+	}
+	if binding.Alias == "" {
+		return fmt.Errorf("snapshot: %s %q binding missing alias", kind, address)
+	}
+	if binding.Export == "" {
+		return fmt.Errorf("snapshot: %s %q binding missing kind", kind, address)
+	}
+	return nil
+}
+
+func parentAddress(address string) string {
+	if parent, err := stateref.Parent(address); err == nil {
+		return parent
+	}
+	if i := strings.LastIndex(address, "/"); i >= 0 {
+		return address[:i]
+	}
+	return ""
 }

@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/cloudboss/unobin/pkg/diagnostic"
 	"github.com/cloudboss/unobin/pkg/lang"
@@ -48,10 +49,6 @@ func seedScopeValue(
 	if err != nil {
 		return err
 	}
-	plain, err := value.display()
-	if err != nil {
-		return err
-	}
 	path, ok := addressValuePath(address)
 	if !ok {
 		return fmt.Errorf("invalid value address %s", address)
@@ -72,6 +69,15 @@ func seedScopeValue(
 	if key != "" {
 		fullPath = append(append([]string(nil), path...), key)
 	}
+	displayPrefix := cat + "." + strings.Join(path, ".")
+	if key != "" {
+		displayPrefix = instanceAddress(displayPrefix, key)
+	}
+	value = rebaseDisplayRefs(value, displayPrefix)
+	plain, err := value.display()
+	if err != nil {
+		return err
+	}
 	scope.valueRoots[cat] = setValuePath(scope.valueRoots[cat], fullPath, value)
 	if key == "" {
 		seedAddress(target, address, plain)
@@ -79,6 +85,35 @@ func seedScopeValue(
 		seedAddressInstance(target, address, key, plain)
 	}
 	return nil
+}
+
+func rebaseDisplayRefs(value *evaluatedValue, prefix string) *evaluatedValue {
+	if value == nil || !value.hasPending() {
+		return value
+	}
+	if value.kind == valuePending || value.pendingDomain {
+		copied := *value
+		copied.displayRefs = []string{prefix}
+		return &copied
+	}
+	switch value.kind {
+	case valueObject:
+		copied := *value
+		copied.members = make(map[string]*evaluatedValue, len(value.members))
+		for name, child := range value.members {
+			copied.members[name] = rebaseDisplayRefs(child, prefix+"."+name)
+		}
+		return &copied
+	case valueList:
+		copied := *value
+		copied.elements = make([]*evaluatedValue, len(value.elements))
+		for i, child := range value.elements {
+			copied.elements[i] = rebaseDisplayRefs(child, fmt.Sprintf("%s[%d]", prefix, i))
+		}
+		return &copied
+	default:
+		return value
+	}
 }
 
 func setValuePath(root *evaluatedValue, path []string, value *evaluatedValue) *evaluatedValue {

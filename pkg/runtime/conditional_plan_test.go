@@ -229,7 +229,7 @@ func TestConditionalResourcePlanAppliesOnce(t *testing.T) {
 			require.NoError(t, err)
 			pf, err := DecodePlan(encoded)
 			require.NoError(t, err)
-			require.Equal(t, 2, pf.FormatVersion)
+			require.Equal(t, PlanFormatVersion, pf.FormatVersion)
 			before, err := json.Marshal(pf)
 			require.NoError(t, err)
 			events := make(chan ApplyEvent, 32)

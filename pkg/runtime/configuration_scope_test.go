@@ -163,7 +163,9 @@ func TestConcurrentPlansKeepTheirOwnConfiguration(t *testing.T) {
 		var configurations []map[string]any
 		for _, step := range tt.plan.Steps {
 			if step.Kind == NodeResource {
-				configurations = append(configurations, step.Configuration)
+				cfgMap, err := step.Configuration.PublicMap()
+				require.NoError(t, err)
+				configurations = append(configurations, cfgMap)
 			}
 		}
 		require.Equal(t, []map[string]any{{"endpoint": tt.want}}, configurations)

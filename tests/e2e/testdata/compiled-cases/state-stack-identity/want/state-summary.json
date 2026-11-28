@@ -1,5 +1,5 @@
 {
-  "format-version": 2,
+  "format-version": 3,
   "factory": {
     "name": "state-stack-identity",
     "version": "v0.0.0",

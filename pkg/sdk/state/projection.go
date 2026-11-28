@@ -658,6 +658,69 @@ func (p Projection) PublicValue() (any, error) {
 	return p.publicValue(), nil
 }
 
+func (p *Projection) PublicMap() (map[string]any, error) {
+	if p == nil {
+		return nil, nil
+	}
+	value, err := p.PublicValue()
+	if err != nil {
+		return nil, err
+	}
+	if value == nil {
+		return nil, nil
+	}
+	object, ok := value.(map[string]any)
+	if !ok {
+		return nil, errors.New("projection is not an object")
+	}
+	return object, nil
+}
+
+func ProjectPublicMap(values map[string]any) (*Projection, error) {
+	if values == nil {
+		return nil, nil
+	}
+	projected, err := ProjectPublic(values)
+	if err != nil {
+		return nil, err
+	}
+	return &projected, nil
+}
+
+func (p *Projection) Clone() *Projection {
+	if p == nil {
+		return nil
+	}
+	copied := p.cloneValue()
+	return &copied
+}
+
+func (p Projection) cloneValue() Projection {
+	out := p
+	if raw, ok := p.Value.([]byte); ok {
+		out.Value = slices.Clone(raw)
+	}
+	if p.Members != nil {
+		out.Members = make(map[string]Projection, len(p.Members))
+		for k, v := range p.Members {
+			out.Members[k] = v.cloneValue()
+		}
+	}
+	if p.Items != nil {
+		out.Items = make([]Projection, len(p.Items))
+		for i, item := range p.Items {
+			out.Items[i] = item.cloneValue()
+		}
+	}
+	if p.Prerequisites != nil {
+		out.Prerequisites = slices.Clone(p.Prerequisites)
+	}
+	if p.Allowed != nil {
+		out.Allowed = slices.Clone(p.Allowed)
+	}
+	return out
+}
+
 func (p Projection) publicValue() any {
 	switch p.Kind {
 	case ProjectionKnown:

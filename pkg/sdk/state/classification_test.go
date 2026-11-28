@@ -42,7 +42,9 @@ func TestSnapshotRejectsOlderFormats(t *testing.T) {
 			`"address":"resource.old","entry-kind":"leaf","category":"resource"}]}`, version)
 		_, err := DecodeSnapshot(body)
 		require.EqualError(t, err, fmt.Sprintf(
-			"snapshot: unsupported format-version %d (this build expects 2); recreate the state", version))
+			"snapshot: unsupported format-version %d (this build expects 3); recreate the state",
+			version,
+		))
 	}
 }
 

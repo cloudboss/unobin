@@ -51,6 +51,9 @@ func (e *Executor) newValueScope(
 			return nil, fmt.Errorf("scope inputs must be an object")
 		}
 	}
+	if boundary != nil && inputs != nil {
+		inputs = rebaseDisplayRefs(inputs, "input")
+	}
 	return &EvalContext{
 		inputValue: inputs,
 		Inputs:     values,
