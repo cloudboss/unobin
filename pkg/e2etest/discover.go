@@ -102,8 +102,9 @@ type Command struct {
 
 // FileCheck describes a file compared to a golden.
 type FileCheck struct {
-	Path string `json:"path"`
-	Want string `json:"want"`
+	Path      string `json:"path"`
+	Want      string `json:"want"`
+	Normalize string `json:"normalize,omitempty"`
 }
 
 // FileExclusionCheck rejects text in a generated text or binary file.
@@ -134,6 +135,7 @@ type PlanSummaryCheck struct {
 	Path          string `json:"path"`
 	Want          string `json:"want"`
 	IncludeInputs bool   `json:"includeInputs"`
+	Full          bool   `json:"full,omitempty"`
 }
 
 // PlanEnvelopeCheck describes a plan envelope compared to a golden.
@@ -472,6 +474,9 @@ func validateCommands(commands []Command) error {
 func validateFiles(files []FileCheck) error {
 	for i, file := range files {
 		prefix := fmt.Sprintf("files[%d]", i)
+		if file.Normalize != "" && file.Normalize != "state-snapshot" {
+			return fmt.Errorf("%s.normalize: unknown value %q", prefix, file.Normalize)
+		}
 		if err := checkRelPath(prefix+".path", file.Path); err != nil {
 			return err
 		}

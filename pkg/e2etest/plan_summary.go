@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/cloudboss/unobin/pkg/encrypters"
 	"github.com/cloudboss/unobin/pkg/runtime"
@@ -35,7 +36,7 @@ func comparePlanSummaries(
 	doUpdate bool,
 ) error {
 	for _, check := range checks {
-		body, err := planSummaryJSON(workspace, check.Path, check.IncludeInputs)
+		body, err := planSummaryJSON(workspace, check.Path, check.IncludeInputs, check.Full)
 		if err != nil {
 			return err
 		}
@@ -50,6 +51,7 @@ func planSummaryJSON(
 	workspace string,
 	relPath string,
 	includeInputs bool,
+	full bool,
 ) (string, error) {
 	path := filepath.Join(workspace, filepath.FromSlash(relPath))
 	body, err := os.ReadFile(path)
@@ -60,6 +62,9 @@ func planSummaryJSON(
 	if err != nil {
 		return "", fmt.Errorf("open plan %s: %w", relPath, err)
 	}
+	if full {
+		return fullPlanJSON(pf)
+	}
 	summary := summarizePlan(pf, includeInputs)
 	var out bytes.Buffer
 	enc := json.NewEncoder(&out)
@@ -68,6 +73,42 @@ func planSummaryJSON(
 	if err := enc.Encode(summary); err != nil {
 		return "", err
 	}
+	return out.String(), nil
+}
+
+func fullPlanJSON(pf *runtime.PlanFile) (string, error) {
+	body, err := json.Marshal(pf)
+	if err != nil {
+		return "", err
+	}
+	root, err := decodeJSONLine(string(body))
+	if err != nil {
+		return "", err
+	}
+	if factory, ok := jsonField(root, "factory"); ok {
+		if err := normalizeRevisionField(factory, "content-revision", "<revision>"); err != nil {
+			return "", err
+		}
+	}
+	if pf.StateRev != "" {
+		if err := normalizeNonEmptyString(root, "state-rev", func(string) string {
+			return "<revision>"
+		}); err != nil {
+			return "", err
+		}
+	}
+	if err := normalizeTimeField(root, "generated-at"); err != nil {
+		return "", err
+	}
+	var normalized strings.Builder
+	if err := writeJSONNode(&normalized, root); err != nil {
+		return "", err
+	}
+	var out bytes.Buffer
+	if err := json.Indent(&out, []byte(normalized.String()), "", "  "); err != nil {
+		return "", err
+	}
+	out.WriteByte('\n')
 	return out.String(), nil
 }
 

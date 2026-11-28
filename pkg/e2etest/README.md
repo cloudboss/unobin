@@ -115,7 +115,11 @@ Compiled case fields:
 - `commands`: commands run against the compiled binary.
 - `files`: workspace files compared to goldens after all commands.
 - `absentFiles`: workspace files that must not exist after all commands.
-- `planSummaries`: plan files decoded into stable JSON summaries.
+- `planSummaries`: plan files decoded into stable JSON summaries. Set `full: true`
+  on a check to compare the complete decoded plan, including configuration,
+  prior values, observations, inputs, backend settings, and state moves.
+  This takes precedence over `includeInputs`. Only the factory content revision,
+  prior state revision, and generation timestamp are normalized.
 - `planEnvelopes`: plan envelope metadata compared to goldens.
 - `stateEnvelopes`: current state envelope metadata compared to goldens.
 - `stateSummary`: stable state JSON summary for the last stack file used.
@@ -232,6 +236,32 @@ Files are compared through `files`:
   ]
 }
 ```
+
+For a complete decoded snapshot, set `normalize: "state-snapshot"` on its file
+check. This accepts a JSON object, including pretty-printed JSON, and normalizes
+only its top-level `generated-at` and `factory.content-revision` fields. Capture
+a populated snapshot and any intermediate revision of interest as separate
+workspace files before later commands change the current state. For example:
+
+```json
+{
+  "files": [
+    {
+      "path": "work/after-create.json",
+      "want": "want/after-create.json",
+      "normalize": "state-snapshot"
+    }
+  ],
+  "planSummaries": [
+    { "path": "plan.ubp", "want": "want/full-plan.json", "full": true }
+  ]
+}
+```
+
+These checks retain every payload field and do not mask sensitive values or
+replace token-like strings. Snapshot normalization also retains additional
+fields such as scope arguments, recipes, and dependencies. It does not run
+the ordinary text substitutions used for other file checks.
 
 Dynamic values should be normalized narrowly in the harness or in the fixture
 script that creates them. Do not normalize broad text patterns that could hide a

@@ -55,6 +55,37 @@ type jsonNormalizer struct {
 	nextRevision int
 }
 
+func normalizeStateSnapshot(body string) (string, error) {
+	root, err := decodeJSONLine(body)
+	if err != nil {
+		return "", err
+	}
+	if root.kind != jsonObject {
+		return "", errors.New("snapshot must be an object")
+	}
+	if err := normalizeTimeField(root, "generated-at"); err != nil {
+		return "", err
+	}
+	if factory, ok := jsonField(root, "factory"); ok {
+		if factory.kind != jsonObject {
+			return "", errors.New("factory must be an object")
+		}
+		if err := normalizeRevisionField(factory, "content-revision", "<revision>"); err != nil {
+			return "", err
+		}
+	}
+	var normalized strings.Builder
+	if err := writeJSONNode(&normalized, root); err != nil {
+		return "", err
+	}
+	var out bytes.Buffer
+	if err := json.Indent(&out, []byte(normalized.String()), "", "  "); err != nil {
+		return "", err
+	}
+	out.WriteByte('\n')
+	return out.String(), nil
+}
+
 func normalizeJSONOutput(output, repoRoot, workspace string) (string, error) {
 	if !strings.HasSuffix(output, "\n") {
 		return "", jsonOutputError("final newline is required")

@@ -1,11 +1,41 @@
 package e2etest
 
 import (
+	"fmt"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
 )
+
+func normalizeCaseFileResults(
+	results map[string]string,
+	checks []FileCheck,
+	repoRoot, workspace string,
+) (map[string]string, error) {
+	out := make(map[string]string, len(results))
+	for _, check := range checks {
+		content, ok := results[check.Path]
+		if !ok {
+			return nil, fmt.Errorf("missing file result for %s", check.Path)
+		}
+		switch check.Normalize {
+		case "":
+			content = normalizeDynamicText(content, repoRoot)
+			content = normalizeWorkspaceText(content, workspace)
+		case "state-snapshot":
+			var err error
+			content, err = normalizeStateSnapshot(content)
+			if err != nil {
+				return nil, fmt.Errorf("normalize %s: %w", check.Path, err)
+			}
+		default:
+			return nil, fmt.Errorf("unknown file normalization %q", check.Normalize)
+		}
+		out[check.Path] = content
+	}
+	return out, nil
+}
 
 var (
 	contentRevisionTextRE  = regexp.MustCompile(`content-revision [0-9a-f]{12}`)
