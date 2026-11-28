@@ -1,0 +1,6 @@
+data-sources: {
+  session: auth.lookup { key: 'k' }
+  wrapped: bundle.persisted {
+    token: data-source.session.secret
+  }
+}

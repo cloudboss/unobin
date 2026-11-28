@@ -1,0 +1,4 @@
+data-sources: {
+  session: auth.lookup { key: 'k' }
+  persisted: example.echo { name: data-source.session.secret }
+}

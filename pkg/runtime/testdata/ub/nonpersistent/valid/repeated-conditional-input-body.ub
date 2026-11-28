@@ -1,0 +1,18 @@
+inputs: {
+  session: { type: object({ name: string, token: string }) }
+}
+
+library-configs: {
+  example: {
+    region: input.session.name
+    token: input.session.token
+  }
+}
+
+resources: {
+  child: example.item { name: input.session.name }
+}
+
+outputs: {
+  value: { value: input.session.token }
+}

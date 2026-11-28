@@ -1,0 +1,7 @@
+inputs: {
+  token: { type: string }
+}
+
+outputs: {
+  leaked: { value: input.token }
+}

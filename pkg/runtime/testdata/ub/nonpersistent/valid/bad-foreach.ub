@@ -1,0 +1,10 @@
+data-sources: {
+  session: auth.lookup { key: 'k' }
+}
+
+resources: {
+  items: plain.base {
+    @for-each: data-source.session.entries
+    name: @each.key
+  }
+}

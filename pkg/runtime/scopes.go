@@ -55,14 +55,15 @@ func (e *Executor) newValueScope(
 		inputs = rebaseDisplayRefs(inputs, "input")
 	}
 	return &EvalContext{
-		inputValue: inputs,
-		Inputs:     values,
-		Resources:  make(map[string]any),
-		Data:       make(map[string]any),
-		Actions:    make(map[string]any),
-		Libraries:  libraries,
-		Assets:     assets,
-		AssetCache: e.AssetCache,
-		locals:     newLocalScopeFromMap(locals),
+		inputValue:           inputs,
+		nonpersistentLookups: nonpersistentLookupSet(e.DAG),
+		Inputs:               values,
+		Resources:            make(map[string]any),
+		Data:                 make(map[string]any),
+		Actions:              make(map[string]any),
+		Libraries:            libraries,
+		Assets:               assets,
+		AssetCache:           e.AssetCache,
+		locals:               newLocalScopeFromMap(locals),
 	}, nil
 }

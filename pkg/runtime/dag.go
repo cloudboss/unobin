@@ -172,7 +172,16 @@ func computeDeps(
 	directChildren []string,
 ) []string {
 	if n.IsComposite() {
-		return directChildren
+		if len(directChildren) == 0 && n.Body != nil {
+			refs := refsWithLocalsInScope(
+				n.Body, sl.forScope(n.Composite), nodes, n.Composite,
+			)
+			if n.Composite != "" {
+				refs = withoutInputs(refs)
+			}
+			return dedupe(refs)
+		}
+		return dedupe(directChildren)
 	}
 	deps := bodyDeps(n.Body, sl.forScope(n.Composite), nodes, n.Composite)
 	if n.Composite != "" {

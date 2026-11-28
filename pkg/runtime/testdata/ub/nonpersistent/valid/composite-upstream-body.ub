@@ -1,0 +1,18 @@
+inputs: {
+  token: { type: string }
+}
+
+library-configs: {
+  example: {
+    region: 'east'
+    token: input.token
+  }
+}
+
+resources: {
+  child: example.item { name: 'child' }
+}
+
+outputs: {
+  value: { value: input.token }
+}

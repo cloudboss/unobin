@@ -1,0 +1,10 @@
+data-sources: {
+  token: auth.lookup { key: 'k' }
+  app: bundle.app {
+    region: local.settings.region
+  }
+}
+
+locals: {
+  settings: @core.merge({ region: data-source.token.secret }, { region: 'east' })
+}

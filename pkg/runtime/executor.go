@@ -224,6 +224,16 @@ type runState struct {
 	// Sibling keys reuse an iterable within one enclosing instance.
 	forEachInstances map[string]map[string]any
 
+	// unsavedDataValues holds plan-time tagged values for nonpersistent data
+	// sources so seedStepAttrs seeds them into scopes without saving outputs on
+	// the PlanStep.
+	unsavedDataValues map[string]*evaluatedValue
+
+	// mutatedUpstreams tracks step addresses (instance and declaration form)
+	// whose apply decision mutates state, advancing lookup generations.
+	mutatedUpstreams   map[string]bool
+	importedLegacyPlan bool
+
 	// pendingReads queues per-resource Read calls collected during
 	// Plan's serial walk so Plan can fan them out across workers
 	// before finalizing decisions. Apply and Refresh leave this nil.
@@ -267,12 +277,13 @@ func (e *Executor) initRun(ctx context.Context) (*runState, error) {
 		return nil, err
 	}
 	rs := &runState{
-		eval:             scope,
-		order:            order,
-		outputs:          make(map[string]any),
-		composites:       make(map[string]*EvalContext),
-		forEachInstances: make(map[string]map[string]any),
-		next:             state.NewSnapshot(e.Factory, e.Store.Stack()),
+		eval:              scope,
+		order:             order,
+		outputs:           make(map[string]any),
+		composites:        make(map[string]*EvalContext),
+		forEachInstances:  make(map[string]map[string]any),
+		unsavedDataValues: make(map[string]*evaluatedValue),
+		next:              state.NewSnapshot(e.Factory, e.Store.Stack()),
 	}
 	revision, err := checkedCurrentRevision(e.Store)
 	if err != nil {
@@ -536,7 +547,7 @@ func cloneValue(v any) any {
 func pruneStateEntries(snap *state.Snapshot, steps []PlanStep) {
 	keep := make(map[string]bool, len(steps))
 	for _, step := range steps {
-		if step.Decision == DecisionDestroy {
+		if step.Decision == DecisionDestroy || step.Nonpersistent {
 			continue
 		}
 		if step.Composite {
@@ -668,6 +679,7 @@ func (e *Executor) finalizeComposite(
 	if err != nil {
 		return err
 	}
+	nonpersistent := isNonpersistentDataNode(e.DAG, n)
 	decls := compositeOutputs(n)
 	var outputs map[string]any
 	outputValue := objectEvaluatedValue(nil)
@@ -676,9 +688,18 @@ func (e *Executor) finalizeComposite(
 		if err != nil {
 			return err
 		}
-		outputs, err = outputValue.ordinaryMap()
-		if err != nil {
-			return err
+		if !nonpersistent {
+			if err := rejectTemporaryValue(instAddr, outputValue); err != nil {
+				return err
+			}
+			outputs, err = outputValue.ordinaryMap()
+			if err != nil {
+				return err
+			}
+		} else {
+			if _, err := outputValue.ordinaryMap(); err != nil {
+				return err
+			}
 		}
 	}
 	parent, err := e.enclosingScope(rs, instAddr)
@@ -686,6 +707,19 @@ func (e *Executor) finalizeComposite(
 		return err
 	}
 	_, instKey := splitInstanceAddress(instAddr)
+	if nonpersistent {
+		origin := lookupOrigin{address: instAddr, binding: bindingLabel(n)}
+		outputValue = outputValue.withOrigins(origin)
+		if err := seedScopeValue(parent, n.Category(), n.Address, instKey, outputValue); err != nil {
+			return err
+		}
+		if rs.next.FindScope(instAddr) != nil {
+			if err := e.upsertNextScope(rs, n, instAddr, scope); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 	if err := seedScopeValue(parent, n.Category(), n.Address, instKey, outputValue); err != nil {
 		return err
 	}
@@ -728,7 +762,14 @@ func forEachInstancesFor(
 // key-value pairs. Only a map iterates: each instance needs a stable
 // key, which a list's positions cannot provide.
 func evalForEach(expr lang.Expr, scope *EvalContext) (map[string]any, error) {
-	v, err := Eval(expr, scope)
+	value, err := evaluate(expr, scope)
+	if err != nil {
+		return nil, diagnostic.Context("@for-each", err)
+	}
+	if err := rejectTemporaryValue("@for-each", value); err != nil {
+		return nil, err
+	}
+	v, err := value.ordinary()
 	if err != nil {
 		return nil, diagnostic.Context("@for-each", err)
 	}
@@ -1005,17 +1046,6 @@ func (e *Executor) resourceRegistrationForBinding(
 // values. `@`-prefixed meta keys are runtime metadata and skipped.
 func evalBody(body lang.Expr, ec *EvalContext) (map[string]any, error) {
 	value, err := evaluateBody(body, ec)
-	if err != nil {
-		return nil, err
-	}
-	return value.ordinaryMap()
-}
-
-// evalConfigurationBody evaluates an internal configuration's body.
-// An object literal evaluates field by field; any other expression
-// evaluates whole and must produce an object.
-func evalConfigurationBody(body lang.Expr, ec *EvalContext) (map[string]any, error) {
-	value, err := evaluateConfiguration(body, ec)
 	if err != nil {
 		return nil, err
 	}

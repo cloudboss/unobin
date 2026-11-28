@@ -41,7 +41,14 @@ func ComputeTrigger(n *Node, inputs map[string]any, ec *EvalContext) (TriggerDec
 		}
 	}
 	if triggerExpr != nil {
-		val, err := Eval(triggerExpr, ec)
+		evalVal, err := evaluate(triggerExpr, ec)
+		if err != nil {
+			return TriggerDecision{HasExplicit: true}, nil
+		}
+		if err := rejectTemporaryValue("@trigger", evalVal); err != nil {
+			return TriggerDecision{}, err
+		}
+		val, err := evalVal.ordinary()
 		if err != nil {
 			// Trigger references something the EvalContext can't yet
 			// resolve (e.g., a fresh resource's outputs at plan time).

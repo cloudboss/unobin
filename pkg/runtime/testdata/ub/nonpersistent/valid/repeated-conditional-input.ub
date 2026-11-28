@@ -1,0 +1,11 @@
+inputs: {
+  items: { type: map(boolean) }
+}
+
+data-sources: {
+  token: auth.lookup { key: 'k' }
+  app: bundle.app {
+    @for-each: input.items
+    session: if @each.value then { name: @each.key, token: data-source.token.secret } else { name: @each.key, token: 'public' }
+  }
+}

@@ -1,0 +1,10 @@
+data-sources: {
+  session: auth.lookup { key: 'k' }
+}
+
+actions: {
+  act: example.ping {
+    @trigger: data-source.session.secret
+    name: 'ok'
+  }
+}

@@ -74,6 +74,11 @@ type Node struct {
 	// fails like any other apply error. Like @lock it only bites at
 	// apply, so it does not bound a data source read at plan.
 	Timeout time.Duration
+
+	// Nonpersistent marks a data-source node (primitive or composite) whose
+	// read results are kept only for the current operation and excluded from
+	// saved plans and state snapshots.
+	Nonpersistent bool
 }
 
 // Category returns the node's namespace from its public Kind field.

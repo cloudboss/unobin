@@ -1,0 +1,12 @@
+inputs: {
+  choose: { type: boolean }
+  region: { type: string }
+}
+
+data-sources: {
+  token: auth.lookup { key: 'k' }
+  app: bundle.app {
+    choose: false
+    settings: if input.choose then { region: input.region, token: data-source.token.secret } else { region: input.region, token: 'public' }
+  }
+}

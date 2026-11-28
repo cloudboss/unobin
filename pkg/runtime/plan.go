@@ -176,7 +176,8 @@ type PlanStep struct {
 	// tell it from a leaf by Kind alone; Node.IsComposite has source
 	// body metadata, but a step has no body, so the bit is stored
 	// explicitly in the plan file.
-	Composite bool `json:"composite,omitempty"`
+	Composite     bool `json:"composite,omitempty"`
+	Nonpersistent bool `json:"nonpersistent,omitempty"`
 
 	Decision         Decision            `json:"decision"`
 	Inputs           map[string]any      `json:"inputs,omitempty"`
@@ -692,6 +693,12 @@ func (e *Executor) seedStepAttrs(rs *runState, step *PlanStep) error {
 		return err
 	}
 	tmpl, instKey := splitInstanceAddress(step.Address)
+	if step.Nonpersistent {
+		if unsaved, ok := rs.unsavedDataValues[step.Address]; ok {
+			return seedScopeValue(scope, step.Kind, tmpl, instKey, unsaved)
+		}
+		return nil
+	}
 	// A data source read during the plan seeds what it observed; at
 	// this point in the walk a resource's drift read has not run yet,
 	// so resources still seed their prior outputs. A step whose apply
@@ -734,6 +741,16 @@ func (e *Executor) seedCompositeOutputs(rs *runState, step *PlanStep) error {
 	outputs, err := evaluateCompositeOutputDecls(decls, scope)
 	if err != nil {
 		return err
+	}
+	nonpersistent := isNonpersistentDataNode(e.DAG, node)
+	if !nonpersistent {
+		if err := rejectTemporaryValue(step.Address, outputs); err != nil {
+			return err
+		}
+	} else {
+		outputs = outputs.withOrigins(lookupOrigin{
+			address: step.Address, binding: bindingLabel(node),
+		})
 	}
 	parent, err := e.enclosingScope(rs, step.Address)
 	if err != nil {
@@ -855,27 +872,23 @@ func (e *Executor) planConfigNode(rs *runState, n *Node, address string) (*PlanS
 	if err != nil {
 		return nil, diagnostic.Context(address, err)
 	}
+	lib, ok := e.librariesFor(n)[n.Alias]
+	if ok && lib != nil {
+		if err := validateConfigurationNonpersistence(address, lib, value); err != nil {
+			return nil, err
+		}
+	}
 	proj, err := durableProjection(value)
 	if err != nil {
 		return nil, diagnostic.Context(address, err)
 	}
 	step.Configuration = &proj
 	if value.kind == valueObject && !value.pendingDomain {
-		inputs, err := value.displayMap()
+		inputs, unresolved, err := publicDisplayMap(value)
 		if err != nil {
 			return nil, diagnostic.Context(address, err)
 		}
 		step.Inputs = inputs
-		var unresolved map[string][]string
-		for name, member := range value.members {
-			if !member.hasPending() {
-				continue
-			}
-			if unresolved == nil {
-				unresolved = map[string][]string{}
-			}
-			unresolved[name] = pendingDisplayReferences(member)
-		}
 		if len(unresolved) > 0 {
 			step.UnresolvedInputs = unresolved
 			return step, nil
@@ -884,17 +897,15 @@ func (e *Executor) planConfigNode(rs *runState, n *Node, address string) (*PlanS
 	if value.isPending() || value.hasPending() || len(valueEvalPrereqs(value)) > 0 {
 		return step, nil
 	}
-	inputs, err := value.ordinaryMap()
+	raw, err := value.ordinaryMap()
 	if err != nil {
 		return nil, diagnostic.Context(address, err)
 	}
-	step.Inputs = inputs
-	lib, ok := e.librariesFor(n)[n.Alias]
 	if !ok || lib.Configuration == nil {
 		return nil, fmt.Errorf("%s: library %q declares no configuration",
 			address, n.Alias)
 	}
-	decoded, err := e.decodeLibraryConfig(lib, inputs)
+	decoded, err := e.decodeLibraryConfig(lib, raw)
 	if err != nil {
 		return nil, diagnostic.Context(address, err)
 	}
@@ -915,6 +926,11 @@ func (e *Executor) planNode(ctx context.Context, rs *runState, n *Node) (*PlanSt
 		}
 		return e.planOneInstance(ctx, rs, n, scope, n.Address)
 	case NodeOutput:
+		if val, err := evaluate(n.Body, rs.eval); err == nil {
+			if err := rejectTemporaryValue(n.Address, val); err != nil {
+				return nil, err
+			}
+		}
 		return &PlanStep{Address: n.Address, Kind: n.Category(), Decision: DecisionEval}, nil
 	case NodeLibraryConfig:
 		return e.planConfigNode(rs, n, n.Address)
@@ -1011,26 +1027,39 @@ func (e *Executor) planComposite(rs *runState, n *Node) (*PlanStep, error) {
 	if prior != nil {
 		priorOut = prior.Outputs
 	}
-	step := newCompositePlanStep(n, n.Address, scope, priorOut)
+	step, err := e.newCompositePlanStep(n, n.Address, scope, priorOut)
+	if err != nil {
+		return nil, err
+	}
 	step.Binding = bindingForNode(n)
 	return step, nil
 }
 
-func newCompositePlanStep(
+func (e *Executor) newCompositePlanStep(
 	n *Node,
 	address string,
 	scope *EvalContext,
 	priorOutputs map[string]any,
-) *PlanStep {
+) (*PlanStep, error) {
+	inputs := scope.Inputs
+	unresolved := unresolvedInputRefs(scope.Inputs)
+	if scope.inputValue != nil && scope.inputValue.kind != valueNull {
+		var err error
+		inputs, unresolved, err = publicDisplayMap(scope.inputValue)
+		if err != nil {
+			return nil, err
+		}
+	}
 	return &PlanStep{
 		Address:          address,
 		Kind:             n.Category(),
 		Composite:        true,
+		Nonpersistent:    isNonpersistentDataNode(e.DAG, n),
 		Decision:         DecisionEval,
-		Inputs:           scope.Inputs,
-		UnresolvedInputs: unresolvedInputRefs(scope.Inputs),
+		Inputs:           inputs,
+		UnresolvedInputs: unresolved,
 		PriorOutputs:     priorOutputs,
-	}
+	}, nil
 }
 
 // planOneAction plans a single action instance against the given scope
@@ -1040,7 +1069,14 @@ func newCompositePlanStep(
 func (e *Executor) planOneAction(
 	rs *runState, n *Node, scope *EvalContext, addr string,
 ) (*PlanStep, error) {
-	display, unresolved, err := planEvalBody(n.Body, scope)
+	bodyVal, err := evaluateBody(n.Body, scope)
+	if err != nil {
+		return nil, err
+	}
+	if err := rejectTemporaryValue(addr, bodyVal); err != nil {
+		return nil, err
+	}
+	display, unresolved, err := publicDisplayMap(bodyVal)
 	if err != nil {
 		return nil, err
 	}
@@ -1080,6 +1116,12 @@ func (e *Executor) planOneAction(
 	}
 	if config, pending := e.pendingInternalConfig(rs, n, addr); pending {
 		step.DeferredConfig = config
+	} else {
+		configuration, err := e.configurationProjectionFor(rs, n, addr)
+		if err != nil {
+			return nil, err
+		}
+		step.Configuration = configuration
 	}
 	return step, nil
 }
@@ -1118,7 +1160,14 @@ func (e *Executor) planOneResource(
 	rs *runState, n *Node, rt ResourceRegistration,
 	scope *EvalContext, addr string,
 ) (*PlanStep, error) {
-	display, unresolved, err := planEvalBody(n.Body, scope)
+	bodyVal, err := evaluateBody(n.Body, scope)
+	if err != nil {
+		return nil, err
+	}
+	if err := rejectTemporaryValue(addr, bodyVal); err != nil {
+		return nil, err
+	}
+	display, unresolved, err := publicDisplayMap(bodyVal)
 	if err != nil {
 		return nil, err
 	}
@@ -1560,17 +1609,30 @@ func upgradeActionRerun(steps []*PlanStep, dag *DAG, sl *scopeLocals) {
 func (e *Executor) planOneData(
 	ctx context.Context, rs *runState, n *Node, scope *EvalContext, addr string,
 ) (*PlanStep, error) {
-	inputs, unresolved, err := planEvalBody(n.Body, scope)
+	nonpersistent := isNonpersistentDataNode(e.DAG, n)
+	bodyVal, err := evaluateBody(n.Body, scope)
 	if err != nil {
 		return nil, err
 	}
-	if err := e.prepareDesiredInputs(n, inputs, unresolved); err != nil {
+	if !nonpersistent {
+		if err := rejectTemporaryValue(addr, bodyVal); err != nil {
+			return nil, err
+		}
+	}
+	inputs, unresolved, err := publicDisplayMap(bodyVal)
+	if err != nil {
 		return nil, err
+	}
+	if !nonpersistent {
+		if err := e.prepareDesiredInputs(n, inputs, unresolved); err != nil {
+			return nil, err
+		}
 	}
 	step := &PlanStep{
 		Address:          addr,
 		Kind:             n.Category(),
 		Binding:          bindingForNode(n),
+		Nonpersistent:    nonpersistent,
 		Decision:         DecisionRead,
 		Inputs:           inputs,
 		UnresolvedInputs: unresolved,
@@ -1578,11 +1640,28 @@ func (e *Executor) planOneData(
 	configAddr, configPending := e.pendingInternalConfig(rs, n, addr)
 	if configPending {
 		step.DeferredConfig = configAddr
+	} else {
+		configuration, err := e.configurationProjectionFor(rs, n, addr)
+		if err != nil {
+			return nil, err
+		}
+		step.Configuration = configuration
 	}
-	if len(unresolved) > 0 || e.dependsOnChange(rs, n) || configPending {
+	if len(unresolved) > 0 || bodyVal.hasPending() || len(valueEvalPrereqs(bodyVal)) > 0 ||
+		e.dependsOnChange(rs, n) || configPending {
 		return step, nil
 	}
-	if errs := e.checkStepConstraints(rs, step, inputs); len(errs) > 0 {
+	liveInputs := inputs
+	if nonpersistent {
+		liveInputs, err = bodyVal.ordinaryMap()
+		if err != nil {
+			return nil, err
+		}
+		if err := e.prepareDesiredInputs(n, liveInputs, nil); err != nil {
+			return nil, err
+		}
+	}
+	if errs := e.checkStepConstraints(rs, step, liveInputs); len(errs) > 0 {
 		return nil, errors.Join(errs...)
 	}
 	dt, err := e.dataRegistration(n)
@@ -1590,15 +1669,37 @@ func (e *Executor) planOneData(
 		return nil, err
 	}
 	receiver := dt.NewReceiver()
-	if err := e.decodeInputs(receiver, inputs); err != nil {
+	if err := e.decodeInputs(receiver, liveInputs); err != nil {
 		return nil, err
 	}
-	result, err := dt.Read(ctx, receiver, e.configFor(rs, n, addr))
+	cfgVal := e.configFor(rs, n, addr)
+	key := acquisitionKey{address: addr, binding: bindingLabel(n), generation: 0}
+	outVal, err := rs.operation.acquire(
+		ctx, key, func(acqCtx context.Context) (*evaluatedValue, error) {
+			result, err := dt.Read(acqCtx, receiver, cfgVal)
+			if err != nil {
+				blameLibrary(err, n.Alias)
+				return nil, diagnostic.Context("read", err)
+			}
+			return newEvaluatedValue(mapify(result))
+		},
+	)
 	if err != nil {
-		blameLibrary(err, n.Alias)
-		return nil, diagnostic.Context("read", err)
+		return nil, err
 	}
-	step.ObservedOutputs = mapify(result)
+	if nonpersistent {
+		origin := lookupOrigin{address: addr, binding: bindingLabel(n), generation: 0}
+		if rs.unsavedDataValues == nil {
+			rs.unsavedDataValues = map[string]*evaluatedValue{}
+		}
+		rs.unsavedDataValues[addr] = mergeEvaluatedAttrs(bodyVal, outVal).withOrigins(origin)
+		return step, nil
+	}
+	observed, err := outVal.ordinaryMap()
+	if err != nil {
+		return nil, err
+	}
+	step.ObservedOutputs = observed
 	return step, nil
 }
 

@@ -1,0 +1,22 @@
+inputs: {
+  region: { type: string }
+}
+
+data-sources: {
+  token: auth.lookup { key: 'k' }
+}
+
+locals: {
+  profiles: [for idx in ['first', 'second'] : { name: input.region, token: data-source.token.secret }]
+}
+
+library-configs: {
+  example: {
+    region: 'outer'
+    session: local.profiles[0]
+  }
+}
+
+resources: {
+  item: example.item { name: 'one' }
+}

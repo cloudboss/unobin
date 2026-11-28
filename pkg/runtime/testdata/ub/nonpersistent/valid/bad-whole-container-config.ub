@@ -1,0 +1,24 @@
+data-sources: {
+  session: auth.lookup {
+    key: 'k'
+  }
+}
+
+library-configs: {
+  example: {
+    region: 'east'
+    session: if data-source.session.secret != '' then {
+      name: 'a'
+      token: data-source.session.secret
+    } else {
+      name: 'b'
+      token: 'fallback'
+    }
+  }
+}
+
+resources: {
+  item: example.item {
+    name: 'x'
+  }
+}

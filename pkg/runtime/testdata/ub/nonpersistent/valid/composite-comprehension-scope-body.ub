@@ -1,0 +1,20 @@
+inputs: {
+  choose: { type: boolean }
+  settings: { type: object({ region: string, token: string }) }
+}
+
+locals: {
+  entries: [for item in [input.settings] : item]
+}
+
+library-configs: {
+  example: local.entries[0]
+}
+
+resources: {
+  child: example.item { name: 'child' }
+}
+
+outputs: {
+  value: { value: 'done' }
+}

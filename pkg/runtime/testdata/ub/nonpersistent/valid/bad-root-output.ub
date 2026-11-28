@@ -1,0 +1,7 @@
+data-sources: {
+  session: auth.lookup { key: 'k' }
+}
+
+outputs: {
+  leaked: { value: data-source.session.secret }
+}

@@ -1,0 +1,17 @@
+inputs: {
+  region: { type: string }
+}
+
+library-configs: {
+  example: {
+    region: input.region
+  }
+}
+
+resources: {
+  child: example.item { name: input.region }
+}
+
+outputs: {
+  value: { value: input.region }
+}

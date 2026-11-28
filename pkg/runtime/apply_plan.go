@@ -75,6 +75,14 @@ func (e *Executor) ApplyPlan(ctx context.Context, pf *PlanFile) (result *ExecRes
 	ctx = rs.operation.ctx
 	e.prepareApplySnapshot(rs)
 	rs.applying = true
+	rs.importedLegacyPlan = pf.ImportedFormatVersion == LegacyPlanFormatVersion
+	rs.mutatedUpstreams = map[string]bool{}
+	for i := range pf.Steps {
+		if stepMutates(&pf.Steps[i]) {
+			rs.mutatedUpstreams[pf.Steps[i].Address] = true
+			rs.mutatedUpstreams[declarationAddress(pf.Steps[i].Address)] = true
+		}
+	}
 	// The apply subcommand is invoked with only the plan file, so the
 	// executor's own Inputs is typically empty. Seed root Inputs from
 	// the plan file so root-scope references like `input.X` resolve when
@@ -118,6 +126,9 @@ func (e *Executor) ApplyPlan(ctx context.Context, pf *PlanFile) (result *ExecRes
 				ApplyFailureSetup,
 				fmt.Errorf("composite %q: not in DAG", step.Address),
 			)
+		}
+		if e.compositeHasNodeDeps(boundary) {
+			continue
 		}
 		scope, err := e.newEvalScope(boundary, step.Inputs)
 		if err != nil {
@@ -227,14 +238,17 @@ func (e *Executor) applyConfigNode(rs *runState, step *PlanStep, node *Node) err
 	if err != nil {
 		return diagnostic.Context(step.Address, err)
 	}
-	raw, err := value.ordinaryMap()
-	if err != nil {
-		return diagnostic.Context(step.Address, err)
-	}
 	lib, ok := e.librariesFor(node)[node.Alias]
 	if !ok || lib.Configuration == nil {
 		return fmt.Errorf("%s: library %q declares no configuration",
 			step.Address, node.Alias)
+	}
+	if err := validateConfigurationNonpersistence(step.Address, lib, value); err != nil {
+		return err
+	}
+	raw, err := value.ordinaryMap()
+	if err != nil {
+		return diagnostic.Context(step.Address, err)
 	}
 	decoded, err := e.decodeLibraryConfig(lib, raw)
 	if err != nil {
@@ -249,6 +263,21 @@ func (e *Executor) applyAction(ctx context.Context, rs *runState, step *PlanStep
 	prep, err := e.prepareStep(rs, step)
 	if err != nil {
 		return err
+	}
+	if err := rejectTemporaryValue(step.Address, prep.inputValue); err != nil {
+		return err
+	}
+	if step.DeferredConfig == "" && !rs.importedLegacyPlan {
+		configuration, err := e.configurationProjectionFor(rs, prep.node, step.Address)
+		if err != nil {
+			return err
+		}
+		if err := compareConfigurationProjections(step.Configuration, configuration); err != nil {
+			return fmt.Errorf(
+				"action %s configuration changed since the plan was computed; plan again\n%s",
+				step.Address, err,
+			)
+		}
 	}
 	at, err := e.actionRegistration(prep.node)
 	if err != nil {
@@ -311,6 +340,9 @@ func (e *Executor) applyResource(
 ) error {
 	prep, err := e.prepareStep(rs, step)
 	if err != nil {
+		return err
+	}
+	if err := rejectTemporaryValue(step.Address, prep.inputValue); err != nil {
 		return err
 	}
 	rt, err := e.resourceRegistration(prep.node)
@@ -747,11 +779,12 @@ func (e *Executor) removeRecord(rs *runState, step *PlanStep) error {
 // lock, and may use parent / scope to write outputs back after retaking
 // the lock.
 type stepPrep struct {
-	node    *Node
-	parent  *EvalContext
-	scope   *EvalContext
-	instKey string
-	inputs  map[string]any
+	node       *Node
+	parent     *EvalContext
+	scope      *EvalContext
+	instKey    string
+	inputValue *evaluatedValue
+	inputs     map[string]any
 }
 
 // prepareStep takes rs.mu, resolves the step's DAG node and its scope,
@@ -771,7 +804,11 @@ func (e *Executor) prepareStep(rs *runState, step *PlanStep) (*stepPrep, error) 
 	if err != nil {
 		return nil, err
 	}
-	inputs, err := evalBody(node.Body, scope)
+	inputValue, err := evaluateBody(node.Body, scope)
+	if err != nil {
+		return nil, err
+	}
+	inputs, err := inputValue.ordinaryMap()
 	if err != nil {
 		return nil, err
 	}
@@ -782,11 +819,12 @@ func (e *Executor) prepareStep(rs *runState, step *PlanStep) (*stepPrep, error) 
 		return nil, err
 	}
 	return &stepPrep{
-		node:    node,
-		parent:  parent,
-		scope:   scope,
-		instKey: instKey,
-		inputs:  inputs,
+		node:       node,
+		parent:     parent,
+		scope:      scope,
+		instKey:    instKey,
+		inputValue: inputValue,
+		inputs:     inputs,
 	}, nil
 }
 
@@ -812,6 +850,24 @@ func (e *Executor) applyData(ctx context.Context, rs *runState, step *PlanStep) 
 	if err != nil {
 		return err
 	}
+	nonpersistent := isNonpersistentDataNode(e.DAG, prep.node)
+	if !nonpersistent {
+		if err := rejectTemporaryValue(step.Address, prep.inputValue); err != nil {
+			return err
+		}
+	}
+	if step.DeferredConfig == "" && !rs.importedLegacyPlan {
+		configuration, err := e.configurationProjectionFor(rs, prep.node, step.Address)
+		if err != nil {
+			return err
+		}
+		if err := compareConfigurationProjections(step.Configuration, configuration); err != nil {
+			return fmt.Errorf(
+				"data source %s configuration changed since the plan was computed; plan again\n%s",
+				step.Address, err,
+			)
+		}
+	}
 	dt, err := e.dataRegistration(prep.node)
 	if err != nil {
 		return err
@@ -820,11 +876,34 @@ func (e *Executor) applyData(ctx context.Context, rs *runState, step *PlanStep) 
 	if err := e.decodeInputs(receiver, prep.inputs); err != nil {
 		return err
 	}
-	result, err := dt.Read(ctx, receiver, e.configFor(rs, prep.node, step.Address))
+	cfgVal := e.configFor(rs, prep.node, step.Address)
+	gen := lookupGeneration(rs.mutatedUpstreams, e.DAG.Edges[prep.node.Address])
+	key := acquisitionKey{address: step.Address, binding: bindingLabel(prep.node), generation: gen}
+	outVal, err := rs.operation.acquire(
+		ctx, key, func(acqCtx context.Context) (*evaluatedValue, error) {
+			result, err := dt.Read(acqCtx, receiver, cfgVal)
+			if err != nil {
+				return nil, err
+			}
+			return newEvaluatedValue(mapify(result))
+		},
+	)
 	if err != nil {
 		return err
 	}
-	outputs := mapify(result)
+	if nonpersistent {
+		origin := lookupOrigin{
+			address: step.Address, binding: bindingLabel(prep.node), generation: gen,
+		}
+		attrs := mergeEvaluatedAttrs(prep.inputValue, outVal).withOrigins(origin)
+		rs.mu.Lock()
+		defer rs.mu.Unlock()
+		return seedScopeValue(prep.parent, prep.node.Category(), prep.node.Address, prep.instKey, attrs)
+	}
+	outputs, err := outVal.ordinaryMap()
+	if err != nil {
+		return err
+	}
 	// The plan read this data source and showed those values; apply
 	// holds the world to them. A value that moved in between means the
 	// plan's premises no longer hold, so the answer is a fresh plan,
@@ -909,7 +988,14 @@ func (e *Executor) evalPlanOutputs(rs *runState) error {
 		if n.Category() != NodeOutput {
 			continue
 		}
-		val, err := Eval(n.Body, rs.eval)
+		evalVal, err := evaluate(n.Body, rs.eval)
+		if err != nil {
+			return diagnostic.Context(n.Address, err)
+		}
+		if err := rejectTemporaryValue(n.Address, evalVal); err != nil {
+			return err
+		}
+		val, err := evalVal.ordinary()
 		if err != nil {
 			return diagnostic.Context(n.Address, err)
 		}

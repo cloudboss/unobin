@@ -167,8 +167,8 @@ func (e *Executor) stateScopeInputs(
 				members[field.Key.Name] = val
 				continue
 			}
-			_, err := value.ordinary()
-			return nil, diagnostic.Context(field.Key.Name, err)
+			members[field.Key.Name] = value
+			continue
 		}
 		members[field.Key.Name] = value
 	}
@@ -251,14 +251,23 @@ func (e *Executor) scopeConfigurationNodes(owner string, boundary *Node) []*Node
 
 func (e *Executor) seedPriorConfigNode(rs *runState, node *Node, scope *EvalContext) error {
 	rs.operation.markPriorConfigurationBinding(node.Address)
-	raw, err := evalConfigurationBody(node.Body, scope)
+	value, err := evaluateConfiguration(node.Body, scope)
+	if err != nil {
+		return diagnostic.Context(node.Address, err)
+	}
+	library := scope.Libraries[node.Alias]
+	if library != nil {
+		if err := validateConfigurationNonpersistence(node.Address, library, value); err != nil {
+			return err
+		}
+	}
+	raw, err := value.ordinaryMap()
 	if errors.Is(err, ErrEvalNotFound) {
 		return nil
 	}
 	if err != nil {
 		return diagnostic.Context(node.Address, err)
 	}
-	library := scope.Libraries[node.Alias]
 	if library == nil || library.Configuration == nil {
 		return fmt.Errorf("%s: library %q declares no configuration", node.Address, node.Alias)
 	}

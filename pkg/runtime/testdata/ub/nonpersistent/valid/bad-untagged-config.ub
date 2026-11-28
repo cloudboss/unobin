@@ -1,0 +1,13 @@
+data-sources: {
+  session: auth.lookup { key: 'k' }
+}
+
+library-configs: {
+  example: {
+    region: data-source.session.secret
+  }
+}
+
+resources: {
+  item: example.item { name: 'ok' }
+}

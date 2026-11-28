@@ -1,0 +1,7 @@
+data-sources: {
+  session: auth.lookup { key: 'k' }
+}
+
+resources: {
+  item: plain.base { name: data-source.session.secret }
+}

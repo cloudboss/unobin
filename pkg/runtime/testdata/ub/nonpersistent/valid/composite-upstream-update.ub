@@ -1,0 +1,14 @@
+inputs: {
+  label: { type: string }
+}
+
+resources: {
+  base: plain.base { name: input.label }
+}
+
+data-sources: {
+  token: auth.lookup { key: resource.base.out }
+  app: bundle.app {
+    token: data-source.token.secret
+  }
+}

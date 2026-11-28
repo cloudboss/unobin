@@ -1,0 +1,14 @@
+resources: {
+  base: plain.base {
+    name: 'seed'
+  }
+  item: example.item {
+    name: data-source.session.secret
+  }
+}
+
+data-sources: {
+  session: auth.lookup {
+    key: resource.base.out
+  }
+}

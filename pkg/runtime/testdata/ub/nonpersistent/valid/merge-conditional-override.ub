@@ -1,0 +1,22 @@
+inputs: {
+  choose: { type: boolean }
+  region: { type: string }
+}
+
+data-sources: {
+  token: auth.lookup { key: 'k' }
+}
+
+library-configs: {
+  example: {
+    region: 'outer'
+    session: @core.merge(
+      { name: data-source.token.secret, token: data-source.token.secret },
+      if input.choose then { name: input.region } else { name: 'fallback' }
+    )
+  }
+}
+
+resources: {
+  item: example.item { name: 'one' }
+}
