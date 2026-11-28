@@ -5,18 +5,38 @@ import (
 	"sync"
 )
 
+type configCacheKey struct {
+	address    string
+	view       string
+	generation uint64
+}
+
+type acquisitionKey struct {
+	address    string
+	binding    string
+	generation uint64
+}
+
+type acquisitionSlot struct {
+	done  chan struct{}
+	value *evaluatedValue
+	err   error
+}
+
 type operationContext struct {
 	ctx        context.Context
 	cancel     context.CancelFunc
 	done       chan struct{}
 	once       sync.Once
+	workers    sync.WaitGroup
 	internalMu sync.Mutex
+	finished   bool
 
-	internalConfigurations      map[string]any
-	internalConfigurationInputs map[string]*evaluatedValue
-	priorInternalConfigurations map[string]any
-	priorConfigurationBindings  map[string]bool
-	priorScopeLibraries         map[string]map[string]*Library
+	scopedConfigurations       map[configCacheKey]any
+	scopedConfigurationInputs  map[configCacheKey]*evaluatedValue
+	acquisitions               map[acquisitionKey]*acquisitionSlot
+	priorConfigurationBindings map[string]bool
+	priorScopeLibraries        map[string]map[string]*Library
 }
 
 func newOperationContext(ctx context.Context) *operationContext {
@@ -26,57 +46,123 @@ func newOperationContext(ctx context.Context) *operationContext {
 
 func (op *operationContext) finish() {
 	op.once.Do(func() {
+		op.internalMu.Lock()
+		op.finished = true
 		op.cancel()
+		op.internalMu.Unlock()
+		op.workers.Wait()
 		close(op.done)
 	})
 }
 
-func (op *operationContext) storeInternalConfiguration(addr string, value any) {
+func (op *operationContext) acquire(
+	waitCtx context.Context,
+	key acquisitionKey,
+	run func(context.Context) (*evaluatedValue, error),
+) (*evaluatedValue, error) {
+	if err := waitCtx.Err(); err != nil {
+		return nil, err
+	}
+	op.internalMu.Lock()
+	if op.finished {
+		err := op.ctx.Err()
+		op.internalMu.Unlock()
+		if err == nil {
+			err = context.Canceled
+		}
+		return nil, err
+	}
+	if op.acquisitions == nil {
+		op.acquisitions = map[acquisitionKey]*acquisitionSlot{}
+	}
+	slot, exists := op.acquisitions[key]
+	if !exists {
+		if err := op.ctx.Err(); err != nil {
+			op.internalMu.Unlock()
+			return nil, err
+		}
+		slot = &acquisitionSlot{done: make(chan struct{})}
+		op.acquisitions[key] = slot
+		op.workers.Add(1)
+		op.internalMu.Unlock()
+		go func() {
+			defer op.workers.Done()
+			defer close(slot.done)
+			val, err := guard("reading data source", true, func() (*evaluatedValue, error) {
+				return run(op.ctx)
+			})
+			slot.value = val
+			slot.err = err
+		}()
+	} else {
+		op.internalMu.Unlock()
+	}
+	select {
+	case <-slot.done:
+		return slot.value, slot.err
+	case <-waitCtx.Done():
+		return nil, waitCtx.Err()
+	}
+}
+
+func (op *operationContext) storeScopedConfiguration(key configCacheKey, value any) {
 	op.internalMu.Lock()
 	defer op.internalMu.Unlock()
-	if op.internalConfigurations == nil {
-		op.internalConfigurations = map[string]any{}
+	if op.scopedConfigurations == nil {
+		op.scopedConfigurations = map[configCacheKey]any{}
 	}
-	op.internalConfigurations[addr] = value
+	op.scopedConfigurations[key] = value
+}
+
+func (op *operationContext) scopedConfiguration(key configCacheKey) (any, bool) {
+	op.internalMu.Lock()
+	defer op.internalMu.Unlock()
+	v, ok := op.scopedConfigurations[key]
+	return v, ok
+}
+
+func (op *operationContext) storeScopedConfigurationInput(
+	key configCacheKey, value *evaluatedValue,
+) {
+	op.internalMu.Lock()
+	defer op.internalMu.Unlock()
+	if op.scopedConfigurationInputs == nil {
+		op.scopedConfigurationInputs = map[configCacheKey]*evaluatedValue{}
+	}
+	op.scopedConfigurationInputs[key] = value
+}
+
+func (op *operationContext) scopedConfigurationInput(
+	key configCacheKey,
+) (*evaluatedValue, bool) {
+	op.internalMu.Lock()
+	defer op.internalMu.Unlock()
+	v, ok := op.scopedConfigurationInputs[key]
+	return v, ok
+}
+
+func (op *operationContext) storeInternalConfiguration(addr string, value any) {
+	op.storeScopedConfiguration(configCacheKey{address: addr, view: "desired"}, value)
 }
 
 func (op *operationContext) storeInternalConfigurationInput(addr string, value *evaluatedValue) {
-	op.internalMu.Lock()
-	defer op.internalMu.Unlock()
-	if op.internalConfigurationInputs == nil {
-		op.internalConfigurationInputs = map[string]*evaluatedValue{}
-	}
-	op.internalConfigurationInputs[addr] = value
+	op.storeScopedConfigurationInput(configCacheKey{address: addr, view: "desired"}, value)
 }
 
 func (op *operationContext) internalConfiguration(addr string) (any, bool) {
-	op.internalMu.Lock()
-	defer op.internalMu.Unlock()
-	v, ok := op.internalConfigurations[addr]
-	return v, ok
+	return op.scopedConfiguration(configCacheKey{address: addr, view: "desired"})
 }
 
 func (op *operationContext) internalConfigurationInput(addr string) (*evaluatedValue, bool) {
-	op.internalMu.Lock()
-	defer op.internalMu.Unlock()
-	v, ok := op.internalConfigurationInputs[addr]
-	return v, ok
+	return op.scopedConfigurationInput(configCacheKey{address: addr, view: "desired"})
 }
 
 func (op *operationContext) storePriorInternalConfiguration(addr string, value any) {
-	op.internalMu.Lock()
-	defer op.internalMu.Unlock()
-	if op.priorInternalConfigurations == nil {
-		op.priorInternalConfigurations = map[string]any{}
-	}
-	op.priorInternalConfigurations[addr] = value
+	op.storeScopedConfiguration(configCacheKey{address: addr, view: "prior"}, value)
 }
 
 func (op *operationContext) priorInternalConfiguration(addr string) (any, bool) {
-	op.internalMu.Lock()
-	defer op.internalMu.Unlock()
-	v, ok := op.priorInternalConfigurations[addr]
-	return v, ok
+	return op.scopedConfiguration(configCacheKey{address: addr, view: "prior"})
 }
 
 func (op *operationContext) markPriorConfigurationBinding(addr string) {
