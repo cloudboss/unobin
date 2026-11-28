@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/cloudboss/unobin/pkg/encoding/ub"
@@ -16,11 +17,12 @@ import (
 // LibraryConfigView is the config schema in the form used by input and
 // type checking.
 type LibraryConfigView struct {
-	Identity     string
-	Fields       []typecheck.ObjectField
-	Defaults     []lang.DefaultSpec
-	Empty        bool
-	SchemaDigest string
+	Identity           string
+	Fields             []typecheck.ObjectField
+	Defaults           []lang.DefaultSpec
+	Empty              bool
+	SchemaDigest       string
+	NonpersistentPaths []string
 }
 
 // View converts a config registration into the schema view used by
@@ -56,7 +58,14 @@ func View(ct Registration) (LibraryConfigView, error) {
 		Defaults: defaults,
 		Empty:    len(fields) == 0,
 	}
-	out.SchemaDigest = DigestView(out.Fields, out.Defaults, nil)
+	out.NonpersistentPaths, err = NonpersistentPaths(v.Type())
+	if err != nil {
+		return LibraryConfigView{}, err
+	}
+	if err := ValidateNonpersistentPaths(out.Fields, out.NonpersistentPaths); err != nil {
+		return LibraryConfigView{}, err
+	}
+	out.SchemaDigest = DigestView(out.Fields, out.Defaults, nil, out.NonpersistentPaths...)
 	return out, nil
 }
 
@@ -353,8 +362,12 @@ func DigestView(
 	fields []typecheck.ObjectField,
 	defaults []lang.DefaultSpec,
 	constraints []lang.ConstraintSpec,
+	nonpersistentPaths ...string,
 ) string {
 	h := sha256.New()
+	for _, path := range slices.Sorted(slices.Values(nonpersistentPaths)) {
+		fmt.Fprintf(h, "allow-nonpersistent:%s\n", path)
+	}
 	writeViewFields(h, fields)
 	for _, def := range defaults {
 		fmt.Fprintf(h, "default:%s=%s:%t\n", def.Field, def.Value, def.Optional)

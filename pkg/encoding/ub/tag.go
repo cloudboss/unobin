@@ -12,17 +12,18 @@ import (
 // reader can warn on a typo such as "sensitiv" instead of quietly
 // accepting it.
 type Tag struct {
-	Name      string
-	Skip      bool
-	Omitempty bool
-	Sensitive bool
-	Unknown   []string
+	Name               string
+	Skip               bool
+	Omitempty          bool
+	Sensitive          bool
+	AllowNonpersistent bool
+	Unknown            []string
 }
 
 // ParseTag reads the value of a ub struct tag: a name, possibly
 // empty, followed by comma-separated options. A value of exactly "-"
 // skips the field. The name and each option are trimmed of spaces;
-// omitempty, squash, and sensitive are the recognized options. Every
+// omitempty, squash, sensitive, and allow-nonpersistent are the recognized options. Every
 // reader of the tag resolves it through here, so the schema a factory
 // compiles against and the values it encodes and decodes at run time
 // follow one grammar.
@@ -36,6 +37,8 @@ func ParseTag(value string) Tag {
 		switch strings.TrimSpace(opt) {
 		case "omitempty":
 			t.Omitempty = true
+		case "allow-nonpersistent":
+			t.AllowNonpersistent = true
 		case "sensitive":
 			t.Sensitive = true
 		case "squash", "":

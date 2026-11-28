@@ -17,10 +17,12 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/cloudboss/unobin/pkg/encoding/ub"
 	"github.com/cloudboss/unobin/pkg/lang"
+	"github.com/cloudboss/unobin/pkg/libraryapi"
 	"github.com/cloudboss/unobin/pkg/runtime"
 	"github.com/cloudboss/unobin/pkg/sdk/cfg"
 	"github.com/cloudboss/unobin/pkg/typecheck"
@@ -304,6 +306,9 @@ func (c *analysisContext) fillConfigurationSchema(
 ) bool {
 	w := c.newWalker()
 	w.subject = subject
+	w.configuration = true
+	var nonpersistentPaths []string
+	w.nonpersistentPaths = &nonpersistentPaths
 	fields, defaults, _ := w.lookupConfigurationFields(ref, init)
 	if fields == nil {
 		c.warnings = append(c.warnings, fmt.Sprintf(
@@ -312,6 +317,7 @@ func (c *analysisContext) fillConfigurationSchema(
 		return false
 	}
 	w = c.newWalker()
+	w.configuration = true
 	constraints := w.lookupConstraints(ref)
 	schema.Configuration = objectFieldsToMap(fields)
 	schema.ConfigurationFields = fields
@@ -319,7 +325,20 @@ func (c *analysisContext) fillConfigurationSchema(
 	schema.ConfigurationConstraints = constraints
 	schema.ConfigurationIdentity = c.configurationIdentity(ref)
 	schema.ConfigurationEmpty = len(fields) == 0
-	schema.ConfigurationDigest = cfg.DigestView(fields, defaults, constraints)
+	slices.Sort(nonpersistentPaths)
+	schema.ConfigurationNonpersistentPaths = slices.Compact(nonpersistentPaths)
+	if err := cfg.ValidateNonpersistentPaths(fields, schema.ConfigurationNonpersistentPaths); err != nil {
+		c.errs = append(c.errs, err)
+	}
+	schema.ConfigurationDigest = cfg.DigestView(
+		fields, defaults, constraints, schema.ConfigurationNonpersistentPaths...,
+	)
+	if len(nonpersistentPaths) > 0 {
+		required := requiredConfigurationAPI(findPackageFunc(c.root.files, "Library"))
+		if err := libraryapi.RequireCapability(required, "1.2", "nonpersistent configuration values"); err != nil {
+			c.errs = append(c.errs, err)
+		}
+	}
 	return true
 }
 
@@ -459,11 +478,14 @@ type ModuleRoot struct {
 // `<importPath>.<typeName>` so a recursive type that runs through
 // two packages is still broken at re-entry.
 type walker struct {
-	roots        []ModuleRoot
-	packageCache map[string]*indexedPackage
-	visiting     map[string]bool
-	errs         *[]error
-	warns        *[]string
+	configuration      bool
+	nonpersistentPaths *[]string
+	permissionPath     []string
+	roots              []ModuleRoot
+	packageCache       map[string]*indexedPackage
+	visiting           map[string]bool
+	errs               *[]error
+	warns              *[]string
 
 	// subject names what the walker is extracting for diagnostics, the
 	// input type whose Constraints method is being read.
@@ -647,7 +669,7 @@ func (w *walker) objectFieldsFromStruct(
 	fields := []typecheck.ObjectField{}
 	var sensitive map[string]bool
 	w.eachStructField(st, func(kebab string, fld *ast.Field, isSensitive bool) {
-		t := w.typeFromAST(fld.Type)
+		t := w.operationFieldType(kebab, fld)
 		if t.ContainsUnknown() {
 			w.addWarnf("field %s: Go type %s does not fully map to language types, "+
 				"so reads of it are unchecked", kebab, types.ExprString(fld.Type))
@@ -693,6 +715,10 @@ func (w *walker) eachStructField(
 		name, skip, isSensitive, unknown := parseUBFieldTag(fld.Tag)
 		if skip {
 			continue
+		}
+		if fieldUBTag(fld.Tag).AllowNonpersistent && !w.configuration && w.errs != nil {
+			*w.errs = append(*w.errs,
+				fmt.Errorf("allow-nonpersistent option is only valid on configuration fields"))
 		}
 		if len(unknown) > 0 && w.errs != nil {
 			for _, opt := range unknown {
@@ -753,13 +779,13 @@ func (w *walker) typeFromAST(e ast.Expr) typecheck.Type {
 		if isByteSlice(v) {
 			return typecheck.TBytes()
 		}
-		return typecheck.TList(w.typeFromAST(v.Elt))
+		return typecheck.TList(w.collectionElementType(v.Elt))
 	case *ast.MapType:
 		keyID, ok := v.Key.(*ast.Ident)
 		if !ok || keyID.Name != "string" {
 			return typecheck.TUnknown()
 		}
-		return typecheck.TMap(w.typeFromAST(v.Value))
+		return typecheck.TMap(w.collectionElementType(v.Value))
 	case *ast.InterfaceType:
 		return typecheck.TOpaque()
 	}
@@ -807,9 +833,9 @@ func (w *walker) genericTypeFromAST(fn ast.Expr, arg ast.Expr) typecheck.Type {
 	}
 	switch sel.Sel.Name {
 	case "List":
-		return typecheck.TList(w.typeFromAST(arg))
+		return typecheck.TList(w.collectionElementType(arg))
 	case "Map":
-		return typecheck.TMap(w.typeFromAST(arg))
+		return typecheck.TMap(w.collectionElementType(arg))
 	case "Object":
 		return w.typeFromAST(arg)
 	}
@@ -859,7 +885,7 @@ func (w *walker) namedTypeFromIdent(name string) typecheck.Type {
 	defer delete(w.visiting, key)
 	var out []typecheck.ObjectField
 	w.eachStructField(st, func(kebab string, fld *ast.Field, _ bool) {
-		out = append(out, objectField(kebab, w.typeFromAST(fld.Type)))
+		out = append(out, objectField(kebab, w.operationFieldType(kebab, fld)))
 	})
 	return typecheck.TObject(out)
 }
@@ -1602,6 +1628,75 @@ func readGoModPath(dir string) string {
 		line = strings.TrimSpace(line)
 		if strings.HasPrefix(line, "module ") {
 			return strings.TrimSpace(strings.TrimPrefix(line, "module"))
+		}
+	}
+	return ""
+}
+
+func fieldUBTag(tag *ast.BasicLit) ub.Tag {
+	if tag == nil {
+		return ub.Tag{}
+	}
+	return ub.ParseTag(reflect.StructTag(strings.Trim(tag.Value, "`")).Get("ub"))
+}
+
+func (w *walker) collectionElementType(expression ast.Expr) typecheck.Type {
+	copy := *w
+	copy.permissionPath = append(append([]string{}, w.permissionPath...), "*")
+	return copy.typeFromAST(expression)
+}
+
+func (w *walker) operationFieldType(name string, field *ast.Field) typecheck.Type {
+	previous := w.permissionPath
+	w.permissionPath = append(append([]string{}, previous...), name)
+	defer func() { w.permissionPath = previous }()
+	if w.nonpersistentPaths != nil && fieldUBTag(field.Tag).AllowNonpersistent {
+		*w.nonpersistentPaths = append(*w.nonpersistentPaths, strings.Join(w.permissionPath, "."))
+	}
+	return w.typeFromAST(field.Type)
+}
+
+func requiredConfigurationAPI(function *ast.FuncDecl) string {
+	if function == nil || function.Body == nil {
+		return ""
+	}
+	for _, stmt := range function.Body.List {
+		ret, ok := stmt.(*ast.ReturnStmt)
+		if !ok || len(ret.Results) != 1 {
+			continue
+		}
+		composite := unwrapModuleLiteral(ret.Results[0])
+		if composite == nil {
+			continue
+		}
+		for _, el := range composite.Elts {
+			kv, ok := el.(*ast.KeyValueExpr)
+			if !ok {
+				continue
+			}
+			key, ok := kv.Key.(*ast.Ident)
+			if !ok || key.Name != "Compatibility" {
+				continue
+			}
+			literal, ok := kv.Value.(*ast.CompositeLit)
+			if !ok {
+				return ""
+			}
+			for _, element := range literal.Elts {
+				entry, ok := element.(*ast.KeyValueExpr)
+				if !ok {
+					continue
+				}
+				name, ok := entry.Key.(*ast.Ident)
+				if !ok || name.Name != "RequiredAPI" {
+					continue
+				}
+				if value, ok := entry.Value.(*ast.BasicLit); ok {
+					required, _ := strconv.Unquote(value.Value)
+					return required
+				}
+			}
+			return ""
 		}
 	}
 	return ""

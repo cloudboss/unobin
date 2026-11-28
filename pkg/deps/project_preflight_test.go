@@ -53,7 +53,14 @@ func TestProjectLockChecksEveryDeclarationBeforeRegistration(t *testing.T) {
 		r.sources[srcKey(url, "", "v1.0.0")] = source
 		selection[Dependency{URL: url}] = "v1.0.0"
 	}
-	_, err := ProjectLockFromImports(root, selection, r, nil)
+	compatibility, err := golibrary.NewCompatibilityContext(golibrary.CompatibilityOptions{
+		Descriptor: &libraryapi.Descriptor{
+			FormatVersion: 1, ImplementedAPIs: []string{"1.1"}, GeneratorAPI: "1.1",
+		},
+	})
+	require.NoError(t, err)
+	_, err = PrepareProjectLock(root, selection, r, nil,
+		ProjectLockOptions{Compatibility: compatibility})
 	var major *libraryapi.UnsupportedMajorError
 	require.ErrorAs(t, err, &major)
 	var minor *libraryapi.NewerMinorError

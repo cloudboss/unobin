@@ -58,3 +58,11 @@ func TestTagFieldName(t *testing.T) {
 	require.Equal(t, "explicit", Tag{Name: "explicit"}.FieldName("BucketName"))
 	require.Equal(t, "bucket-name", Tag{}.FieldName("BucketName"))
 }
+
+func TestAllowNonpersistentTagIsRecognized(t *testing.T) {
+	tag := ParseTag("token,sensitive,allow-nonpersistent")
+	require.Empty(t, tag.Unknown)
+	require.True(t, tag.AllowNonpersistent)
+	require.True(t, tag.Sensitive)
+	require.Equal(t, []string{"operation"}, ParseTag("token,operation").Unknown)
+}

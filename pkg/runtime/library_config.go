@@ -27,6 +27,9 @@ func decodeLibraryConfigWith(
 	if lib == nil || lib.Configuration == nil {
 		return nil, errors.New("library declares no configuration")
 	}
+	if err := validateNonpersistentConfigurationAPI(lib); err != nil {
+		return nil, err
+	}
 	values := cloneConfigMap(raw)
 	if schema := lib.Schema; schema != nil && schema.HasConfiguration {
 		if err := applyConfigDefaults(values, schema.ConfigurationDefaults); err != nil {

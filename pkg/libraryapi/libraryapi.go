@@ -211,3 +211,18 @@ func mustDescriptor(data []byte) Descriptor {
 	}
 	return descriptor
 }
+
+func RequireCapability(required, minimum, capability string) error {
+	version, err := Parse(required)
+	if err != nil {
+		return fmt.Errorf("%s requires library API %s or later", capability, minimum)
+	}
+	floor, err := Parse(minimum)
+	if err != nil {
+		return err
+	}
+	if version.Major != floor.Major || version.Minor < floor.Minor {
+		return fmt.Errorf("%s requires library API %s or later", capability, minimum)
+	}
+	return nil
+}

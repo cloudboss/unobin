@@ -67,7 +67,9 @@ func TestCompatibilityContextChecksEverySelectedPackageBeforeRegistration(t *tes
 		`Compatibility: runtime.LibraryCompatibility{RequiredAPI: "1.0"},
 		Resources: unreadableRegistration(),`))
 	require.NoError(t, os.WriteFile(path, body, 0o644))
-	c, err := NewCompatibilityContext(CompatibilityOptions{})
+	c, err := NewCompatibilityContext(CompatibilityOptions{Descriptor: &libraryapi.Descriptor{
+		FormatVersion: 1, ImplementedAPIs: []string{"1.1"}, GeneratorAPI: "1.1",
+	}})
 	require.NoError(t, err)
 	err = c.CheckPackages([]PackageSource{{Dir: newer}, {Dir: compatible}, {Dir: unsupported}})
 	var major *libraryapi.UnsupportedMajorError
@@ -157,8 +159,8 @@ func TestCompatibilityContextCoreReplacement(t *testing.T) {
 	var toolchain *CoreDescriptorError
 	require.ErrorAs(t, err, &toolchain)
 	assert.Contains(t, err.Error(), "replacement")
-	descriptor.ImplementedAPIs = []string{"1.2"}
-	descriptor.GeneratorAPI = "1.2"
+	descriptor.ImplementedAPIs = []string{"1.1"}
+	descriptor.GeneratorAPI = "1.1"
 	writeCoreDescriptor(t, core, descriptor)
 	_, err = NewCompatibilityContext(CompatibilityOptions{CoreReplacement: core})
 	require.ErrorAs(t, err, &toolchain)

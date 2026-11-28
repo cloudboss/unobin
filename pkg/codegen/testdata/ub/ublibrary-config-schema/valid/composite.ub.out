@@ -10,7 +10,7 @@ import (
 
 func Library() *runtime.Library {
 	return &runtime.Library{
-		Compatibility: runtime.LibraryCompatibility{RequiredAPI: "1.1"},
+		Compatibility: runtime.LibraryCompatibility{RequiredAPI: "1.2"},
 
 		Name: "wrapper",
 		ActionComposites: map[string]*runtime.CompositeType{
@@ -19,7 +19,7 @@ func Library() *runtime.Library {
 				Kind:       runtime.NodeAction,
 				SyntaxBody: &syntax.FactoryBody{Description: &lang.StringLit{Value: "region"}},
 				LibraryConfigSchemas: map[string]runtime.LibraryConfigSchema{
-					"example.com/aws//config": {Path: "example.com/aws//config", Fields: []typecheck.ObjectField{
+					"example.com/aws//config": {Path: "example.com/aws//config", NonpersistentPaths: []string{"region"}, Fields: []typecheck.ObjectField{
 						{Name: "region", Type: typecheck.TString()},
 					}, Constraints: []lang.ConstraintSpec{
 						{Kind: "predicate", Require: "input.region != ''"},

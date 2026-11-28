@@ -46,6 +46,7 @@ func (s LibrarySpec) Empty() bool {
 		return true
 	}
 	if schema.HasConfiguration || schema.Configuration != nil ||
+		len(schema.ConfigurationNonpersistentPaths) > 0 ||
 		len(schema.ConfigurationFields) > 0 || len(schema.ConfigurationDefaults) > 0 ||
 		len(schema.ConfigurationConstraints) > 0 || schema.ConfigurationIdentity != "" ||
 		schema.ConfigurationDigest != "" || schema.ConfigurationEmpty {

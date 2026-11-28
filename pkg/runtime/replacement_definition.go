@@ -6,8 +6,10 @@ import (
 	"reflect"
 	"slices"
 	"sort"
+	"strings"
 
 	"github.com/cloudboss/unobin/pkg/encoding/ub"
+	"github.com/cloudboss/unobin/pkg/sdk/cfg"
 )
 
 // ResourceDefinition declares a resource's schema and lifecycle decisions.
@@ -105,6 +107,12 @@ func resolveResourceDefinition[In, Out, Config any](
 
 func validateReplacementRoots[In, Out any]() error {
 	inputType := reflect.TypeFor[In]()
+	if err := ub.RejectNonpersistentTag(inputType); err != nil {
+		return err
+	}
+	if err := ub.RejectNonpersistentTag(reflect.TypeFor[Out]()); err != nil {
+		return err
+	}
 	if inputType.Kind() != reflect.Struct {
 		return fmt.Errorf("resource inputs must be a struct; got %s", inputType)
 	}
@@ -212,12 +220,23 @@ func resolveReplacementRules[In any](
 func resolveConfigurationFields[Config any](
 	fields []AnyConfigurationField[Config],
 ) ([]fieldMetadata[Config], error) {
+	nonpersistentPaths, err := cfg.NonpersistentPaths(reflect.TypeFor[Config]())
+	if err != nil {
+		return nil, err
+	}
 	resolved := make([]fieldMetadata[Config], 0, len(fields))
 	seen := make(map[string]bool, len(fields))
 	for i, field := range fields {
 		metadata, err := resolveConfigurationField(field)
 		if err != nil {
 			return nil, fmt.Errorf("configuration replacement field %d: %w", i, err)
+		}
+		for _, operation := range nonpersistentPaths {
+			if operation == metadata.path || strings.HasPrefix(operation, metadata.path+".") ||
+				strings.HasPrefix(metadata.path, operation+".") {
+				return nil, fmt.Errorf("configuration replacement field %q overlaps allow-nonpersistent field %q",
+					metadata.path, operation)
+			}
 		}
 		if seen[metadata.path] {
 			return nil, fmt.Errorf(

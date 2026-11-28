@@ -50,6 +50,8 @@ func TestImportVisitorBuildsCompositeArtifactsTogether(t *testing.T) {
 	require.Contains(t, archive.goSpecs["example.com/std"].Schema.Resources, "file")
 	require.Equal(t, "example.com/std/config.Configuration",
 		archive.goSpecs["example.com/std"].Schema.ConfigurationIdentity)
+	require.Equal(t, []string{"region"},
+		archive.goSpecs["example.com/std"].Schema.ConfigurationNonpersistentPaths)
 	require.NotContains(t, archive.goSpecs["example.com/std"].Constraints, "resource.unused")
 	require.NotContains(t, archive.goSpecs["example.com/std"].Defaults, "data-source.query")
 
@@ -158,8 +160,9 @@ func compositeArtifactSchema() *runtime.LibrarySchema {
 		ConfigurationFields: []typecheck.ObjectField{
 			{Name: "region", Type: typecheck.TString()},
 		},
-		ConfigurationIdentity: "example.com/std/config.Configuration",
-		ConfigurationDigest:   "config-digest",
+		ConfigurationNonpersistentPaths: []string{"region"},
+		ConfigurationIdentity:           "example.com/std/config.Configuration",
+		ConfigurationDigest:             "config-digest",
 		Resources: map[string]*runtime.TypeSchema{
 			"file": {
 				SensitiveInputs: []string{"content"},

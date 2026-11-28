@@ -155,7 +155,8 @@ func TestGenerateUBLibraryCompositeConfigSchemaGolden(t *testing.T) {
 				"action": {
 					"region": {
 						configPath: {
-							Path: configPath,
+							Path:               configPath,
+							NonpersistentPaths: []string{"region"},
 							Fields: []typecheck.ObjectField{
 								{Name: "region", Type: typecheck.TString()},
 							},

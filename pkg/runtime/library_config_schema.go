@@ -5,18 +5,20 @@ import (
 	"slices"
 
 	"github.com/cloudboss/unobin/pkg/lang"
+	"github.com/cloudboss/unobin/pkg/libraryapi"
 	"github.com/cloudboss/unobin/pkg/sdk/cfg"
 	"github.com/cloudboss/unobin/pkg/typecheck"
 )
 
 type LibraryConfigSchema struct {
-	Path        string
-	Identity    string
-	Fields      []typecheck.ObjectField
-	Defaults    []lang.DefaultSpec
-	Constraints []lang.ConstraintSpec
-	Digest      string
-	Empty       bool
+	NonpersistentPaths []string
+	Path               string
+	Identity           string
+	Fields             []typecheck.ObjectField
+	Defaults           []lang.DefaultSpec
+	Constraints        []lang.ConstraintSpec
+	Digest             string
+	Empty              bool
 }
 
 func LibraryConfigSchemaFromLibrarySchema(
@@ -39,27 +41,30 @@ func LibraryConfigSchemaFromLibrarySchema(
 			fields,
 			schema.ConfigurationDefaults,
 			schema.ConfigurationConstraints,
+			schema.ConfigurationNonpersistentPaths...,
 		)
 	}
 	return LibraryConfigSchema{
-		Path:        path,
-		Identity:    schema.ConfigurationIdentity,
-		Fields:      fields,
-		Defaults:    schema.ConfigurationDefaults,
-		Constraints: schema.ConfigurationConstraints,
-		Digest:      digest,
-		Empty:       schema.ConfigurationEmpty,
+		NonpersistentPaths: slices.Clone(schema.ConfigurationNonpersistentPaths),
+		Path:               path,
+		Identity:           schema.ConfigurationIdentity,
+		Fields:             fields,
+		Defaults:           schema.ConfigurationDefaults,
+		Constraints:        schema.ConfigurationConstraints,
+		Digest:             digest,
+		Empty:              schema.ConfigurationEmpty,
 	}, true
 }
 
 func LibraryConfigSchemaFromView(path string, view cfg.LibraryConfigView) LibraryConfigSchema {
 	return LibraryConfigSchema{
-		Path:     path,
-		Identity: view.Identity,
-		Fields:   view.Fields,
-		Defaults: view.Defaults,
-		Digest:   view.SchemaDigest,
-		Empty:    view.Empty,
+		NonpersistentPaths: slices.Clone(view.NonpersistentPaths),
+		Path:               path,
+		Identity:           view.Identity,
+		Fields:             view.Fields,
+		Defaults:           view.Defaults,
+		Digest:             view.SchemaDigest,
+		Empty:              view.Empty,
 	}
 }
 
@@ -69,6 +74,9 @@ func LibraryConfigSchemaFromLibrary(
 ) (LibraryConfigSchema, bool, error) {
 	if lib == nil {
 		return LibraryConfigSchema{}, false, nil
+	}
+	if err := validateNonpersistentConfigurationAPI(lib); err != nil {
+		return LibraryConfigSchema{}, false, err
 	}
 	if schema, ok := LibraryConfigSchemaFromLibrarySchema(path, lib.Schema); ok {
 		return schema, true, nil
@@ -93,9 +101,10 @@ func (s LibraryConfigSchema) TypecheckType() typecheck.Type {
 
 func (s LibraryConfigSchema) LangSchema() lang.LibraryConfigSchema {
 	return lang.LibraryConfigSchema{
-		Type:        langTypeObjectFromCheckFields(s.Fields),
-		Defaults:    s.Defaults,
-		Constraints: s.Constraints,
+		NonpersistentPaths: slices.Clone(s.NonpersistentPaths),
+		Type:               langTypeObjectFromCheckFields(s.Fields),
+		Defaults:           s.Defaults,
+		Constraints:        s.Constraints,
 	}
 }
 
@@ -166,4 +175,24 @@ func langTypeFromCheck(t typecheck.Type) lang.TypeExpr {
 		return &lang.TypeAtomic{Name: "opaque"}
 	}
 	return &lang.TypeAtomic{Name: "opaque"}
+}
+
+func validateNonpersistentConfigurationAPI(lib *Library) error {
+	var paths []string
+	if lib.Schema != nil {
+		paths = lib.Schema.ConfigurationNonpersistentPaths
+	}
+	if lib.Configuration != nil {
+		reflected, err := cfg.NonpersistentPaths(lib.Configuration.ValueType())
+		if err != nil {
+			return err
+		}
+		paths = append(slices.Clone(paths), reflected...)
+	}
+	if len(paths) > 0 {
+		return libraryapi.RequireCapability(
+			lib.Compatibility.RequiredAPI, "1.2", "nonpersistent configuration values",
+		)
+	}
+	return nil
 }

@@ -51,7 +51,9 @@ func TestCompatibilityContextRejectsForwardedRequirement(t *testing.T) {
 		`import settings "example.com/lib/config"`)
 	config := writeForwardingPackage(t, root, "config", "1.2", "LibraryConfiguration()",
 		inlineConfiguration, "")
-	c, err := NewCompatibilityContext(CompatibilityOptions{})
+	c, err := NewCompatibilityContext(CompatibilityOptions{Descriptor: &libraryapi.Descriptor{
+		FormatVersion: 1, ImplementedAPIs: []string{"1.1"}, GeneratorAPI: "1.1",
+	}})
 	require.NoError(t, err)
 	err = c.CheckPackage(PackageSource{Module: ModuleSource{Dir: root}, Dir: service, Linked: true})
 	var newer *libraryapi.NewerMinorError

@@ -24,7 +24,7 @@ func TestSchemaCacheChecksCompatibilityBeforeReaders(t *testing.T) {
 				body, err := os.ReadFile(path)
 				require.NoError(t, err)
 				require.NoError(t, os.WriteFile(path, []byte(strings.ReplaceAll(
-					string(body), `RequiredAPI: "1.0"`, `RequiredAPI: "1.2"`)), 0o644))
+					string(body), `RequiredAPI: "1.0"`, `RequiredAPI: "1.3"`)), 0o644))
 				calls := 0
 				reader := func(string) (*runtime.LibrarySchema, []string, error) {
 					calls++
@@ -183,7 +183,7 @@ func TestSchemaCacheRejectsSourceChangesDuringRead(t *testing.T) {
 				require.NoError(t, err)
 				reader := func(string) (*runtime.LibrarySchema, []string, error) {
 					require.NoError(t, os.WriteFile(path, []byte(strings.ReplaceAll(
-						string(body), `"1.0"`, `"1.2"`)), 0o644))
+						string(body), `"1.0"`, `"1.3"`)), 0o644))
 					return importAnalysisSchema(), nil, nil
 				}
 				cache := NewSchemaCacheWithReaders(reader, reader)

@@ -1,6 +1,7 @@
 package compile
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -61,5 +62,41 @@ func TestNativeConstraintAPICompatibilityBeforeExtraction(t *testing.T) {
 				schema.Actions["echo"].Constraints[1].Require)
 			require.Equal(t, "1.1", compatibility.Manifest()[0].Declaration.RequiredAPI)
 		})
+	}
+}
+
+func TestNonpersistentConfigurationAPICompatibilityBeforeExtraction(t *testing.T) {
+	dir := t.TempDir()
+	source, err := os.ReadFile("../goschema/testdata/nonpersistentconfig/library.go")
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "library.go"), source, 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "go.mod"), []byte(
+		"module example.com/nonpersistentgate\n\ngo 1.26.2\n\n"+
+			"require github.com/cloudboss/unobin v0.0.0\n"), 0o644))
+	for _, descriptor := range []libraryapi.Descriptor{
+		{FormatVersion: 1, ImplementedAPIs: []string{"1.1"}, GeneratorAPI: "1.1"},
+		libraryapi.Current(),
+	} {
+		compatibility, err := golibrary.NewCompatibilityContext(golibrary.CompatibilityOptions{
+			Descriptor: &descriptor,
+		})
+		require.NoError(t, err)
+		reads := 0
+		cache := sourcecheck.NewSchemaCacheWithReadersAndCompatibility(compatibility,
+			func(dir string) (*ubruntime.LibrarySchema, []string, error) {
+				reads++
+				return goschema.Read(dir)
+			}, nil)
+		schema, _, err := cache.Read(dir)
+		if descriptor.GeneratorAPI == "1.1" {
+			var newer *libraryapi.NewerMinorError
+			require.ErrorAs(t, err, &newer)
+			require.Zero(t, reads)
+			require.Nil(t, schema)
+		} else {
+			require.NoError(t, err)
+			require.Equal(t, 1, reads)
+			require.Contains(t, schema.ConfigurationNonpersistentPaths, "session.token")
+		}
 	}
 }

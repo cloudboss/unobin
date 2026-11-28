@@ -1,14 +1,19 @@
 package cfg
 
-import "reflect"
+import (
+	"reflect"
+
+	"github.com/cloudboss/unobin/pkg/encoding/ub"
+)
 
 // Field describes one field of a configuration struct, for the
 // factory's own help output.
 type Field struct {
-	Name        string
-	Type        string
-	Optional    bool
-	Description string
+	Name               string
+	Type               string
+	Optional           bool
+	AllowNonpersistent bool
+	Description        string
 
 	// Fields lists an object-typed field's own fields in declaration
 	// order, so help output can show nested structure. Empty for any
@@ -74,11 +79,12 @@ func describeFields(v reflect.Value, visiting map[reflect.Type]bool) []Field {
 			}
 		}
 		out = append(out, Field{
-			Name:        name,
-			Type:        typeLabel(ft),
-			Optional:    optional,
-			Description: descriptionOf(fv),
-			Fields:      objectFields(ft, fv, visiting),
+			AllowNonpersistent: ub.ParseTag(f.Tag.Get("ub")).AllowNonpersistent,
+			Name:               name,
+			Type:               typeLabel(ft),
+			Optional:           optional,
+			Description:        descriptionOf(fv),
+			Fields:             objectFields(ft, fv, visiting),
 		})
 	}
 	return out

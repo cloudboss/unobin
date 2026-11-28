@@ -606,6 +606,7 @@ func copyConfigurationSchema(dst, src *runtime.LibrarySchema) {
 	dst.ConfigurationFields = slices.Clone(src.ConfigurationFields)
 	dst.ConfigurationDefaults = slices.Clone(src.ConfigurationDefaults)
 	dst.ConfigurationConstraints = slices.Clone(src.ConfigurationConstraints)
+	dst.ConfigurationNonpersistentPaths = slices.Clone(src.ConfigurationNonpersistentPaths)
 	dst.ConfigurationIdentity = src.ConfigurationIdentity
 	dst.ConfigurationDigest = src.ConfigurationDigest
 	dst.ConfigurationEmpty = src.ConfigurationEmpty

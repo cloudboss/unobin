@@ -118,6 +118,12 @@ func TestCommandsUseCompatibilityContextForLibraryReads(t *testing.T) {
 						"require github.com/cloudboss/unobin v0.2.0\n"
 					require.NoError(t, os.WriteFile(filepath.Join(library, "go.mod"), []byte(mod), 0o644))
 				}
+				if condition == "newer minor" {
+					descriptor := libraryapi.Descriptor{
+						FormatVersion: 1, ImplementedAPIs: []string{"1.1"}, GeneratorAPI: "1.1",
+					}
+					t.Cleanup(cmdconfig.SetLibraryAPIDescriptorForTest(&descriptor))
+				}
 				if condition == "injected minor" {
 					descriptor := libraryapi.Descriptor{
 						FormatVersion: 1, ImplementedAPIs: []string{"1.2"}, GeneratorAPI: "1.2",

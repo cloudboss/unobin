@@ -95,7 +95,10 @@ func decodeStruct(s reflect.Value, raw map[string]any, path string, errs *errLis
 				joinPath(path, lang.PascalToKebab(f.Name)), f.Type)
 			continue
 		}
-		name := lang.PascalToKebab(f.Name)
+		name, ok := inputFieldName(f)
+		if !ok {
+			continue
+		}
 		seen[name] = true
 		fieldPath := joinPath(path, name)
 		rawVal, present := raw[name]

@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/cloudboss/unobin/pkg/diagnostic"
+	"github.com/cloudboss/unobin/pkg/encoding/ub"
+	"github.com/cloudboss/unobin/pkg/sdk/cfg"
 )
 
 // Prior describes the recorded provider target and the latest observation.
@@ -162,6 +164,7 @@ func mustResolveResourceDefinition[In, Out, Config any](
 // MakeAction produces an ActionRegistration that wraps a
 // TypedAction[Out, Config] implemented by *T.
 func MakeAction[T, Out, Config any, PT actionPtr[T, Out, Config]]() ActionRegistration {
+	rejectNonpersistentTagRegistration[T, Out]()
 	return typedActionReg[T, Out, Config, PT]{}
 }
 
@@ -170,12 +173,14 @@ func MakeAction[T, Out, Config any, PT actionPtr[T, Out, Config]]() ActionRegist
 func MakeActionWith[T, Out, Config any, PT actionPtr[T, Out, Config]](
 	construct func() *T,
 ) ActionRegistration {
+	rejectNonpersistentTagRegistration[T, Out]()
 	return typedActionReg[T, Out, Config, PT]{construct: construct}
 }
 
 // MakeDataSource produces a DataSourceRegistration that wraps a
 // TypedDataSource[Out, Config] implemented by *T.
 func MakeDataSource[T, Out, Config any, PT dataSourcePtr[T, Out, Config]]() DataSourceRegistration {
+	rejectNonpersistentTagRegistration[T, Out]()
 	return typedDataSourceReg[T, Out, Config, PT]{}
 }
 
@@ -184,6 +189,7 @@ func MakeDataSource[T, Out, Config any, PT dataSourcePtr[T, Out, Config]]() Data
 func MakeDataSourceWith[T, Out, Config any, PT dataSourcePtr[T, Out, Config]](
 	construct func() *T,
 ) DataSourceRegistration {
+	rejectNonpersistentTagRegistration[T, Out]()
 	return typedDataSourceReg[T, Out, Config, PT]{construct: construct}
 }
 
@@ -534,13 +540,13 @@ func coerceRecordedConfiguration[Config any](value any) (Config, error) {
 	t := reflect.TypeFor[Config]()
 	if t.Kind() == reflect.Pointer {
 		target := reflect.New(t.Elem())
-		if err := Decode(target.Interface(), m); err != nil {
+		if err := cfg.DecodeHistorical(target.Interface(), m); err != nil {
 			return zero, err
 		}
 		return target.Interface().(Config), nil
 	}
 	target := reflect.New(t)
-	if err := Decode(target.Interface(), m); err != nil {
+	if err := cfg.DecodeHistorical(target.Interface(), m); err != nil {
 		return zero, err
 	}
 	return target.Elem().Interface().(Config), nil
@@ -592,4 +598,12 @@ func coercePrior[Out any](prior any) (Out, error) {
 		return zero, diagnostic.Context(fmt.Sprintf("coerce prior state into %s", t), err)
 	}
 	return target.Interface().(Out), nil
+}
+
+func rejectNonpersistentTagRegistration[In, Out any]() {
+	for _, t := range []reflect.Type{reflect.TypeFor[In](), reflect.TypeFor[Out]()} {
+		if err := ub.RejectNonpersistentTag(t); err != nil {
+			panic(err)
+		}
+	}
 }

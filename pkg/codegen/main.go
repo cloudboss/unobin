@@ -320,6 +320,7 @@ func schemaHasRuntimeData(schema *runtime.LibrarySchema) bool {
 
 func schemaHasConfigurationData(schema *runtime.LibrarySchema) bool {
 	return schema != nil && (schema.HasConfiguration || schema.Configuration != nil ||
+		len(schema.ConfigurationNonpersistentPaths) > 0 ||
 		len(schema.ConfigurationFields) > 0 || len(schema.ConfigurationDefaults) > 0 ||
 		len(schema.ConfigurationConstraints) > 0 || schema.ConfigurationIdentity != "" ||
 		schema.ConfigurationDigest != "" || schema.ConfigurationEmpty)
@@ -396,6 +397,9 @@ func sortedLibraryConfigSchemaKeys(m map[string]runtime.LibraryConfigSchema) []s
 
 func libraryConfigSchemaLiteral(schema runtime.LibraryConfigSchema) string {
 	parts := []string{fmt.Sprintf("Path: %q", schema.Path)}
+	if len(schema.NonpersistentPaths) > 0 {
+		parts = append(parts, stringSliceField("NonpersistentPaths", schema.NonpersistentPaths))
+	}
 	if len(schema.Fields) > 0 {
 		parts = append(parts, "Fields: "+objectFieldsLiteral(schema.Fields))
 	}
@@ -529,6 +533,10 @@ func schemaConfigurationLiteral(b *strings.Builder, schema *runtime.LibrarySchem
 	}
 	if schema.ConfigurationIdentity != "" {
 		fmt.Fprintf(b, "ConfigurationIdentity: %q,\n", schema.ConfigurationIdentity)
+	}
+	if len(schema.ConfigurationNonpersistentPaths) > 0 {
+		fmt.Fprintf(b, "%s,\n",
+			stringSliceField("ConfigurationNonpersistentPaths", schema.ConfigurationNonpersistentPaths))
 	}
 	if schema.ConfigurationDigest != "" {
 		fmt.Fprintf(b, "ConfigurationDigest: %q,\n", schema.ConfigurationDigest)

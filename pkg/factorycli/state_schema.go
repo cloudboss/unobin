@@ -14,11 +14,12 @@ import (
 )
 
 type stateSchemaField struct {
-	Name        string             `json:"name" ub:"name"`
-	Type        string             `json:"type" ub:"type"`
-	Optional    bool               `json:"optional" ub:"optional"`
-	Description string             `json:"description" ub:"description"`
-	Fields      []stateSchemaField `json:"fields" ub:"fields"`
+	Name               string             `json:"name" ub:"name"`
+	Type               string             `json:"type" ub:"type"`
+	Optional           bool               `json:"optional" ub:"optional"`
+	AllowNonpersistent bool               `json:"allow-nonpersistent,omitempty" ub:",omitempty"`
+	Description        string             `json:"description" ub:"description"`
+	Fields             []stateSchemaField `json:"fields" ub:"fields"`
 }
 
 type stateSchemaType struct {
@@ -87,7 +88,8 @@ func stateSchemaFields(fields []cfg.Field) []stateSchemaField {
 	result := make([]stateSchemaField, 0, len(fields))
 	for _, field := range fields {
 		result = append(result, stateSchemaField{
-			Name: field.Name, Type: field.Type, Optional: field.Optional,
+			AllowNonpersistent: field.AllowNonpersistent,
+			Name:               field.Name, Type: field.Type, Optional: field.Optional,
 			Description: field.Description, Fields: stateSchemaFields(field.Fields),
 		})
 	}
@@ -133,6 +135,9 @@ func writeStateSchemaFields(writer io.Writer, fields []stateSchemaField, indent 
 		optional := ""
 		if field.Optional {
 			optional = " (optional)"
+		}
+		if field.AllowNonpersistent {
+			optional += " (accepts temporary values)"
 		}
 		if _, err := fmt.Fprintf(writer, "%s%s: %s%s\n", indent, field.Name,
 			field.Type, optional); err != nil {
