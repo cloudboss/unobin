@@ -64,7 +64,8 @@ func TestCompositeLibraryLookupDoesNotUseRootImports(t *testing.T) {
 			if tt.owner != "" {
 				address = tt.owner + "/" + address
 			}
-			require.Equal(t, tt.want, exec.librariesForAddress(address))
+			rs := &runState{operation: &operationContext{}}
+			require.Equal(t, tt.want, exec.librariesForAddress(rs, address))
 		})
 	}
 }
@@ -75,12 +76,14 @@ func TestStateLibraryLookupUsesEnclosingInstance(t *testing.T) {
 	exec := &Executor{
 		DAG:       &DAG{Nodes: map[string]*Node{}},
 		Libraries: map[string]*Library{"shared": {Name: "root"}},
+	}
+	rs := &runState{operation: &operationContext{
 		priorScopeLibraries: map[string]map[string]*Library{
 			owner: local,
 		},
-	}
-	require.Equal(t, local, exec.librariesForAddress(owner+"/resource.this"))
-	require.Empty(t, exec.librariesForAddress("resource.other/resource.this"))
+	}}
+	require.Equal(t, local, exec.librariesForAddress(rs, owner+"/resource.this"))
+	require.Empty(t, exec.librariesForAddress(rs, "resource.other/resource.this"))
 }
 
 func TestRemovedCompositeWithoutImportsDoesNotInheritParent(t *testing.T) {
@@ -95,7 +98,7 @@ func TestRemovedCompositeWithoutImportsDoesNotInheritParent(t *testing.T) {
 		Address: "resource.app", Category: "resource", Composite: true,
 		Binding: &state.Binding{Alias: "bundle", Export: "app"},
 	}}}
-	rs, err := exec.newStateScopes(snapshot, nil)
+	rs, err := exec.newStateScopes(&operationContext{}, snapshot, nil)
 	require.NoError(t, err)
 	scope, err := exec.ensureCompositeScope(rs, "resource.app")
 	require.NoError(t, err)

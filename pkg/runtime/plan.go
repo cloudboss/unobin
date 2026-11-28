@@ -523,10 +523,12 @@ func (e *Executor) Plan(ctx context.Context) (*Plan, error) {
 	if e.Store == nil {
 		return nil, errors.New("executor: Store is required")
 	}
-	rs, err := e.initRun()
+	rs, err := e.initRun(ctx)
 	if err != nil {
 		return nil, err
 	}
+	defer rs.operation.finish()
+	ctx = rs.operation.ctx
 	plan := &Plan{
 		Factory:     e.Factory,
 		Stack:       e.Store.Stack(),
@@ -540,7 +542,7 @@ func (e *Executor) Plan(ctx context.Context) (*Plan, error) {
 		return nil, err
 	}
 	plan.StateMoves = moves
-	if err := e.seedPriorInternalConfigurations(rs.prior, e.Inputs); err != nil {
+	if err := e.seedPriorInternalConfigurations(rs, rs.prior, e.Inputs); err != nil {
 		return nil, err
 	}
 
@@ -580,7 +582,7 @@ func (e *Executor) Plan(ctx context.Context) (*Plan, error) {
 				if err := e.notePlannedStep(rs, step); err != nil {
 					return nil, diagnostic.Context(step.Address, err)
 				}
-				for _, err := range e.checkStepConstraints(step, step.Inputs) {
+				for _, err := range e.checkStepConstraints(rs, step, step.Inputs) {
 					constraintErrs = append(constraintErrs, fmt.Errorf("%s: %v", step.Address, err))
 				}
 				constraintErrs = append(constraintErrs, e.checkCompositeConstraints(rs, step)...)
@@ -627,7 +629,7 @@ func (e *Executor) Plan(ctx context.Context) (*Plan, error) {
 			})
 		}
 	}
-	if err := e.readDestroySteps(ctx, plan.Steps); err != nil {
+	if err := e.readDestroySteps(ctx, rs, plan.Steps); err != nil {
 		return nil, err
 	}
 	return plan, nil
@@ -653,7 +655,9 @@ func destroyEntryClassification(entry *state.Entry) (kind Category, composite, o
 // effectiveParallelism. This keeps destroy on the same "plan reads
 // every resource with prior state" footing as a normal plan, and
 // covers orphan destroys in a normal plan as well as a full teardown.
-func (e *Executor) readDestroySteps(ctx context.Context, steps []*PlanStep) error {
+func (e *Executor) readDestroySteps(
+	ctx context.Context, rs *runState, steps []*PlanStep,
+) error {
 	var jobs []*PlanStep
 	for _, s := range steps {
 		// Only resources have something in the world to read; action
@@ -674,7 +678,7 @@ func (e *Executor) readDestroySteps(ctx context.Context, steps []*PlanStep) erro
 		wg.Go(func() {
 			defer func() { <-sem }()
 			gone[i], errs[i] = guard("reading this resource", true, func() (bool, error) {
-				return e.readDestroyTarget(ctx, s)
+				return e.readDestroyTarget(ctx, rs, s)
 			})
 		})
 	}
@@ -692,12 +696,14 @@ func (e *Executor) readDestroySteps(ctx context.Context, steps []*PlanStep) erro
 // and reads the resource, reporting whether it is already gone. It
 // needs no DAG node, so it works for an orphan whose source has been
 // removed as well as for a full teardown.
-func (e *Executor) readDestroyTarget(ctx context.Context, step *PlanStep) (bool, error) {
+func (e *Executor) readDestroyTarget(
+	ctx context.Context, rs *runState, step *PlanStep,
+) (bool, error) {
 	alias, typeName, ok := stepBindingParts(step)
 	if !ok {
 		return false, fmt.Errorf("missing binding for %q", step.Address)
 	}
-	lib, ok := e.librariesForAddress(step.Address)[alias]
+	lib, ok := e.librariesForAddress(rs, step.Address)[alias]
 	if !ok {
 		return false, fmt.Errorf("library %q is not imported", alias)
 	}
@@ -705,7 +711,7 @@ func (e *Executor) readDestroyTarget(ctx context.Context, step *PlanStep) (bool,
 	if !ok {
 		return false, fmt.Errorf("library %s has no resource %q", alias, typeName)
 	}
-	cfg, err := e.configForStateAddress(step.Address, alias)
+	cfg, err := e.configForStateAddress(rs, step.Address, alias)
 	if err != nil {
 		return false, err
 	}
@@ -1119,8 +1125,8 @@ func (e *Executor) planConfigNode(rs *runState, n *Node, address string) (*PlanS
 	if err != nil {
 		return nil, diagnostic.Context(address, err)
 	}
-	e.storeInternalConfiguration(address, decoded)
-	e.storeInternalConfigurationInput(address, inputs)
+	rs.operation.storeInternalConfiguration(address, decoded)
+	rs.operation.storeInternalConfigurationInput(address, inputs)
 	return step, nil
 }
 
@@ -1148,7 +1154,9 @@ func (e *Executor) planNode(ctx context.Context, rs *runState, n *Node) (*PlanSt
 // Go type's constraints, returning one error per violation.
 // Rules can use known fields and collection lengths even when parts of
 // an input are pending. A missing optional argument evaluates to null.
-func (e *Executor) checkStepConstraints(step *PlanStep, inputs map[string]any) []error {
+func (e *Executor) checkStepConstraints(
+	rs *runState, step *PlanStep, inputs map[string]any,
+) []error {
 	if step.Composite {
 		return nil
 	}
@@ -1162,7 +1170,7 @@ func (e *Executor) checkStepConstraints(step *PlanStep, inputs map[string]any) [
 	if !ok {
 		return nil
 	}
-	lib, ok := e.librariesForAddress(tmpl)[alias]
+	lib, ok := e.librariesForAddress(rs, tmpl)[alias]
 	if !ok || lib == nil {
 		return nil
 	}
@@ -1297,7 +1305,7 @@ func (e *Executor) planOneAction(
 		regeneratesOutputs: dec == DecisionRerun,
 		mayChangeOutputs:   dec == DecisionRerun,
 	}
-	if config, pending := e.pendingInternalConfig(n, addr); pending {
+	if config, pending := e.pendingInternalConfig(rs, n, addr); pending {
 		step.DeferredConfig = config
 	}
 	return step, nil
@@ -1355,10 +1363,10 @@ func (e *Executor) planOneResource(
 		Inputs:           display,
 		UnresolvedInputs: unresolved,
 	}
-	if config, pending := e.pendingInternalConfig(n, addr); pending {
+	if config, pending := e.pendingInternalConfig(rs, n, addr); pending {
 		step.DeferredConfig = config
 	} else {
-		step.Configuration = e.configurationInputFor(n, addr)
+		step.Configuration = e.configurationInputFor(rs, n, addr)
 	}
 	if prior == nil {
 		step.Decision = DecisionCreate
@@ -1373,7 +1381,7 @@ func (e *Executor) planOneResource(
 	priorRT := rt
 	priorAlias := n.Alias
 	if implementationChanged {
-		priorRT, priorAlias, err = e.resourceRegistrationForBinding(addr, priorBinding)
+		priorRT, priorAlias, err = e.resourceRegistrationForBinding(rs, addr, priorBinding)
 		if err != nil {
 			return nil, err
 		}
@@ -1414,7 +1422,7 @@ func (e *Executor) planOneResource(
 			return nil, err
 		}
 	}
-	configAddr, configPending := e.pendingInternalConfig(n, addr)
+	configAddr, configPending := e.pendingInternalConfig(rs, n, addr)
 	if !implementationChanged {
 		step.PendingReplacementReasons = rt.PendingReplacementReasons(unresolved, configPending)
 	}
@@ -1430,7 +1438,7 @@ func (e *Executor) planOneResource(
 		}
 		reasons, err := rt.KnownReplacementReasons(
 			probe,
-			e.configFor(n, addr),
+			e.configFor(rs, n, addr),
 			resolvedPrior,
 			unresolved,
 			true,
@@ -1451,9 +1459,9 @@ func (e *Executor) planOneResource(
 		setResourceDecision(step, inputsSame)
 		return step, nil
 	}
-	readConfig := e.configFor(n, addr)
+	readConfig := e.configFor(rs, n, addr)
 	if implementationChanged {
-		readConfig, err = e.configForStateAddress(addr, priorAlias)
+		readConfig, err = e.configForStateAddress(rs, addr, priorAlias)
 		if err != nil {
 			return nil, err
 		}
@@ -1465,7 +1473,7 @@ func (e *Executor) planOneResource(
 		receiver:   probe,
 		alias:      priorAlias,
 		readConfig: readConfig,
-		desiredCfg: e.configFor(n, addr),
+		desiredCfg: e.configFor(rs, n, addr),
 		prior: resourcePrior{
 			Inputs:        priorInputs,
 			Outputs:       migrated.Outputs,
@@ -1514,7 +1522,7 @@ func (e *Executor) runPendingReads(ctx context.Context, rs *runState) error {
 				return
 			}
 			pr.fallbackRT, pr.fallbackAlias, pr.fallbackObserved, pr.fallbackErr =
-				e.readPriorBinding(ctx, pr)
+				e.readPriorBinding(ctx, rs, pr)
 		})
 	}
 	wg.Wait()
@@ -1523,13 +1531,14 @@ func (e *Executor) runPendingReads(ctx context.Context, rs *runState) error {
 
 func (e *Executor) readPriorBinding(
 	ctx context.Context,
+	rs *runState,
 	pr *pendingRead,
 ) (ResourceRegistration, string, map[string]any, error) {
-	rt, alias, err := e.resourceRegistrationForBinding(pr.step.Address, pr.fallbackBinding)
+	rt, alias, err := e.resourceRegistrationForBinding(rs, pr.step.Address, pr.fallbackBinding)
 	if err != nil {
 		return nil, "", nil, priorBindingUnavailableError(pr.fallbackBinding, err)
 	}
-	config, err := e.configForStateAddress(pr.step.Address, alias)
+	config, err := e.configForStateAddress(rs, pr.step.Address, alias)
 	if err != nil {
 		return nil, "", nil, priorBindingUnavailableError(pr.fallbackBinding, err)
 	}
@@ -1785,14 +1794,14 @@ func (e *Executor) planOneData(
 		Inputs:           inputs,
 		UnresolvedInputs: unresolved,
 	}
-	configAddr, configPending := e.pendingInternalConfig(n, addr)
+	configAddr, configPending := e.pendingInternalConfig(rs, n, addr)
 	if configPending {
 		step.DeferredConfig = configAddr
 	}
 	if len(unresolved) > 0 || e.dependsOnChange(rs, n) || configPending {
 		return step, nil
 	}
-	if errs := e.checkStepConstraints(step, inputs); len(errs) > 0 {
+	if errs := e.checkStepConstraints(rs, step, inputs); len(errs) > 0 {
 		return nil, errors.Join(errs...)
 	}
 	dt, err := e.dataRegistration(n)
@@ -1803,7 +1812,7 @@ func (e *Executor) planOneData(
 	if err := e.decodeInputs(receiver, inputs); err != nil {
 		return nil, err
 	}
-	result, err := dt.Read(ctx, receiver, e.configFor(n, addr))
+	result, err := dt.Read(ctx, receiver, e.configFor(rs, n, addr))
 	if err != nil {
 		blameLibrary(err, n.Alias)
 		return nil, diagnostic.Context("read", err)

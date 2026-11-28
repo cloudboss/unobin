@@ -1161,8 +1161,9 @@ func TestConfigForUsesLibraryConfigNode(t *testing.T) {
 		leaf.Address:       leaf,
 		configNode.Address: configNode,
 	}}}
-	e.storeInternalConfiguration(configNode.Address, "decoded-cfg")
-	require.Equal(t, "decoded-cfg", e.configFor(leaf, leaf.Address))
+	rs := &runState{operation: &operationContext{}}
+	rs.operation.storeInternalConfiguration(configNode.Address, "decoded-cfg")
+	require.Equal(t, "decoded-cfg", e.configFor(rs, leaf, leaf.Address))
 }
 
 func TestConfigForEmptyConfigSynthesizesValue(t *testing.T) {
@@ -1177,7 +1178,8 @@ func TestConfigForEmptyConfigSynthesizesValue(t *testing.T) {
 			},
 		},
 	}
-	require.IsType(t, &struct{}{}, e.configFor(leaf, leaf.Address))
+	rs := &runState{operation: &operationContext{}}
+	require.IsType(t, &struct{}{}, e.configFor(rs, leaf, leaf.Address))
 }
 
 func TestConfigForNoConfigReturnsNil(t *testing.T) {
@@ -1186,7 +1188,8 @@ func TestConfigForNoConfigReturnsNil(t *testing.T) {
 		DAG:       &DAG{Nodes: map[string]*Node{leaf.Address: leaf}},
 		Libraries: map[string]*Library{"aws": {}},
 	}
-	require.Nil(t, e.configFor(leaf, leaf.Address))
+	rs := &runState{operation: &operationContext{}}
+	require.Nil(t, e.configFor(rs, leaf, leaf.Address))
 }
 
 func TestExecutorPropagatesSkippedOutputs(t *testing.T) {

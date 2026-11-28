@@ -133,7 +133,7 @@ func TestStateScopesKeepCompositeInputsPrivate(t *testing.T) {
 			entry.Inputs["private"] = "internal"
 		}
 	}
-	view, err := exec.newStateScopes(snapshot, exec.Inputs)
+	view, err := exec.newStateScopes(&operationContext{}, snapshot, exec.Inputs)
 	require.NoError(t, err)
 	require.Equal(t, map[string]any{
 		"a": map[string]any{"endpoint": "A"},

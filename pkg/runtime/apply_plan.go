@@ -67,10 +67,12 @@ func (e *Executor) ApplyPlan(ctx context.Context, pf *PlanFile) (result *ExecRes
 		))
 	}
 
-	rs, err := e.initRun()
+	rs, err := e.initRun(ctx)
 	if err != nil {
 		return nil, NewApplyFailure(ApplyFailureSetup, err)
 	}
+	defer rs.operation.finish()
+	ctx = rs.operation.ctx
 	e.prepareApplySnapshot(rs)
 	rs.applying = true
 	// The apply subcommand is invoked with only the plan file, so the
@@ -88,7 +90,7 @@ func (e *Executor) ApplyPlan(ctx context.Context, pf *PlanFile) (result *ExecRes
 			return nil, NewApplyFailure(ApplyFailureSetup, err)
 		}
 	}
-	if err := e.seedPriorInternalConfigurations(rs.prior, rs.eval.Inputs); err != nil {
+	if err := e.seedPriorInternalConfigurations(rs, rs.prior, rs.eval.Inputs); err != nil {
 		return nil, NewApplyFailure(ApplyFailureSetup, err)
 	}
 
@@ -226,8 +228,8 @@ func (e *Executor) applyConfigNode(rs *runState, step *PlanStep, node *Node) err
 	if err != nil {
 		return diagnostic.Context(step.Address, err)
 	}
-	e.storeInternalConfiguration(step.Address, decoded)
-	e.storeInternalConfigurationInput(step.Address, raw)
+	rs.operation.storeInternalConfiguration(step.Address, decoded)
+	rs.operation.storeInternalConfigurationInput(step.Address, raw)
 	return nil
 }
 
@@ -249,7 +251,7 @@ func (e *Executor) applyAction(ctx context.Context, rs *runState, step *PlanStep
 		if err := e.decodeInputs(receiver, prep.inputs); err != nil {
 			return err
 		}
-		result, err := at.Run(ctx, receiver, e.configFor(prep.node, step.Address))
+		result, err := at.Run(ctx, receiver, e.configFor(rs, prep.node, step.Address))
 		if err != nil {
 			return err
 		}
@@ -315,8 +317,8 @@ func (e *Executor) applyResource(
 			"resource %s inputs changed since the plan was computed; plan again\n%s",
 			step.Address, diffFields(planned, applied, step.SensitiveInputs))
 	}
-	cfg := e.configFor(prep.node, step.Address)
-	configuration := e.configurationInputFor(prep.node, step.Address)
+	cfg := e.configFor(rs, prep.node, step.Address)
+	configuration := e.configurationInputFor(rs, prep.node, step.Address)
 	if step.DeferredConfig == "" && !sameInputs(step.Configuration, configuration) {
 		return fmt.Errorf(
 			"resource %s configuration changed since the plan was computed; plan again\n%s",
@@ -329,11 +331,11 @@ func (e *Executor) applyResource(
 		if step.DeferredConfig != "" {
 			readRT, readAlias, readCfg := rt, prep.node.Alias, cfg
 			if step.PriorBinding != nil && !sameBinding(step.PriorBinding, step.Binding) {
-				readRT, readAlias, err = e.resourceRegistrationForBinding(step.Address, step.PriorBinding)
+				readRT, readAlias, err = e.resourceRegistrationForBinding(rs, step.Address, step.PriorBinding)
 				if err != nil {
 					return err
 				}
-				readCfg, err = e.configForStateAddress(step.Address, readAlias)
+				readCfg, err = e.configForStateAddress(rs, step.Address, readAlias)
 				if err != nil {
 					return err
 				}
@@ -428,7 +430,7 @@ func (e *Executor) applyResource(
 		deleteCfg := cfg
 		deleteAlias := prep.node.Alias
 		if step.PriorBinding != nil && !sameBinding(step.PriorBinding, bindingForNode(prep.node)) {
-			priorRT, priorAlias, err := e.resourceRegistrationForBinding(
+			priorRT, priorAlias, err := e.resourceRegistrationForBinding(rs,
 				step.Address, step.PriorBinding,
 			)
 			if err != nil {
@@ -439,7 +441,7 @@ func (e *Executor) applyResource(
 			if err := e.decodeInputs(deleteReceiver, step.PriorInputs); err != nil {
 				return diagnostic.Context("replace: decode prior", err)
 			}
-			priorCfg, err := e.configForStateAddress(step.Address, priorAlias)
+			priorCfg, err := e.configForStateAddress(rs, step.Address, priorAlias)
 			if err != nil {
 				return err
 			}
@@ -626,7 +628,7 @@ func (e *Executor) applyDestroy(ctx context.Context, rs *runState, step *PlanSte
 	if !ok {
 		return fmt.Errorf("destroy: missing binding for %q", step.Address)
 	}
-	lib, ok := e.librariesForAddress(step.Address)[alias]
+	lib, ok := e.librariesForAddress(rs, step.Address)[alias]
 	if !ok {
 		return fmt.Errorf("library %q is not imported", alias)
 	}
@@ -638,7 +640,7 @@ func (e *Executor) applyDestroy(ctx context.Context, rs *runState, step *PlanSte
 	if err := e.decodeInputs(receiver, step.Inputs); err != nil {
 		return err
 	}
-	cfg, err := e.configForStateAddress(step.Address, alias)
+	cfg, err := e.configForStateAddress(rs, step.Address, alias)
 	if err != nil {
 		return err
 	}
@@ -740,7 +742,7 @@ func (e *Executor) prepareStep(rs *runState, step *PlanStep) (*stepPrep, error) 
 	if err := e.prepareDesiredInputs(node, inputs, nil); err != nil {
 		return nil, err
 	}
-	if err := errors.Join(e.checkStepConstraints(step, inputs)...); err != nil {
+	if err := errors.Join(e.checkStepConstraints(rs, step, inputs)...); err != nil {
 		return nil, err
 	}
 	return &stepPrep{
@@ -782,7 +784,7 @@ func (e *Executor) applyData(ctx context.Context, rs *runState, step *PlanStep) 
 	if err := e.decodeInputs(receiver, prep.inputs); err != nil {
 		return err
 	}
-	result, err := dt.Read(ctx, receiver, e.configFor(prep.node, step.Address))
+	result, err := dt.Read(ctx, receiver, e.configFor(rs, prep.node, step.Address))
 	if err != nil {
 		return err
 	}

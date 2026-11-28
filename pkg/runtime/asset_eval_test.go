@@ -146,7 +146,8 @@ func TestEvalAssetEqualityWithSavedReferences(t *testing.T) {
 		},
 	}
 	step := &PlanStep{Address: "resource.native.blob.target", Kind: NodeResource}
-	require.Empty(t, exec.checkStepConstraints(step, loaded.Inputs))
+	rs := &runState{operation: &operationContext{}}
+	require.Empty(t, exec.checkStepConstraints(rs, step, loaded.Inputs))
 
 	type config struct {
 		First  []byte

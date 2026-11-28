@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -79,66 +80,6 @@ type Executor struct {
 	// closing it after ApplyPlan returns. A nil channel disables
 	// event emission.
 	Events chan<- ApplyEvent
-
-	// internalConfigurations holds the decoded value of each internal
-	// configuration once its node evaluates, keyed by node address.
-	// Apply evaluates configurations on worker goroutines while
-	// consumers read concurrently, so access goes through internalMu.
-	internalConfigurations      map[string]any
-	internalConfigurationInputs map[string]map[string]any
-	internalMu                  sync.Mutex
-
-	// priorInternalConfigurations holds internal configurations
-	// evaluated against the prior snapshot instead of the live run.
-	// The state-entry paths read it: refresh, destroy deletes, and
-	// orphan reads all operate on objects the last apply recorded, so
-	// they use the configuration those objects were written with.
-	priorInternalConfigurations map[string]any
-	priorConfigurationBindings  map[string]bool
-	priorScopeLibraries         map[string]map[string]*Library
-}
-
-// storeInternalConfiguration records the decoded value of an internal
-// configuration under its node address.
-func (e *Executor) storeInternalConfiguration(addr string, value any) {
-	e.internalMu.Lock()
-	defer e.internalMu.Unlock()
-	if e.internalConfigurations == nil {
-		e.internalConfigurations = map[string]any{}
-	}
-	e.internalConfigurations[addr] = value
-}
-
-func (e *Executor) storeInternalConfigurationInput(addr string, value map[string]any) {
-	e.internalMu.Lock()
-	defer e.internalMu.Unlock()
-	if e.internalConfigurationInputs == nil {
-		e.internalConfigurationInputs = map[string]map[string]any{}
-	}
-	e.internalConfigurationInputs[addr] = cloneMap(value)
-}
-
-// internalConfiguration returns the decoded value of an internal
-// configuration, or false when its node has not evaluated.
-func (e *Executor) internalConfiguration(addr string) (any, bool) {
-	e.internalMu.Lock()
-	defer e.internalMu.Unlock()
-	v, ok := e.internalConfigurations[addr]
-	return v, ok
-}
-
-func (e *Executor) internalConfigurationInput(addr string) (map[string]any, bool) {
-	e.internalMu.Lock()
-	defer e.internalMu.Unlock()
-	v, ok := e.internalConfigurationInputs[addr]
-	return cloneMap(v), ok
-}
-
-func (e *Executor) priorInternalConfiguration(addr string) (any, bool) {
-	e.internalMu.Lock()
-	defer e.internalMu.Unlock()
-	v, ok := e.priorInternalConfigurations[addr]
-	return v, ok
 }
 
 // effectiveParallelism returns the in-flight cap apply should honor.
@@ -160,12 +101,12 @@ func (e *Executor) configurationAddress(address, alias string) (string, bool) {
 }
 
 // Pending configs prevent reads from using incomplete connection settings.
-func (e *Executor) pendingInternalConfig(n *Node, address string) (string, bool) {
+func (e *Executor) pendingInternalConfig(rs *runState, n *Node, address string) (string, bool) {
 	addr, ok := e.configurationAddress(address, n.Alias)
 	if !ok {
 		return "", false
 	}
-	if _, done := e.internalConfiguration(addr); done {
+	if _, done := rs.operation.internalConfiguration(addr); done {
 		return "", false
 	}
 	return addr, true
@@ -175,17 +116,17 @@ func (e *Executor) pendingInternalConfig(n *Node, address string) (string, bool)
 // node. A configured alias reads from its evaluated library-config node; an
 // unconfigured alias uses nil for libraries without config or a decoded empty
 // config for empty config schemas.
-func (e *Executor) configFor(n *Node, address string) any {
+func (e *Executor) configFor(rs *runState, n *Node, address string) any {
 	if addr, ok := e.configurationAddress(address, n.Alias); ok {
-		value, _ := e.internalConfiguration(addr)
+		value, _ := rs.operation.internalConfiguration(addr)
 		return value
 	}
 	return emptyDecodedConfig(e.librariesFor(n)[n.Alias])
 }
 
-func (e *Executor) configurationInputFor(n *Node, address string) map[string]any {
+func (e *Executor) configurationInputFor(rs *runState, n *Node, address string) map[string]any {
 	if addr, ok := e.configurationAddress(address, n.Alias); ok {
-		value, _ := e.internalConfigurationInput(addr)
+		value, _ := rs.operation.internalConfigurationInput(addr)
 		return value
 	}
 	return mapify(emptyDecodedConfig(e.librariesFor(n)[n.Alias]))
@@ -202,21 +143,21 @@ func emptyDecodedConfig(lib *Library) any {
 	return decoded
 }
 
-func (e *Executor) configForStateAddress(addr, alias string) (any, error) {
+func (e *Executor) configForStateAddress(rs *runState, addr, alias string) (any, error) {
 	configAddr, declared := e.configurationAddress(addr, alias)
-	if value, ok := e.internalConfiguration(configAddr); ok {
+	if value, ok := rs.operation.internalConfiguration(configAddr); ok {
 		return value, nil
 	}
-	if value, ok := e.priorInternalConfiguration(configAddr); ok {
+	if value, ok := rs.operation.priorInternalConfiguration(configAddr); ok {
 		return value, nil
 	}
-	e.internalMu.Lock()
-	declared = declared || e.priorConfigurationBindings[configAddr]
-	e.internalMu.Unlock()
+	rs.operation.internalMu.Lock()
+	declared = declared || rs.operation.priorConfigurationBindings[configAddr]
+	rs.operation.internalMu.Unlock()
 	if declared {
 		return nil, fmt.Errorf("library config %s could not be evaluated", configAddr)
 	}
-	return emptyDecodedConfig(e.librariesForAddress(addr)[alias]), nil
+	return emptyDecodedConfig(e.librariesForAddress(rs, addr)[alias]), nil
 }
 
 // ExecResult is what the Executor produces: the outputs map, the
@@ -230,6 +171,7 @@ type ExecResult struct {
 }
 
 type runState struct {
+	operation     *operationContext
 	eval          *EvalContext
 	outputs       map[string]any
 	prior         *state.Snapshot
@@ -287,18 +229,14 @@ type runState struct {
 	mu sync.Mutex
 }
 
-func (e *Executor) initRun() (*runState, error) {
+func (e *Executor) initRun(ctx context.Context) (*runState, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	order, err := e.DAG.TopologicalOrder()
 	if err != nil {
 		return nil, err
 	}
-	e.internalMu.Lock()
-	e.internalConfigurations = nil
-	e.internalConfigurationInputs = nil
-	e.priorInternalConfigurations = nil
-	e.priorConfigurationBindings = nil
-	e.priorScopeLibraries = nil
-	e.internalMu.Unlock()
 	scope, err := e.newEvalScope(nil, e.Inputs)
 	if err != nil {
 		return nil, err
@@ -323,6 +261,7 @@ func (e *Executor) initRun() (*runState, error) {
 		rs.prior = prior
 	}
 	rs.priorRevision = revision
+	rs.operation = newOperationContext(ctx)
 	return rs, nil
 }
 
@@ -351,7 +290,7 @@ func (e *Executor) librariesFor(n *Node) map[string]*Library {
 
 // librariesForAddress uses the current enclosing body or its reconstructed
 // prior-state imports. Only root addresses use the executor's root imports.
-func (e *Executor) librariesForAddress(addr string) map[string]*Library {
+func (e *Executor) librariesForAddress(rs *runState, addr string) map[string]*Library {
 	parent := DirectParent(addr)
 	if parent == "" {
 		return e.Libraries
@@ -361,9 +300,9 @@ func (e *Executor) librariesForAddress(addr string) map[string]*Library {
 			return boundary.Libraries
 		}
 	}
-	e.internalMu.Lock()
-	defer e.internalMu.Unlock()
-	return e.priorScopeLibraries[parent]
+	rs.operation.internalMu.Lock()
+	defer rs.operation.internalMu.Unlock()
+	return rs.operation.priorScopeLibraries[parent]
 }
 
 // enclosingScope returns the scope enclosing a step or call-site
@@ -902,6 +841,7 @@ func stepBindingParts(step *PlanStep) (alias, typeName string, ok bool) {
 }
 
 func (e *Executor) resourceRegistrationForBinding(
+	rs *runState,
 	addr string,
 	sel *state.Binding,
 ) (ResourceRegistration, string, error) {
@@ -909,7 +849,7 @@ func (e *Executor) resourceRegistrationForBinding(
 	if !ok {
 		return nil, "", fmt.Errorf("missing binding for %q", addr)
 	}
-	lib, ok := e.librariesForAddress(addr)[alias]
+	lib, ok := e.librariesForAddress(rs, addr)[alias]
 	if !ok {
 		return nil, "", fmt.Errorf("library %q is not imported", alias)
 	}

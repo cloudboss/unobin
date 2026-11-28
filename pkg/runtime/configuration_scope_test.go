@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -120,4 +121,106 @@ func TestNewEvalScopeSeparatesBodyEnvironments(t *testing.T) {
 	first.Resources["private"] = map[string]any{"id": "A"}
 	require.Empty(t, root.Resources)
 	require.Empty(t, second.Resources)
+}
+
+func TestConcurrentPlansKeepTheirOwnConfiguration(t *testing.T) {
+	blocked := make(chan struct{})
+	release := make(chan struct{})
+	var sequence, calls atomic.Int64
+	libs := configuredLibraries()
+	libs["fix"].Functions = map[string]FunctionType{
+		"next": {Func: func([]any) (any, error) {
+			return fmt.Sprintf("endpoint-%d", sequence.Add(1)), nil
+		}},
+		"barrier": {Func: func([]any) (any, error) {
+			if calls.Add(1) == 1 {
+				close(blocked)
+				<-release
+			}
+			return "same", nil
+		}},
+	}
+	exec := scopedConfigurationExecutor(t, configurationScopeFixture(t, "concurrent-plans.ub"), libs)
+	type result struct {
+		plan *Plan
+		err  error
+	}
+	finished := make(chan result, 1)
+	go func() {
+		plan, err := exec.Plan(context.Background())
+		finished <- result{plan: plan, err: err}
+	}()
+	<-blocked
+	second, secondErr := exec.Plan(context.Background())
+	close(release)
+	first := <-finished
+	require.NoError(t, secondErr)
+	require.NoError(t, first.err)
+	for _, tt := range []struct {
+		plan *Plan
+		want string
+	}{{first.plan, "endpoint-1"}, {second, "endpoint-2"}} {
+		var configurations []map[string]any
+		for _, step := range tt.plan.Steps {
+			if step.Kind == NodeResource {
+				configurations = append(configurations, step.Configuration)
+			}
+		}
+		require.Equal(t, []map[string]any{{"endpoint": tt.want}}, configurations)
+	}
+}
+
+func TestExecutorReevaluatesConfigurationAfterFailure(t *testing.T) {
+	for _, operation := range []string{"plan", "apply", "refresh"} {
+		t.Run(operation, func(t *testing.T) {
+			var reads []string
+			libs := configuredLibrariesRecording(&reads, nil)
+			source := ubtest.ReadValidFixture(t, "testdata/ub/apply-configuration", "direct-config")
+			exec := scopedConfigurationExecutor(t, source, libs)
+			valid := map[string]any{"fix-config": map[string]any{"endpoint": "first"}}
+			exec.Inputs = valid
+			applyOnce(t, exec)
+			plan, err := exec.Plan(context.Background())
+			require.NoError(t, err)
+			body, err := EncodePlan(plan)
+			require.NoError(t, err)
+			saved, err := DecodePlan(body)
+			require.NoError(t, err)
+			invoke := func(ctx context.Context) error {
+				switch operation {
+				case "plan":
+					_, err := exec.Plan(ctx)
+					return err
+				case "apply":
+					_, err := exec.ApplyPlan(ctx, saved)
+					return err
+				default:
+					_, err := exec.Refresh(ctx)
+					return err
+				}
+			}
+			exec.Inputs = map[string]any{"fix-config": map[string]any{"endpoint": int64(7)}}
+			require.Error(t, invoke(context.Background()))
+			exec.Inputs = valid
+			require.NoError(t, invoke(context.Background()))
+			if operation == "apply" {
+				plan, err = exec.Plan(context.Background())
+				require.NoError(t, err)
+				body, err = EncodePlan(plan)
+				require.NoError(t, err)
+				saved, err = DecodePlan(body)
+				require.NoError(t, err)
+			}
+			canceled, cancel := context.WithCancel(context.Background())
+			cancel()
+			require.ErrorIs(t, invoke(canceled), context.Canceled)
+			require.NoError(t, invoke(context.Background()))
+			if operation != "apply" {
+				reads = nil
+				exec.Inputs = map[string]any{"fix-config": map[string]any{"endpoint": "fresh"}}
+				require.NoError(t, invoke(context.Background()))
+				require.Equal(t, []string{"fresh"}, reads)
+			}
+		})
+	}
 }

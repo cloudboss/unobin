@@ -12,6 +12,7 @@ import (
 )
 
 func (e *Executor) newStateScopes(
+	op *operationContext,
 	snapshot *state.Snapshot, inputs map[string]any,
 ) (*runState, error) {
 	root, err := e.newEvalScope(nil, inputs)
@@ -19,6 +20,7 @@ func (e *Executor) newStateScopes(
 		return nil, err
 	}
 	rs := &runState{
+		operation:        op,
 		eval:             root,
 		composites:       map[string]*EvalContext{},
 		forEachInstances: map[string]map[string]any{},
@@ -160,12 +162,13 @@ func referencesEach(expression lang.Expr) bool {
 }
 
 func (e *Executor) seedPriorInternalConfigurations(
+	run *runState,
 	prior *state.Snapshot, inputs map[string]any,
 ) error {
 	if prior == nil || e.DAG == nil {
 		return nil
 	}
-	rs, err := e.newStateScopes(prior, inputs)
+	rs, err := e.newStateScopes(run.operation, prior, inputs)
 	if err != nil {
 		return err
 	}
@@ -195,14 +198,14 @@ func (e *Executor) seedPriorInternalConfigurations(
 				return err
 			}
 		}
-		e.internalMu.Lock()
-		if e.priorScopeLibraries == nil {
-			e.priorScopeLibraries = map[string]map[string]*Library{}
+		rs.operation.internalMu.Lock()
+		if rs.operation.priorScopeLibraries == nil {
+			rs.operation.priorScopeLibraries = map[string]map[string]*Library{}
 		}
-		e.priorScopeLibraries[owner] = scope.Libraries
-		e.internalMu.Unlock()
+		rs.operation.priorScopeLibraries[owner] = scope.Libraries
+		rs.operation.internalMu.Unlock()
 		for _, node := range e.scopeConfigurationNodes(owner, boundary) {
-			if err := e.seedPriorConfigNode(node, scope); err != nil {
+			if err := e.seedPriorConfigNode(rs, node, scope); err != nil {
 				return err
 			}
 		}
@@ -224,13 +227,13 @@ func (e *Executor) scopeConfigurationNodes(owner string, boundary *Node) []*Node
 	return nodes
 }
 
-func (e *Executor) seedPriorConfigNode(node *Node, scope *EvalContext) error {
-	e.internalMu.Lock()
-	if e.priorConfigurationBindings == nil {
-		e.priorConfigurationBindings = map[string]bool{}
+func (e *Executor) seedPriorConfigNode(rs *runState, node *Node, scope *EvalContext) error {
+	rs.operation.internalMu.Lock()
+	if rs.operation.priorConfigurationBindings == nil {
+		rs.operation.priorConfigurationBindings = map[string]bool{}
 	}
-	e.priorConfigurationBindings[node.Address] = true
-	e.internalMu.Unlock()
+	rs.operation.priorConfigurationBindings[node.Address] = true
+	rs.operation.internalMu.Unlock()
 	raw, err := evalConfigurationBody(node.Body, scope)
 	if errors.Is(err, ErrEvalNotFound) {
 		return nil
@@ -246,11 +249,11 @@ func (e *Executor) seedPriorConfigNode(node *Node, scope *EvalContext) error {
 	if err != nil {
 		return diagnostic.Context(node.Address, err)
 	}
-	e.internalMu.Lock()
-	if e.priorInternalConfigurations == nil {
-		e.priorInternalConfigurations = map[string]any{}
+	rs.operation.internalMu.Lock()
+	if rs.operation.priorInternalConfigurations == nil {
+		rs.operation.priorInternalConfigurations = map[string]any{}
 	}
-	e.priorInternalConfigurations[node.Address] = decoded
-	e.internalMu.Unlock()
+	rs.operation.priorInternalConfigurations[node.Address] = decoded
+	rs.operation.internalMu.Unlock()
 	return nil
 }

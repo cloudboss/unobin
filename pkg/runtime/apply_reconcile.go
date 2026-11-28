@@ -56,7 +56,7 @@ func (e *Executor) reconcileChangedOutputs(ctx context.Context, rs *runState, pf
 			defer func() { <-sem }()
 			var gone bool
 			updated, err := guard("reconciling this resource", true, func() (*state.Entry, error) {
-				u, g, rerr := e.refreshLeaf(ctx, ent)
+				u, g, rerr := e.refreshLeaf(ctx, rs, ent)
 				gone = g
 				return u, rerr
 			})

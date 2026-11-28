@@ -53,14 +53,16 @@ func (e *Executor) Refresh(ctx context.Context) (result *RefreshResult, err erro
 		}
 	}()
 
-	rs, err := e.initRun()
+	rs, err := e.initRun(ctx)
 	if err != nil {
 		return nil, err
 	}
+	defer rs.operation.finish()
+	ctx = rs.operation.ctx
 	if rs.prior == nil {
 		return &RefreshResult{}, nil
 	}
-	if err := e.seedPriorInternalConfigurations(rs.prior, e.Inputs); err != nil {
+	if err := e.seedPriorInternalConfigurations(rs, rs.prior, e.Inputs); err != nil {
 		return nil, err
 	}
 
@@ -88,7 +90,7 @@ func (e *Executor) Refresh(ctx context.Context) (result *RefreshResult, err erro
 			defer func() { <-sem }()
 			var dropped bool
 			updated, err := guard("refreshing this resource", true, func() (*state.Entry, error) {
-				u, d, rerr := e.refreshLeaf(ctx, ent)
+				u, d, rerr := e.refreshLeaf(ctx, rs, ent)
 				dropped = d
 				return u, rerr
 			})
@@ -121,13 +123,14 @@ func (e *Executor) Refresh(ctx context.Context) (result *RefreshResult, err erro
 
 func (e *Executor) refreshLeaf(
 	ctx context.Context,
+	rs *runState,
 	ent *state.Entry,
 ) (*state.Entry, bool, error) {
 	alias, typeName, ok := entryBindingParts(ent)
 	if !ok {
 		return nil, false, fmt.Errorf("missing binding for resource %q", ent.Address)
 	}
-	lib, ok := e.librariesForAddress(ent.Address)[alias]
+	lib, ok := e.librariesForAddress(rs, ent.Address)[alias]
 	if !ok {
 		return nil, false, fmt.Errorf("library %q is not imported", alias)
 	}
@@ -140,7 +143,7 @@ func (e *Executor) refreshLeaf(
 	if err != nil {
 		return nil, false, err
 	}
-	cfg, err := e.configForStateAddress(ent.Address, alias)
+	cfg, err := e.configForStateAddress(rs, ent.Address, alias)
 	if err != nil {
 		return nil, false, err
 	}
