@@ -44,9 +44,9 @@
   (add-to-list 'treesit-extra-load-path grammar-dir)
   (load-file mode-path)
   (treesit-query-compile
-   'unobin (unobin-ts-mode--emacs-query unobin-ts-mode--fallback-highlights))
-  (treesit-query-compile 'unobin (unobin-ts-mode--field-keyword-query))
-  (treesit-query-compile 'unobin (unobin-ts-mode--reference-root-query)))
+   'unobin (unobin-ts-mode--emacs-query unobin-ts-mode--fallback-highlights) t)
+  (treesit-query-compile 'unobin (unobin-ts-mode--field-keyword-query) t)
+  (treesit-query-compile 'unobin (unobin-ts-mode--reference-root-query) t))
 
 (defun unobin-test-comment-region (mode-path)
   (load-file mode-path)
@@ -63,9 +63,11 @@
       (unless (equal (buffer-string) source)
         (error "uncomment-region produced %S" (buffer-string))))))
 
-(defun unobin-test-fontify (grammar-dir mode-path sample-path)
+(defun unobin-test-fontify (grammar-dir mode-path sample-path &optional fallback)
   (add-to-list 'treesit-extra-load-path grammar-dir)
   (load-file mode-path)
+  (when fallback
+    (setq unobin-ts-mode--source-file nil))
   (with-temp-buffer
     (insert-file-contents sample-path)
     (setq buffer-file-name sample-path)

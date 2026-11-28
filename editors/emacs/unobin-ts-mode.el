@@ -242,30 +242,32 @@ Emacs session.  When t, install automatically."
     (while (re-search-forward
             "(#match\\?? \\(@[-[:alnum:]_]+\\) \\\"\\([^\\\"]+\\)\\\")"
             nil t)
-      (replace-match
-       (format "(#match %S %s)"
-               (unobin-ts-mode--emacs-regexp (match-string 2))
-               (match-string 1))
-       t t))
+      (let* ((capture (intern (match-string 1)))
+             (regexp (match-string 2))
+             (predicate
+              (save-match-data
+                (treesit-query-expand
+                 `((:match ,(unobin-ts-mode--emacs-regexp regexp) ,capture))))))
+        (replace-match predicate t t)))
     (buffer-string)))
 
 (defun unobin-ts-mode--field-keyword-query ()
   "Return the field keyword override query."
-  (mapconcat
-   (lambda (word)
-     (format "((field_key) @font-lock-keyword-face (#equal %S @font-lock-keyword-face))"
-             word))
-   unobin-ts-mode--field-keywords
-   "\n"))
+  (treesit-query-expand
+   (mapcar
+    (lambda (word)
+      `((field_key) @font-lock-keyword-face
+        (:equal ,word @font-lock-keyword-face)))
+    unobin-ts-mode--field-keywords)))
 
 (defun unobin-ts-mode--reference-root-query ()
   "Return the reference root override query."
-  (mapconcat
-   (lambda (word)
-     (format "((path (identifier) @font-lock-builtin-face) (#equal %S @font-lock-builtin-face))"
-             word))
-   unobin-ts-mode--reference-roots
-   "\n"))
+  (treesit-query-expand
+   (mapcar
+    (lambda (word)
+      `((path (identifier) @font-lock-builtin-face)
+        (:equal ,word @font-lock-builtin-face)))
+    unobin-ts-mode--reference-roots)))
 
 (defun unobin-ts-mode--font-lock-settings ()
   "Return Tree-sitter font-lock settings for `unobin-ts-mode'."

@@ -80,17 +80,21 @@ func TestUnobinTsModeFontifiesSample(t *testing.T) {
 	if _, err := os.Stat(libraryPath); err != nil {
 		t.Skip("tree-sitter Unobin shared library not found")
 	}
-	form := fmt.Sprintf("(unobin-test-fontify %s %s %s)",
-		strconv.Quote(grammarDir),
-		strconv.Quote(modePath),
-		strconv.Quote(samplePath),
-	)
-
-	cmd := exec.Command(
-		emacs, "-Q", "--batch", "--load", helperPath, "--eval", form,
-	)
-	out, err := cmd.CombinedOutput()
-	require.NoError(t, err, string(out))
+	for name, fallback := range map[string]string{"checkout": "nil", "fallback": "t"} {
+		t.Run(name, func(t *testing.T) {
+			form := fmt.Sprintf("(unobin-test-fontify %s %s %s %s)",
+				strconv.Quote(grammarDir),
+				strconv.Quote(modePath),
+				strconv.Quote(samplePath),
+				fallback,
+			)
+			cmd := exec.Command(
+				emacs, "-Q", "--batch", "--load", helperPath, "--eval", form,
+			)
+			out, err := cmd.CombinedOutput()
+			require.NoError(t, err, string(out))
+		})
+	}
 }
 
 func TestUnobinTsModeFallbackQueriesCompile(t *testing.T) {

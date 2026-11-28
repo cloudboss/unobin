@@ -4,6 +4,10 @@ This changelog starts with v0.11.1. Earlier releases are listed in the [reposito
 
 ## [Unreleased]
 
+### Fixed
+
+- Restore Emacs syntax highlighting by generating valid Tree-sitter query predicates.
+
 ## [0.13.2] - 2026-11-27
 
 ### Fixed
