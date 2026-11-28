@@ -1,0 +1,28 @@
+locals: {
+  memo: example.next()
+  value: {
+    integer: 9007199254740993 + 1
+    float: 1.5 + 1.0
+    negative-zero: -0.0
+    selected: if input.choose then input.name else 'fallback'
+    items: [for item in input.items : { name: item, scope: input.name }]
+    memo: [local.memo, local.memo]
+  }
+  pending-body: { values: [example.next(), resource.service.id] }
+  pending-cond: if resource.service.ready then 'public' else data-source.session.token
+  pending-index-temp: resource.service.items[input.secret]
+  pending-merge-secret: @core.merge({ token: input.secret }, resource.pending)
+  pending-merge-known: @core.merge({ name: resource.service.id }, { name: 5 })
+  pending-merge-add: local.pending-merge-known.name + 1
+  pending-merge-eq: local.pending-merge-known.name == 5
+  pending-merge-if: if local.pending-merge-known.name == 5 then 'yes' else 'no'
+  pending-merge-domain: @core.merge(resource.pending, { region: 'east' })
+  pending-merge-domain-selected: local.pending-merge-domain.region
+  private-dup-key: {for item in input.private-list : item => 'x'}
+  private-comp-err: [for k, v in input.private-object : @core.to-integer(v)]
+  private-splat-err: input.private-list[*].missing
+  conditional-merge: @core.merge(
+    { name: input.secret, token: input.secret },
+    if input.choose then { name: input.region } else { name: 'fallback' }
+  )
+}

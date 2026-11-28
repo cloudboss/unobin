@@ -18,15 +18,18 @@ func LiteralConstraintInputs(
 	if !ok {
 		return nil, nil
 	}
-	evaluator := partialEvaluator{ec: &EvalContext{}, literal: true}
+	scope := &EvalContext{literalOnly: true}
 	values := make(map[string]any, len(object.Fields))
 	for _, field := range object.Fields {
 		if field.Key.Kind == lang.FieldIdent && !field.Key.IsMeta() {
-			value, _, err := evaluator.element(field.Value)
+			value, err := evaluate(field.Value, scope)
 			if err != nil {
 				return nil, err
 			}
-			values[field.Key.Name] = value
+			values[field.Key.Name], err = value.display()
+			if err != nil {
+				return nil, err
+			}
 		}
 	}
 	return values, overlayDefaults(values, specs, nil)

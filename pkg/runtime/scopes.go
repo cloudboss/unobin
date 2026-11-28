@@ -1,5 +1,7 @@
 package runtime
 
+import "fmt"
+
 func librariesForNode(dag *DAG, root map[string]*Library, n *Node) map[string]*Library {
 	if n == nil || n.Composite == "" {
 		return root
@@ -15,6 +17,16 @@ func librariesForNode(dag *DAG, root map[string]*Library, n *Node) map[string]*L
 func (e *Executor) newEvalScope(
 	boundary *Node, inputs map[string]any,
 ) (*EvalContext, error) {
+	value, err := newEvaluatedValue(inputs)
+	if err != nil {
+		return nil, err
+	}
+	return e.newValueScope(boundary, value)
+}
+
+func (e *Executor) newValueScope(
+	boundary *Node, inputs *evaluatedValue,
+) (*EvalContext, error) {
 	setID := e.RootAssetSetID
 	libraries := e.Libraries
 	locals := e.rootLocalExprs()
@@ -27,8 +39,21 @@ func (e *Executor) newEvalScope(
 	if err != nil {
 		return nil, err
 	}
+	var values map[string]any
+	if inputs != nil && inputs.kind != valueNull {
+		plain, err := inputs.display()
+		if err != nil {
+			return nil, err
+		}
+		var ok bool
+		values, ok = plain.(map[string]any)
+		if !ok {
+			return nil, fmt.Errorf("scope inputs must be an object")
+		}
+	}
 	return &EvalContext{
-		Inputs:     inputs,
+		inputValue: inputs,
+		Inputs:     values,
 		Resources:  make(map[string]any),
 		Data:       make(map[string]any),
 		Actions:    make(map[string]any),

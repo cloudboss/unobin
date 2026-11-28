@@ -6,17 +6,13 @@
       "name": "UNOBIN-IT-CACHE-CLEAR",
       "subnet-ids": {
         "pending": [
-          "resource.selector.id",
-          "resource.subnet-a.id",
-          "resource.subnet-b.id"
+          "resource.selector.id"
         ]
       }
     },
     "unresolved-inputs": {
       "subnet-ids": [
-        "resource.selector.id",
-        "resource.subnet-a.id",
-        "resource.subnet-b.id"
+        "resource.selector.id"
       ]
     }
   },
@@ -27,17 +23,13 @@
       "name": "UNOBIN-IT-CACHE-CLEAR-INDEX",
       "subnet-ids": {
         "pending": [
-          "resource.selector.id",
-          "resource.subnet-a.id",
-          "resource.subnet-b.id"
+          "resource.selector.id"
         ]
       }
     },
     "unresolved-inputs": {
       "subnet-ids": [
-        "resource.selector.id",
-        "resource.subnet-a.id",
-        "resource.subnet-b.id"
+        "resource.selector.id"
       ]
     }
   }

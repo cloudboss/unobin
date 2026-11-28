@@ -76,271 +76,53 @@ func unresolvedInputRefs(inputs map[string]any) map[string][]string {
 	return unresolved
 }
 
-// planEvalBody evaluates a body field by field against the plan-time scope. A
-// field that resolves cleanly contributes its evaluated value to inputs. A
-// field whose evaluation hits ErrEvalNotFound (because an upstream resource,
-// action, or data source has not run yet) keeps its partial structure with a
-// PendingValue at each unresolved position, and its referenced source
-// addresses are recorded in unresolved. Apply re-evaluates the body against
-// the live scope and returns a real error if a reference is genuinely invalid.
+// planEvalBody evaluates a body field by field against the plan-time scope.
+// Each field keeps its evaluated structure with a PendingValue at each
+// unresolved position, and unresolved maps pending field names to display
+// references.
 func planEvalBody(body lang.Expr, ec *EvalContext) (map[string]any, map[string][]string, error) {
-	obj, ok := body.(*lang.ObjectLit)
-	if !ok {
-		return nil, nil, fmt.Errorf("body must be an object literal")
+	value, err := evaluateBody(body, ec)
+	if err != nil {
+		return nil, nil, err
 	}
-	inputs := make(map[string]any, len(obj.Fields))
+	inputs, err := value.displayMap()
+	if err != nil {
+		return nil, nil, err
+	}
 	var unresolved map[string][]string
-	var locals map[string]lang.Expr
-	if ec != nil && ec.locals != nil {
-		locals = ec.locals.exprs
-	}
-	for _, fld := range obj.Fields {
-		if fld.Key.Kind != lang.FieldIdent || fld.Key.IsMeta() {
+	for name, member := range value.members {
+		if !member.hasPending() {
 			continue
 		}
-		val, err := Eval(fld.Value, ec)
-		if err == nil {
-			inputs[fld.Key.Name] = val
-			continue
-		}
-		if !errors.Is(err, ErrEvalNotFound) {
-			return nil, nil, diagnostic.Context(fmt.Sprintf("field %q", fld.Key.Name), err)
-		}
-		value, refs, err := partialValue(fld.Value, ec, locals)
-		if err != nil {
-			return nil, nil, diagnostic.Context(fmt.Sprintf("field %q", fld.Key.Name), err)
-		}
-		if len(refs) == 0 {
-			inputs[fld.Key.Name] = nil
-			continue
-		}
-		inputs[fld.Key.Name] = value
 		if unresolved == nil {
 			unresolved = map[string][]string{}
 		}
-		unresolved[fld.Key.Name] = refs
+		unresolved[name] = pendingDisplayReferences(member)
 	}
 	return inputs, unresolved, nil
 }
 
-// partialValue rebuilds a body field whose full evaluation hit a forward
-// reference. It descends array and object literals, expands whole-value local
-// references, and chooses a conditional branch when its condition is known.
-// Resolved elements keep their values; unresolved elements become PendingValue
-// markers at their real positions. Expressions that cannot be reduced safely
-// remain one PendingValue holding the addresses they read. Constraints can
-// inspect known parts of the result; withoutPending discards the whole field
-// for plan decisions.
 func partialValue(
 	e lang.Expr,
 	ec *EvalContext,
 	locals map[string]lang.Expr,
 ) (any, []string, error) {
-	evaluator := partialEvaluator{
-		ec:        ec,
-		locals:    locals,
-		expanding: map[string]bool{},
+	scope := &EvalContext{}
+	if ec != nil {
+		*scope = *ec
 	}
-	return evaluator.value(e)
-}
-
-type partialEvaluator struct {
-	ec        *EvalContext
-	locals    map[string]lang.Expr
-	expanding map[string]bool
-	literal   bool
-}
-
-func (p *partialEvaluator) value(e lang.Expr) (any, []string, error) {
-	switch v := e.(type) {
-	case *lang.ArrayLit:
-		out := make([]any, len(v.Elements))
-		var refs []string
-		for i, el := range v.Elements {
-			value, elementRefs, err := p.element(el)
-			if err != nil {
-				return nil, nil, diagnostic.Context(fmt.Sprintf("index %d", i), err)
-			}
-			out[i] = value
-			refs = append(refs, elementRefs...)
-		}
-		return out, dedupe(refs), nil
-	case *lang.ObjectLit:
-		out := make(map[string]any, len(v.Fields))
-		var refs []string
-		for _, fld := range v.Fields {
-			var key string
-			switch {
-			case fld.Key.Kind == lang.FieldIdent && !fld.Key.IsMeta():
-				key = fld.Key.Name
-			case fld.Key.Kind == lang.FieldString:
-				key = fld.Key.String
-			default:
-				continue
-			}
-			value, fieldRefs, err := p.element(fld.Value)
-			if err != nil {
-				return nil, nil, diagnostic.Context(fmt.Sprintf("key %q", key), err)
-			}
-			out[key] = value
-			refs = append(refs, fieldRefs...)
-		}
-		return out, dedupe(refs), nil
-	case *lang.Conditional:
-		cond, err := Eval(v.Cond, p.ec)
-		if err != nil {
-			if !errors.Is(err, ErrEvalNotFound) {
-				return nil, nil, err
-			}
-			break
-		}
-		b, ok := cond.(bool)
-		if !ok {
-			return nil, nil, fmt.Errorf(
-				"eval: if: condition must be a boolean, got %s",
-				lang.TypeMessage(cond),
-			)
-		}
-		if b {
-			return p.element(v.Then)
-		}
-		return p.element(v.Else)
-	case *lang.DotPath:
-		if value, refs, err, ok := p.local(v); ok {
-			return value, refs, err
-		}
-		if value, err := evalDotPath(v, p.ec); err == nil && !IsPendingValue(value) {
-			if refs, pending := pendingValueRefs(value); pending {
-				return value, refs, nil
-			}
-		}
-	case *lang.Comprehension:
-		values, refs, err := p.comprehension(v)
-		if values != nil || err != nil {
-			return values, refs, err
-		}
+	if len(locals) > 0 && scope.locals == nil {
+		scope.locals = newLocalScopeFromMap(locals)
 	}
-	if p.literal {
-		return PendingValue{}, nil, nil
-	}
-	refs, err := pendingRefs(e, p.ec, p.locals)
+	value, err := evaluate(e, scope)
 	if err != nil {
 		return nil, nil, err
 	}
-	return PendingValue{Refs: refs}, refs, nil
-}
-
-func (p *partialEvaluator) comprehension(n *lang.Comprehension) (any, []string, error) {
-	source, refs, err := p.element(n.Source)
-	if err != nil || IsPendingValue(source) {
-		return nil, nil, err
-	}
-	bindings, err := comprehensionBindings(source, n.Names)
+	plain, err := value.display()
 	if err != nil {
 		return nil, nil, err
 	}
-	evalValue := func(expr lang.Expr, scope *EvalContext) (any, error) {
-		item := *p
-		item.ec = scope
-		value, itemRefs, err := item.element(expr)
-		refs = append(refs, itemRefs...)
-		return value, err
-	}
-	var values any
-	if n.Kind == lang.CompMap {
-		values, err = evalMapComp(n, bindings, p.ec, evalValue)
-	} else {
-		values, err = evalListComp(n, bindings, p.ec, evalValue)
-	}
-	if errors.Is(err, ErrEvalNotFound) {
-		return nil, nil, nil
-	}
-	return values, dedupe(refs), err
-}
-
-func (p *partialEvaluator) local(
-	path *lang.DotPath,
-) (any, []string, error, bool) {
-	if path.Root.Name != "local" ||
-		len(path.Segments) == 0 ||
-		path.Segments[0].Name == "" {
-		return nil, nil, nil, false
-	}
-	name := path.Segments[0].Name
-	expr, ok := p.locals[name]
-	if !ok {
-		return nil, nil, nil, false
-	}
-	if p.expanding[name] {
-		return nil, nil, fmt.Errorf(
-			"eval: local %q refers to itself through a cycle",
-			name,
-		), true
-	}
-	p.expanding[name] = true
-	defer delete(p.expanding, name)
-	return p.at(expr, path.Segments[1:])
-}
-
-func (p *partialEvaluator) at(
-	e lang.Expr,
-	segments []lang.DotSegment,
-) (any, []string, error, bool) {
-	if len(segments) == 0 {
-		value, refs, err := p.element(e)
-		return value, refs, err, true
-	}
-	switch v := e.(type) {
-	case *lang.ObjectLit:
-		name := dotSegmentKey(segments[0])
-		if name == "" {
-			return nil, nil, nil, false
-		}
-		field := objectField(v, name)
-		if field == nil {
-			return nil, nil, nil, false
-		}
-		return p.at(field, segments[1:])
-	case *lang.Conditional:
-		cond, err := Eval(v.Cond, p.ec)
-		if err != nil {
-			if errors.Is(err, ErrEvalNotFound) {
-				return nil, nil, nil, false
-			}
-			return nil, nil, err, true
-		}
-		b, ok := cond.(bool)
-		if !ok {
-			return nil, nil, fmt.Errorf(
-				"eval: if: condition must be a boolean, got %s",
-				lang.TypeMessage(cond),
-			), true
-		}
-		if b {
-			return p.at(v.Then, segments)
-		}
-		return p.at(v.Else, segments)
-	case *lang.DotPath:
-		value, refs, err := p.element(graftDotPath(v, segments))
-		return value, refs, err, true
-	default:
-		return nil, nil, nil, false
-	}
-}
-
-func (p *partialEvaluator) element(e lang.Expr) (any, []string, error) {
-	value, err := Eval(e, p.ec)
-	if err == nil {
-		return value, nil, nil
-	}
-	if !p.literal && !errors.Is(err, ErrEvalNotFound) {
-		return nil, nil, err
-	}
-	value, refs, err := p.value(e)
-	if p.literal && err != nil {
-		return PendingValue{}, nil, nil
-	}
-	return value, refs, err
+	return plain, pendingDisplayReferences(value), nil
 }
 
 // withoutPending returns inputs with every still-unresolved field reset to
@@ -839,41 +621,23 @@ func (e *Executor) seedFromPriorState(rs *runState) error {
 		if ent.Composite {
 			continue
 		}
-		switch Category(ent.Category) {
-		case NodeAction:
-			scope, err := e.priorEntryScope(rs, ent.Address)
-			if errors.Is(err, ErrEvalNotFound) {
-				continue
-			}
-			if err != nil {
-				return err
-			}
-			if scope == nil {
-				continue
-			}
-			tmpl, instKey := splitInstanceAddress(ent.Address)
-			if instKey == "" {
-				seedAddress(scope.Actions, tmpl, ent.Outputs)
-			} else {
-				seedAddressInstance(scope.Actions, tmpl, instKey, ent.Outputs)
-			}
-		case NodeResource:
-			scope, err := e.priorEntryScope(rs, ent.Address)
-			if errors.Is(err, ErrEvalNotFound) {
-				continue
-			}
-			if err != nil {
-				return err
-			}
-			if scope == nil {
-				continue
-			}
-			tmpl, instKey := splitInstanceAddress(ent.Address)
-			if instKey == "" {
-				seedAddress(scope.Resources, tmpl, ent.Outputs)
-			} else {
-				seedAddressInstance(scope.Resources, tmpl, instKey, ent.Outputs)
-			}
+		category := Category(ent.Category)
+		if category != NodeAction && category != NodeResource {
+			continue
+		}
+		scope, err := e.priorEntryScope(rs, ent.Address)
+		if errors.Is(err, ErrEvalNotFound) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if scope == nil {
+			continue
+		}
+		tmpl, instKey := splitInstanceAddress(ent.Address)
+		if err := seedScopeValue(scope, category, tmpl, instKey, ent.Outputs); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -924,7 +688,6 @@ func (e *Executor) seedStepAttrs(rs *runState, step *PlanStep) error {
 		return err
 	}
 	tmpl, instKey := splitInstanceAddress(step.Address)
-	target := scopeMapForCategory(scope, step.Kind)
 	// A data source read during the plan seeds what it observed; at
 	// this point in the walk a resource's drift read has not run yet,
 	// so resources still seed their prior outputs. A step whose apply
@@ -941,12 +704,7 @@ func (e *Executor) seedStepAttrs(rs *runState, step *PlanStep) error {
 		outputs = nil
 	}
 	attrs := mergeAttrs(knownFields(step, step.Inputs), outputs)
-	if instKey == "" {
-		seedAddress(target, tmpl, attrs)
-	} else {
-		seedAddressInstance(target, tmpl, instKey, attrs)
-	}
-	return nil
+	return seedScopeValue(scope, step.Kind, tmpl, instKey, attrs)
 }
 
 // seedCompositeOutputs makes a composite boundary's outputs visible
@@ -965,25 +723,20 @@ func (e *Executor) seedCompositeOutputs(rs *runState, step *PlanStep) error {
 	if !ok || scope == nil {
 		return nil
 	}
-	outputs, err := planCompositeOutputs(node, scope)
+	decls := compositeOutputs(node)
+	if len(decls) == 0 {
+		return nil
+	}
+	outputs, err := evaluateCompositeOutputDecls(decls, scope)
 	if err != nil {
 		return err
-	}
-	if outputs == nil {
-		return nil
 	}
 	parent, err := e.enclosingScope(rs, step.Address)
 	if err != nil {
 		return err
 	}
-	target := scopeMapForCategory(parent, node.Category())
 	tmpl, instKey := splitInstanceAddress(step.Address)
-	if instKey == "" {
-		seedAddress(target, tmpl, outputs)
-	} else {
-		seedAddressInstance(target, tmpl, instKey, outputs)
-	}
-	return nil
+	return seedScopeValue(parent, node.Category(), tmpl, instKey, outputs)
 }
 
 // knownFields returns inputs minus the fields the step left
@@ -1023,7 +776,7 @@ func (e *Executor) priorEntryScope(rs *runState, addr string) (*EvalContext, err
 	return scope, nil
 }
 
-func seedAddress(target map[string]any, addr string, value map[string]any) {
+func seedAddress(target map[string]any, addr string, value any) {
 	path, ok := addressValuePath(addr)
 	if !ok {
 		return
@@ -1031,7 +784,7 @@ func seedAddress(target map[string]any, addr string, value map[string]any) {
 	seedPath(target, path, value)
 }
 
-func seedAddressInstance(target map[string]any, addr, key string, value map[string]any) {
+func seedAddressInstance(target map[string]any, addr, key string, value any) {
 	path, ok := addressValuePath(addr)
 	if !ok {
 		return
@@ -1039,7 +792,7 @@ func seedAddressInstance(target map[string]any, addr, key string, value map[stri
 	seedPathInstance(target, path, key, value)
 }
 
-func seedPath(target map[string]any, path []string, value map[string]any) {
+func seedPath(target map[string]any, path []string, value any) {
 	if len(path) == 0 {
 		return
 	}
@@ -1050,7 +803,7 @@ func seedPath(target map[string]any, path []string, value map[string]any) {
 	m[path[len(path)-1]] = value
 }
 
-func seedPathInstance(target map[string]any, path []string, key string, value map[string]any) {
+func seedPathInstance(target map[string]any, path []string, key string, value any) {
 	if len(path) == 0 {
 		return
 	}
@@ -1094,28 +847,39 @@ func (e *Executor) planConfigNode(rs *runState, n *Node, address string) (*PlanS
 	if err != nil {
 		return nil, err
 	}
-	var inputs map[string]any
-	if _, ok := n.Body.(*lang.ObjectLit); ok {
-		var unresolved map[string][]string
-		inputs, unresolved, err = planEvalBody(n.Body, scope)
+	value, err := evaluateConfiguration(n.Body, scope)
+	if err != nil {
+		return nil, diagnostic.Context(address, err)
+	}
+	if value.kind == valueObject && !value.pendingDomain {
+		inputs, err := value.displayMap()
 		if err != nil {
 			return nil, diagnostic.Context(address, err)
 		}
 		step.Inputs = inputs
+		var unresolved map[string][]string
+		for name, member := range value.members {
+			if !member.hasPending() {
+				continue
+			}
+			if unresolved == nil {
+				unresolved = map[string][]string{}
+			}
+			unresolved[name] = pendingDisplayReferences(member)
+		}
 		if len(unresolved) > 0 {
 			step.UnresolvedInputs = unresolved
 			return step, nil
 		}
-	} else {
-		inputs, err = evalConfigurationBody(n.Body, scope)
-		if errors.Is(err, ErrEvalNotFound) {
-			return step, nil
-		}
-		if err != nil {
-			return nil, diagnostic.Context(address, err)
-		}
-		step.Inputs = inputs
 	}
+	if value.isPending() || value.hasPending() || len(valueEvalPrereqs(value)) > 0 {
+		return step, nil
+	}
+	inputs, err := value.ordinaryMap()
+	if err != nil {
+		return nil, diagnostic.Context(address, err)
+	}
+	step.Inputs = inputs
 	lib, ok := e.librariesFor(n)[n.Alias]
 	if !ok || lib.Configuration == nil {
 		return nil, fmt.Errorf("%s: library %q declares no configuration",
@@ -1126,7 +890,7 @@ func (e *Executor) planConfigNode(rs *runState, n *Node, address string) (*PlanS
 		return nil, diagnostic.Context(address, err)
 	}
 	rs.operation.storeInternalConfiguration(address, decoded)
-	rs.operation.storeInternalConfigurationInput(address, inputs)
+	rs.operation.storeInternalConfigurationInput(address, value)
 	return step, nil
 }
 
@@ -1366,7 +1130,11 @@ func (e *Executor) planOneResource(
 	if config, pending := e.pendingInternalConfig(rs, n, addr); pending {
 		step.DeferredConfig = config
 	} else {
-		step.Configuration = e.configurationInputFor(rs, n, addr)
+		configuration, err := e.configurationInputFor(rs, n, addr)
+		if err != nil {
+			return nil, err
+		}
+		step.Configuration = configuration
 	}
 	if prior == nil {
 		step.Decision = DecisionCreate

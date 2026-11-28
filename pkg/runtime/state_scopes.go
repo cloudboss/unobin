@@ -19,6 +19,8 @@ func (e *Executor) newStateScopes(
 	if err != nil {
 		return nil, err
 	}
+	root.operation = op
+	root.view = "prior"
 	rs := &runState{
 		operation:        op,
 		eval:             root,
@@ -33,11 +35,13 @@ func (e *Executor) newStateScopes(
 			rs.scopeChildren[parent] = append(rs.scopeChildren[parent], entry)
 		}
 	}
-	seedScopeEntries(root, rs.scopeChildren[""])
+	if err := seedScopeEntries(root, rs.scopeChildren[""]); err != nil {
+		return nil, err
+	}
 	return rs, nil
 }
 
-func seedScopeEntries(scope *EvalContext, entries []*state.Entry) {
+func seedScopeEntries(scope *EvalContext, entries []*state.Entry) error {
 	for _, entry := range entries {
 		category := Category(entry.Category)
 		if category != NodeResource && category != NodeDataSource && category != NodeAction {
@@ -48,13 +52,11 @@ func seedScopeEntries(scope *EvalContext, entries []*state.Entry) {
 			attrs = mergeAttrs(entry.Inputs, entry.Outputs)
 		}
 		address, key := splitInstanceAddress(entry.Address)
-		target := scopeMapForCategory(scope, category)
-		if key == "" {
-			seedAddress(target, address, attrs)
-		} else {
-			seedAddressInstance(target, address, key, attrs)
+		if err := seedScopeValue(scope, category, address, key, attrs); err != nil {
+			return err
 		}
 	}
+	return nil
 }
 
 func (e *Executor) scopeBoundary(
@@ -96,13 +98,13 @@ func (e *Executor) scopeBoundary(
 
 func (e *Executor) stateScopeInputs(
 	rs *runState, boundary *Node, address string, parent *EvalContext,
-) (map[string]any, error) {
+) (*evaluatedValue, error) {
 	saved := map[string]any{}
 	if entry := rs.scopeSnapshot.find(address); entry != nil {
 		saved = entry.Inputs
 	}
 	if boundary.Body == nil {
-		return cloneMap(saved), nil
+		return newEvaluatedValue(cloneMap(saved))
 	}
 	scope := parent
 	declaration, key := splitInstanceAddress(address)
@@ -122,30 +124,41 @@ func (e *Executor) stateScopeInputs(
 	if !ok {
 		return nil, fmt.Errorf("call arguments must be an object literal")
 	}
-	inputs := map[string]any{}
+	members := make(map[string]*evaluatedValue, len(body.Fields))
 	for _, field := range body.Fields {
 		if field.Key.Kind != lang.FieldIdent || field.Key.IsMeta() {
 			continue
 		}
-		var value any
-		var err error
 		if missingEach && referencesEach(field.Value) {
-			err = ErrEvalNotFound
-		} else {
-			value, err = Eval(field.Value, scope)
-		}
-		if errors.Is(err, ErrEvalNotFound) {
 			if prior, ok := saved[field.Key.Name]; ok {
-				inputs[field.Key.Name] = cloneValue(prior)
+				val, err := newEvaluatedValue(cloneValue(prior))
+				if err != nil {
+					return nil, diagnostic.Context(field.Key.Name, err)
+				}
+				members[field.Key.Name] = val
 				continue
 			}
+			return nil, diagnostic.Context(field.Key.Name, ErrEvalNotFound)
 		}
+		value, err := evaluate(field.Value, scope)
 		if err != nil {
 			return nil, diagnostic.Context(field.Key.Name, err)
 		}
-		inputs[field.Key.Name] = value
+		if value.hasPending() || len(valueEvalPrereqs(value)) > 0 {
+			if prior, ok := saved[field.Key.Name]; ok {
+				val, err := newEvaluatedValue(cloneValue(prior))
+				if err != nil {
+					return nil, diagnostic.Context(field.Key.Name, err)
+				}
+				members[field.Key.Name] = val
+				continue
+			}
+			_, err := value.ordinary()
+			return nil, diagnostic.Context(field.Key.Name, err)
+		}
+		members[field.Key.Name] = value
 	}
-	return inputs, nil
+	return objectEvaluatedValue(members), nil
 }
 
 func referencesEach(expression lang.Expr) bool {
@@ -198,12 +211,7 @@ func (e *Executor) seedPriorInternalConfigurations(
 				return err
 			}
 		}
-		rs.operation.internalMu.Lock()
-		if rs.operation.priorScopeLibraries == nil {
-			rs.operation.priorScopeLibraries = map[string]map[string]*Library{}
-		}
-		rs.operation.priorScopeLibraries[owner] = scope.Libraries
-		rs.operation.internalMu.Unlock()
+		rs.operation.storePriorScopeLibraries(owner, scope.Libraries)
 		for _, node := range e.scopeConfigurationNodes(owner, boundary) {
 			if err := e.seedPriorConfigNode(rs, node, scope); err != nil {
 				return err
@@ -228,12 +236,7 @@ func (e *Executor) scopeConfigurationNodes(owner string, boundary *Node) []*Node
 }
 
 func (e *Executor) seedPriorConfigNode(rs *runState, node *Node, scope *EvalContext) error {
-	rs.operation.internalMu.Lock()
-	if rs.operation.priorConfigurationBindings == nil {
-		rs.operation.priorConfigurationBindings = map[string]bool{}
-	}
-	rs.operation.priorConfigurationBindings[node.Address] = true
-	rs.operation.internalMu.Unlock()
+	rs.operation.markPriorConfigurationBinding(node.Address)
 	raw, err := evalConfigurationBody(node.Body, scope)
 	if errors.Is(err, ErrEvalNotFound) {
 		return nil
@@ -249,11 +252,6 @@ func (e *Executor) seedPriorConfigNode(rs *runState, node *Node, scope *EvalCont
 	if err != nil {
 		return diagnostic.Context(node.Address, err)
 	}
-	rs.operation.internalMu.Lock()
-	if rs.operation.priorInternalConfigurations == nil {
-		rs.operation.priorInternalConfigurations = map[string]any{}
-	}
-	rs.operation.priorInternalConfigurations[node.Address] = decoded
-	rs.operation.internalMu.Unlock()
+	rs.operation.storePriorInternalConfiguration(node.Address, decoded)
 	return nil
 }

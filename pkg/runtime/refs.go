@@ -1,7 +1,6 @@
 package runtime
 
 import (
-	"errors"
 	"strings"
 
 	"github.com/cloudboss/unobin/pkg/lang"
@@ -189,37 +188,6 @@ func deferredRefs(e lang.Expr, locals map[string]lang.Expr) []string {
 		}
 	})
 	return dedupe(out)
-}
-
-// pendingRefs returns only source paths that are unavailable in ec. Known
-// inputs and completed node outputs are omitted from plan placeholders.
-func pendingRefs(
-	e lang.Expr,
-	ec *EvalContext,
-	locals map[string]lang.Expr,
-) ([]string, error) {
-	var out []string
-	var evalErr error
-	walkExpandingLocals(e, locals, func(dp *lang.DotPath) {
-		if evalErr != nil {
-			return
-		}
-		switch dp.Root.Name {
-		case "input", "resource", "data-source", "action":
-		default:
-			return
-		}
-		if _, err := Eval(dp, ec); err == nil {
-			return
-		} else if !errors.Is(err, ErrEvalNotFound) {
-			evalErr = err
-			return
-		}
-		if path := DotPathString(dp); path != "" {
-			out = append(out, path)
-		}
-	})
-	return dedupe(out), evalErr
 }
 
 // dotPathString renders a dotted reference back to its source form.

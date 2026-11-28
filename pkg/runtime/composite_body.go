@@ -1,7 +1,6 @@
 package runtime
 
 import (
-	"errors"
 	"fmt"
 	"maps"
 
@@ -105,20 +104,26 @@ func evalCompositeOutputDecls(
 	if len(outputs) == 0 {
 		return nil, nil
 	}
-	out := make(map[string]any, len(outputs))
+	value, err := evaluateCompositeOutputDecls(outputs, scope)
+	if err != nil {
+		return nil, err
+	}
+	if deferMissing {
+		return value.displayMap()
+	}
+	return value.ordinaryMap()
+}
+
+func evaluateCompositeOutputDecls(
+	outputs []compositeOutputDecl, scope *EvalContext,
+) (*evaluatedValue, error) {
+	out := make(map[string]*evaluatedValue, len(outputs))
 	for _, output := range outputs {
 		inner := lang.OutputValueExpr(output.body)
 		if inner == nil {
 			return nil, fmt.Errorf("composite output %q: missing wrapper", output.name)
 		}
-		val, err := Eval(inner, scope)
-		if deferMissing && errors.Is(err, ErrEvalNotFound) {
-			var locals map[string]lang.Expr
-			if scope != nil && scope.locals != nil {
-				locals = scope.locals.exprs
-			}
-			val, _, err = partialValue(inner, scope, locals)
-		}
+		val, err := evaluate(inner, scope)
 		if err != nil {
 			return nil, diagnostic.Context(fmt.Sprintf(
 				"composite output %q", output.name,
@@ -126,5 +131,5 @@ func evalCompositeOutputDecls(
 		}
 		out[output.name] = val
 	}
-	return out, nil
+	return objectEvaluatedValue(out), nil
 }

@@ -80,6 +80,11 @@ func (e *Executor) ApplyPlan(ctx context.Context, pf *PlanFile) (result *ExecRes
 	// the plan file so root-scope references like `input.X` resolve when
 	// applyXxx re-evaluates a node body.
 	if len(rs.eval.Inputs) == 0 && len(pf.Inputs) > 0 {
+		inputValue, err := newEvaluatedValue(pf.Inputs)
+		if err != nil {
+			return nil, NewApplyFailure(ApplyFailureSetup, err)
+		}
+		rs.eval.inputValue = inputValue
 		rs.eval.Inputs = pf.Inputs
 	}
 	if err := e.applyPlannedEntryMoves(rs, pf.StateMoves); err != nil {
@@ -121,6 +126,9 @@ func (e *Executor) ApplyPlan(ctx context.Context, pf *PlanFile) (result *ExecRes
 				diagnostic.Context(fmt.Sprintf("composite %s", step.Address), err),
 			)
 		}
+		scope.scopeAddress = step.Address
+		scope.operation = rs.operation
+		scope.view = "desired"
 		rs.composites[step.Address] = scope
 	}
 
@@ -214,8 +222,12 @@ func (e *Executor) applyConfigNode(rs *runState, step *PlanStep, node *Node) err
 		rs.mu.Unlock()
 		return diagnostic.Context(step.Address, err)
 	}
-	raw, err := evalConfigurationBody(node.Body, scope)
+	value, err := evaluateConfiguration(node.Body, scope)
 	rs.mu.Unlock()
+	if err != nil {
+		return diagnostic.Context(step.Address, err)
+	}
+	raw, err := value.ordinaryMap()
 	if err != nil {
 		return diagnostic.Context(step.Address, err)
 	}
@@ -229,7 +241,7 @@ func (e *Executor) applyConfigNode(rs *runState, step *PlanStep, node *Node) err
 		return diagnostic.Context(step.Address, err)
 	}
 	rs.operation.storeInternalConfiguration(step.Address, decoded)
-	rs.operation.storeInternalConfigurationInput(step.Address, raw)
+	rs.operation.storeInternalConfigurationInput(step.Address, value)
 	return nil
 }
 
@@ -263,10 +275,10 @@ func (e *Executor) applyAction(ctx context.Context, rs *runState, step *PlanStep
 	rs.mu.Lock()
 	defer rs.mu.Unlock()
 	attrs := mergeAttrs(prep.inputs, outputs)
-	if prep.instKey == "" {
-		storeNested(prep.parent.Actions, prep.node, attrs)
-	} else {
-		seedAddressInstance(prep.parent.Actions, prep.node.Address, prep.instKey, attrs)
+	if err := seedScopeValue(
+		prep.parent, prep.node.Category(), prep.node.Address, prep.instKey, attrs,
+	); err != nil {
+		return err
 	}
 
 	// Recompute the trigger hash with the fresh upstream state so the
@@ -318,7 +330,10 @@ func (e *Executor) applyResource(
 			step.Address, diffFields(planned, applied, step.SensitiveInputs))
 	}
 	cfg := e.configFor(rs, prep.node, step.Address)
-	configuration := e.configurationInputFor(rs, prep.node, step.Address)
+	configuration, err := e.configurationInputFor(rs, prep.node, step.Address)
+	if err != nil {
+		return err
+	}
 	if step.DeferredConfig == "" && !sameInputs(step.Configuration, configuration) {
 		return fmt.Errorf(
 			"resource %s configuration changed since the plan was computed; plan again\n%s",
@@ -509,10 +524,10 @@ func (e *Executor) applyResource(
 	rs.mu.Lock()
 	defer rs.mu.Unlock()
 	attrs := mergeAttrs(prep.inputs, outputs)
-	if prep.instKey == "" {
-		storeNested(prep.parent.Resources, prep.node, attrs)
-	} else {
-		seedAddressInstance(prep.parent.Resources, prep.node.Address, prep.instKey, attrs)
+	if err := seedScopeValue(
+		prep.parent, prep.node.Category(), prep.node.Address, prep.instKey, attrs,
+	); err != nil {
+		return err
 	}
 	rs.upsertNext(&state.Entry{
 		Address:          step.Address,
@@ -801,10 +816,10 @@ func (e *Executor) applyData(ctx context.Context, rs *runState, step *PlanStep) 
 	rs.mu.Lock()
 	defer rs.mu.Unlock()
 	attrs := mergeAttrs(prep.inputs, outputs)
-	if prep.instKey == "" {
-		storeNested(prep.parent.Data, prep.node, attrs)
-	} else {
-		seedAddressInstance(prep.parent.Data, prep.node.Address, prep.instKey, attrs)
+	if err := seedScopeValue(
+		prep.parent, prep.node.Category(), prep.node.Address, prep.instKey, attrs,
+	); err != nil {
+		return err
 	}
 	rs.upsertNext(&state.Entry{
 		Address:          step.Address,

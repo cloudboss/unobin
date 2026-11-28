@@ -124,12 +124,17 @@ func (e *Executor) configFor(rs *runState, n *Node, address string) any {
 	return emptyDecodedConfig(e.librariesFor(n)[n.Alias])
 }
 
-func (e *Executor) configurationInputFor(rs *runState, n *Node, address string) map[string]any {
+func (e *Executor) configurationInputFor(
+	rs *runState, n *Node, address string,
+) (map[string]any, error) {
 	if addr, ok := e.configurationAddress(address, n.Alias); ok {
-		value, _ := rs.operation.internalConfigurationInput(addr)
-		return value
+		value, ok := rs.operation.internalConfigurationInput(addr)
+		if !ok || value == nil {
+			return nil, fmt.Errorf("library config %s has not been evaluated", addr)
+		}
+		return value.ordinaryMap()
 	}
-	return mapify(emptyDecodedConfig(e.librariesFor(n)[n.Alias]))
+	return mapify(emptyDecodedConfig(e.librariesFor(n)[n.Alias])), nil
 }
 
 func emptyDecodedConfig(lib *Library) any {
@@ -151,9 +156,7 @@ func (e *Executor) configForStateAddress(rs *runState, addr, alias string) (any,
 	if value, ok := rs.operation.priorInternalConfiguration(configAddr); ok {
 		return value, nil
 	}
-	rs.operation.internalMu.Lock()
-	declared = declared || rs.operation.priorConfigurationBindings[configAddr]
-	rs.operation.internalMu.Unlock()
+	declared = declared || rs.operation.hasPriorConfigurationBinding(configAddr)
 	if declared {
 		return nil, fmt.Errorf("library config %s could not be evaluated", configAddr)
 	}
@@ -262,6 +265,8 @@ func (e *Executor) initRun(ctx context.Context) (*runState, error) {
 	}
 	rs.priorRevision = revision
 	rs.operation = newOperationContext(ctx)
+	rs.eval.operation = rs.operation
+	rs.eval.view = "desired"
 	return rs, nil
 }
 
@@ -300,9 +305,7 @@ func (e *Executor) librariesForAddress(rs *runState, addr string) map[string]*Li
 			return boundary.Libraries
 		}
 	}
-	rs.operation.internalMu.Lock()
-	defer rs.operation.internalMu.Unlock()
-	return rs.operation.priorScopeLibraries[parent]
+	return rs.operation.priorScopeLibraryMap(parent)
 }
 
 // enclosingScope returns the scope enclosing a step or call-site
@@ -338,11 +341,16 @@ func (e *Executor) ensureCompositeScope(rs *runState, callSite string) (*EvalCon
 		if err != nil {
 			return nil, diagnostic.Context(fmt.Sprintf("composite %s", callSite), err)
 		}
-		scope, err := e.newEvalScope(boundary, args)
+		scope, err := e.newValueScope(boundary, args)
 		if err != nil {
 			return nil, err
 		}
-		seedScopeEntries(scope, rs.scopeChildren[callSite])
+		scope.scopeAddress = callSite
+		scope.operation = rs.operation
+		scope.view = "prior"
+		if err := seedScopeEntries(scope, rs.scopeChildren[callSite]); err != nil {
+			return nil, err
+		}
 		rs.composites[callSite] = scope
 		return scope, nil
 	}
@@ -361,21 +369,26 @@ func (e *Executor) ensureCompositeScope(rs *runState, callSite string) (*EvalCon
 		}
 		bodyScope = childScopeWithEach(parent, instKey, value)
 	}
-	var args map[string]any
-	if rs.planning {
-		args, _, err = planEvalBody(boundary.Body, bodyScope)
-	} else {
-		args, err = evalBody(boundary.Body, bodyScope)
-	}
+	args, err := evaluateBody(boundary.Body, bodyScope)
 	if err != nil {
 		return nil, diagnostic.Context(
 			fmt.Sprintf("composite %s: eval call args", callSite), err,
 		)
 	}
-	scope, err := e.newEvalScope(boundary, args)
+	if !rs.planning {
+		if _, err := args.ordinary(); err != nil {
+			return nil, diagnostic.Context(
+				fmt.Sprintf("composite %s: eval call args", callSite), err,
+			)
+		}
+	}
+	scope, err := e.newValueScope(boundary, args)
 	if err != nil {
 		return nil, diagnostic.Context(fmt.Sprintf("composite %s", callSite), err)
 	}
+	scope.scopeAddress = callSite
+	scope.operation = rs.operation
+	scope.view = "desired"
 	if rs.applying {
 		if err := checkCompositeConstraintValues(boundary, scope).Err(); err != nil {
 			return nil, diagnostic.Context(callSite, err)
@@ -539,20 +552,26 @@ func (e *Executor) finalizeComposite(
 	if err != nil {
 		return err
 	}
-	outputs, err := evalCompositeOutputs(n, scope)
-	if err != nil {
-		return err
+	decls := compositeOutputs(n)
+	var outputs map[string]any
+	outputValue := objectEvaluatedValue(nil)
+	if len(decls) > 0 {
+		outputValue, err = evaluateCompositeOutputDecls(decls, scope)
+		if err != nil {
+			return err
+		}
+		outputs, err = outputValue.ordinaryMap()
+		if err != nil {
+			return err
+		}
 	}
 	parent, err := e.enclosingScope(rs, instAddr)
 	if err != nil {
 		return err
 	}
 	_, instKey := splitInstanceAddress(instAddr)
-	target := scopeMapForCategory(parent, n.Category())
-	if instKey == "" {
-		storeNested(target, n, outputs)
-	} else {
-		seedAddressInstance(target, n.Address, instKey, outputs)
+	if err := seedScopeValue(parent, n.Category(), n.Address, instKey, outputValue); err != nil {
+		return err
 	}
 	rs.upsertNext(&state.Entry{
 		Address:          instAddr,
@@ -619,7 +638,7 @@ func instanceAddress(address, key string) string {
 	return fmt.Sprintf("%s['%s']", address, key)
 }
 
-func sortedKeys(m map[string]any) []string {
+func sortedKeys[V any](m map[string]V) []string {
 	keys := make([]string, 0, len(m))
 	for k := range m {
 		keys = append(keys, k)
@@ -863,41 +882,22 @@ func (e *Executor) resourceRegistrationForBinding(
 // evalBody evaluates an object literal body to a map[string]any of input
 // values. `@`-prefixed meta keys are runtime metadata and skipped.
 func evalBody(body lang.Expr, ec *EvalContext) (map[string]any, error) {
-	obj, ok := body.(*lang.ObjectLit)
-	if !ok {
-		return nil, fmt.Errorf("body must be an object literal")
+	value, err := evaluateBody(body, ec)
+	if err != nil {
+		return nil, err
 	}
-	out := make(map[string]any, len(obj.Fields))
-	for _, fld := range obj.Fields {
-		if fld.Key.Kind != lang.FieldIdent || fld.Key.IsMeta() {
-			continue
-		}
-		val, err := Eval(fld.Value, ec)
-		if err != nil {
-			return nil, diagnostic.Context(fmt.Sprintf("field %q", fld.Key.Name), err)
-		}
-		out[fld.Key.Name] = val
-	}
-	return out, nil
+	return value.ordinaryMap()
 }
 
 // evalConfigurationBody evaluates an internal configuration's body.
 // An object literal evaluates field by field; any other expression
 // evaluates whole and must produce an object.
 func evalConfigurationBody(body lang.Expr, ec *EvalContext) (map[string]any, error) {
-	if _, ok := body.(*lang.ObjectLit); ok {
-		return evalBody(body, ec)
-	}
-	val, err := Eval(body, ec)
+	value, err := evaluateConfiguration(body, ec)
 	if err != nil {
 		return nil, err
 	}
-	obj, ok := val.(map[string]any)
-	if !ok {
-		return nil, fmt.Errorf("configuration body must evaluate to an object, got %s",
-			lang.TypeMessage(val))
-	}
-	return obj, nil
+	return value.ordinaryMap()
 }
 
 // mergeAttrs returns the attribute view the reference layer sees for a
@@ -912,11 +912,6 @@ func mergeAttrs(inputs, outputs map[string]any) map[string]any {
 	maps.Copy(merged, inputs)
 	maps.Copy(merged, outputs)
 	return merged
-}
-
-// storeNested writes value at the node's reference path.
-func storeNested(target map[string]any, n *Node, value map[string]any) {
-	seedAddress(target, n.Address, value)
 }
 
 func getOrCreate(m map[string]any, key string) map[string]any {

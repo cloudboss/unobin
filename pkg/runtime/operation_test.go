@@ -30,11 +30,11 @@ func TestRunStateConfigurationsRemainWithTheirOperation(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(first.operation.finish)
 	first.operation.storeInternalConfiguration("library-config.example", "first")
-	first.operation.storeInternalConfigurationInput("library-config.example",
-		map[string]any{"endpoint": "first"})
-	first.operation.priorInternalConfigurations = map[string]any{
-		"library-config.example": "prior",
-	}
+	cfgVal, err := newEvaluatedValue(map[string]any{"endpoint": "first"})
+	require.NoError(t, err)
+	first.operation.storeInternalConfigurationInput("library-config.example", cfgVal)
+	first.operation.storePriorInternalConfiguration("library-config.example", "prior")
+
 	second, err := exec.initRun(context.Background())
 	require.NoError(t, err)
 	t.Cleanup(second.operation.finish)
@@ -43,17 +43,23 @@ func TestRunStateConfigurationsRemainWithTheirOperation(t *testing.T) {
 	_, ok = second.operation.priorInternalConfiguration("library-config.example")
 	require.False(t, ok)
 	second.operation.storeInternalConfiguration("library-config.example", "second")
+
 	value, ok := first.operation.internalConfiguration("library-config.example")
 	require.True(t, ok)
 	require.Equal(t, "first", value)
 	prior, ok := first.operation.priorInternalConfiguration("library-config.example")
 	require.True(t, ok)
 	require.Equal(t, "prior", prior)
-	input, ok := first.operation.internalConfigurationInput("library-config.example")
+
+	inputVal, ok := first.operation.internalConfigurationInput("library-config.example")
 	require.True(t, ok)
+	input, err := inputVal.ordinaryMap()
+	require.NoError(t, err)
 	require.Equal(t, map[string]any{"endpoint": "first"}, input)
 	input["endpoint"] = "mutated"
-	input, _ = first.operation.internalConfigurationInput("library-config.example")
+	inputVal, _ = first.operation.internalConfigurationInput("library-config.example")
+	input, err = inputVal.ordinaryMap()
+	require.NoError(t, err)
 	require.Equal(t, map[string]any{"endpoint": "first"}, input)
 }
 
@@ -66,9 +72,7 @@ func TestPriorScopePreparationSharesOperation(t *testing.T) {
 	require.NoError(t, err)
 	require.Same(t, rs.operation, prior.operation)
 	rs.operation.storeInternalConfiguration("library-config.example", "current")
-	prior.operation.priorInternalConfigurations = map[string]any{
-		"library-config.example": "prior",
-	}
+	prior.operation.storePriorInternalConfiguration("library-config.example", "prior")
 	value, ok := prior.operation.internalConfiguration("library-config.example")
 	require.True(t, ok)
 	require.Equal(t, "current", value)

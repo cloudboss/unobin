@@ -13,7 +13,7 @@ type operationContext struct {
 	internalMu sync.Mutex
 
 	internalConfigurations      map[string]any
-	internalConfigurationInputs map[string]map[string]any
+	internalConfigurationInputs map[string]*evaluatedValue
 	priorInternalConfigurations map[string]any
 	priorConfigurationBindings  map[string]bool
 	priorScopeLibraries         map[string]map[string]*Library
@@ -40,17 +40,15 @@ func (op *operationContext) storeInternalConfiguration(addr string, value any) {
 	op.internalConfigurations[addr] = value
 }
 
-func (op *operationContext) storeInternalConfigurationInput(addr string, value map[string]any) {
+func (op *operationContext) storeInternalConfigurationInput(addr string, value *evaluatedValue) {
 	op.internalMu.Lock()
 	defer op.internalMu.Unlock()
 	if op.internalConfigurationInputs == nil {
-		op.internalConfigurationInputs = map[string]map[string]any{}
+		op.internalConfigurationInputs = map[string]*evaluatedValue{}
 	}
-	op.internalConfigurationInputs[addr] = cloneMap(value)
+	op.internalConfigurationInputs[addr] = value
 }
 
-// internalConfiguration returns the decoded value of an internal
-// configuration, or false when its node has not evaluated.
 func (op *operationContext) internalConfiguration(addr string) (any, bool) {
 	op.internalMu.Lock()
 	defer op.internalMu.Unlock()
@@ -58,11 +56,20 @@ func (op *operationContext) internalConfiguration(addr string) (any, bool) {
 	return v, ok
 }
 
-func (op *operationContext) internalConfigurationInput(addr string) (map[string]any, bool) {
+func (op *operationContext) internalConfigurationInput(addr string) (*evaluatedValue, bool) {
 	op.internalMu.Lock()
 	defer op.internalMu.Unlock()
 	v, ok := op.internalConfigurationInputs[addr]
-	return cloneMap(v), ok
+	return v, ok
+}
+
+func (op *operationContext) storePriorInternalConfiguration(addr string, value any) {
+	op.internalMu.Lock()
+	defer op.internalMu.Unlock()
+	if op.priorInternalConfigurations == nil {
+		op.priorInternalConfigurations = map[string]any{}
+	}
+	op.priorInternalConfigurations[addr] = value
 }
 
 func (op *operationContext) priorInternalConfiguration(addr string) (any, bool) {
@@ -70,4 +77,34 @@ func (op *operationContext) priorInternalConfiguration(addr string) (any, bool) 
 	defer op.internalMu.Unlock()
 	v, ok := op.priorInternalConfigurations[addr]
 	return v, ok
+}
+
+func (op *operationContext) markPriorConfigurationBinding(addr string) {
+	op.internalMu.Lock()
+	defer op.internalMu.Unlock()
+	if op.priorConfigurationBindings == nil {
+		op.priorConfigurationBindings = map[string]bool{}
+	}
+	op.priorConfigurationBindings[addr] = true
+}
+
+func (op *operationContext) hasPriorConfigurationBinding(addr string) bool {
+	op.internalMu.Lock()
+	defer op.internalMu.Unlock()
+	return op.priorConfigurationBindings[addr]
+}
+
+func (op *operationContext) storePriorScopeLibraries(owner string, libs map[string]*Library) {
+	op.internalMu.Lock()
+	defer op.internalMu.Unlock()
+	if op.priorScopeLibraries == nil {
+		op.priorScopeLibraries = map[string]map[string]*Library{}
+	}
+	op.priorScopeLibraries[owner] = libs
+}
+
+func (op *operationContext) priorScopeLibraryMap(owner string) map[string]*Library {
+	op.internalMu.Lock()
+	defer op.internalMu.Unlock()
+	return op.priorScopeLibraries[owner]
 }

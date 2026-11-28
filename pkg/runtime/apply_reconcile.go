@@ -84,6 +84,7 @@ func (e *Executor) reconcileChangedOutputs(ctx context.Context, rs *runState, pf
 	}
 	if outputsChanged {
 		e.reconcileCompositeOutputs(rs, &applied, changed)
+		rs.eval.generation++
 		rs.eval.locals = e.rootLocalScope()
 	}
 }
@@ -111,6 +112,7 @@ func (e *Executor) reconcileCompositeOutputs(
 			if err != nil {
 				return err
 			}
+			scope.generation++
 			scope.locals = compositeLocalScope(node)
 			return e.finalizeComposite(rs, node, step.Address,
 				step.SensitiveInputs, step.SensitiveOutputs)
@@ -182,9 +184,5 @@ func (e *Executor) seedReconciled(rs *runState, ent *state.Entry) {
 	}
 	tmpl, instKey := splitInstanceAddress(ent.Address)
 	attrs := mergeAttrs(ent.Inputs, ent.Outputs)
-	if instKey != "" {
-		seedAddressInstance(parent.Resources, tmpl, instKey, attrs)
-		return
-	}
-	seedAddress(parent.Resources, tmpl, attrs)
+	_ = seedScopeValue(parent, NodeResource, tmpl, instKey, attrs)
 }
