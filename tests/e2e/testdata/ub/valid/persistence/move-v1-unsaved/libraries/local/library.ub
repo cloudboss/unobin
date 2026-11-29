@@ -1,0 +1,32 @@
+local-app: resource {
+  inputs: {
+    role: { type: string }
+  }
+  imports: {
+    auth: 'example.com/unobin/persistlib//auth'
+    lib:  'example.com/unobin/persistlib'
+  }
+  data-sources: {
+    local-auth: auth.token {
+      @persist: false
+      key: input.role
+    }
+  }
+  library-configs: {
+    lib: {
+      base-dir: '.'
+      event-log-path: 'events.ndjson'
+      region: 'east'
+      token: data-source.local-auth.secret
+    }
+  }
+  resources: {
+    child: lib.item {
+      name: 'child'
+      value: 'managed'
+    }
+  }
+  outputs: {
+    child-id: { value: resource.child.id }
+  }
+}

@@ -4,6 +4,16 @@ This changelog starts with v0.11.1. Earlier releases are listed in the [reposito
 
 ## [Unreleased]
 
+### Added
+
+- Add `@persist: false` on primitive and composite data-source declarations to keep ephemeral read results and derived values out of saved plans and state snapshots.
+- Add `allow-nonpersistent` configuration struct tags gated by library API `1.2`, with zero-based historical configuration decoding for `Prior.Configuration`.
+- Add `@persist` key and boolean value completion for data-source declarations in the language server.
+
+### Changed
+
+- Advance plan and state snapshot formats to version `3` with tagged configuration projections, an independent composite scope catalog, and collapsed managed deletion dependencies. Existing format-2 plans and snapshots remain readable through compatibility adapters.
+
 ### Fixed
 
 - Restore Emacs syntax highlighting by generating valid Tree-sitter query predicates.

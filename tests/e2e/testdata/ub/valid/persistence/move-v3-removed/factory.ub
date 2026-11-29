@@ -1,0 +1,6 @@
+factory: {
+  imports: {
+    local: './libraries/local'
+  }
+  outputs: {}
+}

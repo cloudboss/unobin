@@ -1,0 +1,8 @@
+factory: {
+  imports: {
+    local: './libraries/local'
+  }
+  resources: {
+    app: local.local-app { role: 'admin' }
+  }
+}

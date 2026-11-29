@@ -1,0 +1,14 @@
+token-bundle: data-source {
+  inputs: {
+    key: { type: string }
+  }
+  imports: {
+    auth: 'example.com/unobin/persistlib//auth'
+  }
+  data-sources: {
+    inner: auth.token { key: input.key }
+  }
+  outputs: {
+    secret: { value: data-source.inner.secret }
+  }
+}

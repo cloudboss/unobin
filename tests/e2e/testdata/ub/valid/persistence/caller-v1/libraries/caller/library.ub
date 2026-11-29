@@ -1,0 +1,26 @@
+caller-app: resource {
+  inputs: {
+    region: { type: string }
+    token:  { type: string }
+  }
+  imports: {
+    lib: 'example.com/unobin/persistlib'
+  }
+  library-configs: {
+    lib: {
+      base-dir: '.'
+      event-log-path: 'events.ndjson'
+      region: input.region
+      token: input.token
+    }
+  }
+  resources: {
+    child: lib.item {
+      name: 'caller-child'
+      value: 'managed'
+    }
+  }
+  outputs: {
+    child-id: { value: resource.child.id }
+  }
+}

@@ -1,0 +1,31 @@
+factory: {
+  imports: {
+    bundle: './libraries/bundle'
+    lib:    'example.com/unobin/persistlib'
+    prereq: 'example.com/unobin/persistlib'
+  }
+  library-configs: {
+    prereq: {
+      base-dir: '.'
+      event-log-path: 'events.ndjson'
+      region: 'east'
+      token: 'seed'
+    }
+    lib: {
+      base-dir: '.'
+      event-log-path: 'events.ndjson'
+      region: 'east'
+      token: data-source.token.secret
+    }
+  }
+  resources: {
+    prereq: prereq.base { name: 'prereq' }
+    consumer: lib.item {
+      name: 'consumer'
+      value: 'ready'
+    }
+  }
+  data-sources: {
+    token: bundle.token-bundle { key: resource.prereq.id }
+  }
+}

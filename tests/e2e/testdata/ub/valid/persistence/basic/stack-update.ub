@@ -1,0 +1,10 @@
+stack: {
+  state: local { path: '.unobin/state' }
+  encryption: noop {}
+  factory: {
+    inputs: {
+      region: 'east'
+      value: 'v2'
+    }
+  }
+}

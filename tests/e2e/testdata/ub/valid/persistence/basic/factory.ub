@@ -1,0 +1,43 @@
+factory: {
+  inputs: {
+    region: { type: string }
+    value:  { type: string }
+  }
+  imports: {
+    auth: 'example.com/unobin/persistlib//auth'
+    lib:  'example.com/unobin/persistlib'
+  }
+  data-sources: {
+    session: auth.token {
+      @persist: false
+      key: 'basic'
+    }
+    persisted: lib.echo {
+      @persist: true
+      name: 'note'
+    }
+  }
+  library-configs: {
+    lib: {
+      base-dir: '.'
+      event-log-path: 'events.ndjson'
+      region: input.region
+      token: data-source.session.secret
+    }
+  }
+  resources: {
+    item: lib.item {
+      name: 'one'
+      value: input.value
+    }
+  }
+  actions: {
+    notify: lib.notify {
+      message: resource.item.value
+    }
+  }
+  outputs: {
+    item-id: { value: resource.item.id }
+    note:    { value: data-source.persisted.value }
+  }
+}

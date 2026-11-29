@@ -1,0 +1,11 @@
+factory: {
+  imports: {
+    local: './libraries/local'
+  }
+  state-moves: [
+    { from: resource.app, to: resource.moved }
+  ]
+  resources: {
+    moved: local.local-app { role: 'admin' }
+  }
+}

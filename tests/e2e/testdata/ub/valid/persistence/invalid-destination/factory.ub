@@ -1,0 +1,26 @@
+factory: {
+  imports: {
+    auth: 'example.com/unobin/persistlib//auth'
+    lib:  'example.com/unobin/persistlib'
+  }
+  data-sources: {
+    session: auth.token {
+      @persist: false
+      key: 'bad'
+    }
+  }
+  library-configs: {
+    lib: {
+      base-dir: '.'
+      event-log-path: 'events.ndjson'
+      region: 'east'
+      token: data-source.session.secret
+    }
+  }
+  resources: {
+    item: lib.item {
+      name: 'bad'
+      value: data-source.session.secret
+    }
+  }
+}

@@ -164,3 +164,23 @@ library-configs: {
 For remote dependencies, the `library-config(...)` path must resolve to a Go
 package with both entry points. `unobin deps sync` includes that package path
 when it builds `project-lock.ub`.
+
+## Nonpersistent fields
+
+Libraries targeting implementation API `1.2` or later can mark configuration fields with `allow-nonpersistent` in the `ub` struct tag:
+
+```go
+type Configuration struct {
+    Region string `ub:"region"`
+    Token  string `ub:"token,allow-nonpersistent"`
+}
+```
+
+Marked fields (and descendants of marked struct, slice, or map containers) accept values derived from `@persist: false` data sources. Live callbacks receive the decoded temporary value during the current operation, while saved plans and snapshots write a `temporary` marker without the value's bytes. Sibling public fields are still saved and checked for drift when applying a saved plan.
+
+Rules for `allow-nonpersistent`:
+
+- A library using `allow-nonpersistent` must declare `Compatibility: runtime.LibraryCompatibility{RequiredAPI: "1.2"}` or higher.
+- `allow-nonpersistent` is valid only on library configuration types, never on resource, action, or data-source inputs or outputs.
+- `allow-nonpersistent` fields cannot overlap with resource replacement configuration selectors in either ancestor or descendant direction.
+- `Prior.Configuration` decodes saved historical public configuration into a zero value without invoking live configuration constructors, defaults, or validators, so omitted temporary fields decode as their Go zero value.

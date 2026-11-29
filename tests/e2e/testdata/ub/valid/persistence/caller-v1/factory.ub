@@ -1,0 +1,18 @@
+factory: {
+  imports: {
+    auth:   'example.com/unobin/persistlib//auth'
+    caller: './libraries/caller'
+  }
+  data-sources: {
+    session: auth.token {
+      @persist: false
+      key: 'caller'
+    }
+  }
+  resources: {
+    app: caller.caller-app {
+      region: 'east'
+      token: data-source.session.secret
+    }
+  }
+}
