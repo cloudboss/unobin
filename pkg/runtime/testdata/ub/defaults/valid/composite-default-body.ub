@@ -1,0 +1,24 @@
+inputs: {
+  base-url-crds: { type: string, default: 'https://example.invalid/crds' }
+  size: { type: integer, default: 7 }
+  enabled: { type: boolean, default: true }
+  tags: { type: map(string), default: { env: 'dev' } }
+  zones: { type: list(string), default: ['one', 'two'] }
+  profile: { type: optional(string), default: 'dev' }
+}
+resources: {
+  result: core.thing {
+    name: input.base-url-crds
+    size: input.size
+  }
+}
+outputs: {
+  inputs: { value: {
+    base-url-crds: input.base-url-crds
+    size: input.size
+    enabled: input.enabled
+    tags: input.tags
+    zones: input.zones
+    profile: input.profile
+  } }
+}

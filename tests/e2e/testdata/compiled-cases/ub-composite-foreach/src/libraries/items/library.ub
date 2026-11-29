@@ -1,7 +1,7 @@
 item: resource {
   inputs: {
     path: { type: string }
-    content: { type: string }
+    content: { type: string, default: 'single' }
     e2e-config: { type: library-config('example.com/unobin/e2elib') }
   }
 

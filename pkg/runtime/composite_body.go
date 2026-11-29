@@ -41,6 +41,28 @@ func compositeInputNames(n *Node) map[string]bool {
 	return CompositeInputNames(n)
 }
 
+func applyCompositeInputDefaults(n *Node, inputs *evaluatedValue) error {
+	for _, decl := range n.CompositeSyntaxBody.Inputs {
+		if _, present := inputs.members[decl.Name.Name]; present || decl.Body == nil {
+			continue
+		}
+		for _, field := range decl.Body.Fields {
+			if field.Key.Kind != lang.FieldIdent || field.Key.Name != "default" {
+				continue
+			}
+			value, err := evaluate(field.Value, &EvalContext{})
+			if err == nil {
+				_, err = value.ordinary()
+			}
+			if err != nil {
+				return diagnostic.Context(fmt.Sprintf("input %q: default", decl.Name.Name), err)
+			}
+			inputs.members[decl.Name.Name] = value
+		}
+	}
+	return nil
+}
+
 func compositeConstraints(n *Node) *lang.ArrayLit {
 	if n == nil || n.CompositeSyntaxBody == nil {
 		return nil

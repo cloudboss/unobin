@@ -1,0 +1,6 @@
+inputs: {
+  size: { type: integer, default: 1 / 0 }
+}
+resources: {
+  result: core.thing { name: 'result', size: input.size }
+}

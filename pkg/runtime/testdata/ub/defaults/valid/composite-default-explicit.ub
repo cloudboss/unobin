@@ -1,0 +1,13 @@
+resources: {
+  example: lib.example {
+    base-url-crds: ''
+    size: 0
+    enabled: false
+    tags: {}
+    zones: []
+    profile: null
+  }
+}
+outputs: {
+  inputs: { value: resource.example.inputs }
+}

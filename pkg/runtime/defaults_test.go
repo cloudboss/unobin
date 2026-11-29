@@ -495,3 +495,87 @@ func TestApplyFillsDeclaredDefaults(t *testing.T) {
 	require.EqualValues(t, 7, snap.Entries[0].Inputs["size"])
 	require.EqualValues(t, 7, snap.Entries[0].Outputs["size"])
 }
+
+func TestCompositeInputDefaults(t *testing.T) {
+	for _, tt := range []struct {
+		fixture string
+		address string
+		url     string
+		size    int64
+		pending bool
+	}{
+		{fixture: "composite-default-omitted", url: "https://example.invalid/crds", size: 7},
+		{fixture: "composite-default-explicit", url: "", size: 0},
+		{fixture: "composite-default-pending", url: "fake-seed", size: 7, pending: true},
+		{
+			fixture: "composite-default-foreach", address: "resource.example['one']",
+			url: "https://example.invalid/crds", size: 7,
+		},
+	} {
+		t.Run(tt.fixture, func(t *testing.T) {
+			address := tt.address
+			if address == "" {
+				address = "resource.example"
+			}
+			libs := resourceModules(&resourceCounters{})
+			composite := syntaxResourceComposite(t, "example",
+				ubtest.ReadValidFixture(t, "testdata/ub/defaults", "composite-default-body"))
+			composite.Libraries = map[string]*Library{"core": libs["core"]}
+			libs["lib"] = &Library{ResourceComposites: map[string]*CompositeType{
+				"example": composite,
+			}}
+			store := newStateStore(t)
+			exec := executorTestExecutor(t,
+				ubtest.ReadValidFixture(t, "testdata/ub/defaults", tt.fixture), libs, store,
+				state.FactoryInfo{Name: "test", Version: "v0", ContentRevision: "c0"})
+			want := map[string]any{
+				"base-url-crds": tt.url, "size": tt.size, "enabled": true,
+				"tags": map[string]any{"env": "dev"}, "zones": []any{"one", "two"},
+				"profile": "dev",
+			}
+			if tt.fixture == "composite-default-explicit" {
+				want["enabled"] = false
+				want["tags"] = map[string]any{}
+				want["zones"] = []any{}
+				want["profile"] = nil
+			}
+			plan, err := exec.Plan(t.Context())
+			require.NoError(t, err)
+			step := findStep(t, plan, address)
+			planned := cloneMap(want)
+			if tt.pending {
+				planned["base-url-crds"] = PendingValue{Refs: []string{"resource.seed.id"}}
+				require.Equal(t, map[string][]string{
+					"base-url-crds": {"resource.seed.id"},
+				}, step.UnresolvedInputs)
+			}
+			require.Equal(t, planned, step.Inputs)
+			result, err := planAndApplyExisting(exec, plan)
+			require.NoError(t, err)
+			require.Equal(t, want, result.Outputs["inputs"])
+			snapshot, err := store.Current()
+			require.NoError(t, err)
+			entry := snapshot.Find(address)
+			require.NotNil(t, entry)
+			require.Equal(t, want, entry.Inputs)
+			plan, err = exec.Plan(t.Context())
+			require.NoError(t, err)
+			require.Equal(t, DecisionNoOp,
+				findStep(t, plan, address+"/resource.result").Decision)
+		})
+	}
+}
+
+func TestCompositeInputDefaultError(t *testing.T) {
+	libs := resourceModules(&resourceCounters{})
+	composite := syntaxResourceComposite(t, "example",
+		ubtest.ReadInvalidFixture(t, "testdata/ub/defaults", "composite-default-error-body"))
+	composite.Libraries = map[string]*Library{"core": libs["core"]}
+	libs["lib"] = &Library{ResourceComposites: map[string]*CompositeType{"example": composite}}
+	exec := executorTestExecutor(t,
+		ubtest.ReadValidFixture(t, "testdata/ub/defaults", "composite-default-omitted"),
+		libs, newStateStore(t), state.FactoryInfo{Name: "test"})
+	_, err := exec.Plan(t.Context())
+	require.ErrorContains(t, err, `composite resource.example: input "size": default`)
+	require.ErrorContains(t, err, "division by zero")
+}

@@ -22,7 +22,6 @@ group: resource {
 
     single: items.item {
       path:       'files/single.txt'
-      content:    'single'
       e2e-config: input.e2e-config
     }
   }

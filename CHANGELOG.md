@@ -18,6 +18,7 @@ This changelog starts with v0.11.1. Earlier releases are listed in the [reposito
 
 ### Fixed
 
+- Apply declared composite input defaults before evaluating internal nodes, outputs, and constraints.
 - Restore Emacs syntax highlighting by generating valid Tree-sitter query predicates.
 
 ## [0.13.2] - 2026-11-27

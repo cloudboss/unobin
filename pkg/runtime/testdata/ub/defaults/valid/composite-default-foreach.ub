@@ -1,0 +1,8 @@
+resources: {
+  example: lib.example {
+    @for-each: { one: 'first' }
+  }
+}
+outputs: {
+  inputs: { value: resource.example['one'].inputs }
+}

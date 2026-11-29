@@ -1,0 +1,6 @@
+resources: {
+  example: lib.example {}
+}
+outputs: {
+  inputs: { value: resource.example.inputs }
+}

@@ -1,0 +1,9 @@
+resources: {
+  seed: core.thing { name: 'seed', size: 1 }
+  example: lib.example {
+    base-url-crds: resource.seed.id
+  }
+}
+outputs: {
+  inputs: { value: resource.example.inputs }
+}
