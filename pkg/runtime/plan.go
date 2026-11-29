@@ -1071,9 +1071,13 @@ func (e *Executor) newCompositePlanStep(
 ) (*PlanStep, error) {
 	inputs := scope.Inputs
 	unresolved := unresolvedInputRefs(scope.Inputs)
-	if scope.inputValue != nil && scope.inputValue.kind != valueNull {
+	displaySource := scope.callerInputValue
+	if displaySource == nil {
+		displaySource = scope.inputValue
+	}
+	if displaySource != nil && displaySource.kind != valueNull {
 		var err error
-		inputs, unresolved, err = publicDisplayMap(scope.inputValue)
+		inputs, unresolved, err = publicDisplayMap(displaySource)
 		if err != nil {
 			return nil, err
 		}

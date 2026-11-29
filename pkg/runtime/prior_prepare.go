@@ -630,12 +630,12 @@ func (e *Executor) preparePriorDataInstance(
 		}
 		return diagnostic.Context(instAddr, err)
 	}
-	if err := e.prepareDesiredInputs(node, inputs, nil); err != nil {
-		return diagnostic.Context(instAddr, err)
-	}
 	lib, ok := parentScope.Libraries[node.Alias]
 	if !ok {
 		return fmt.Errorf("%s: library %q is not imported", instAddr, node.Alias)
+	}
+	if err := prepareDesiredInputsForLibrary(node, lib, inputs, nil); err != nil {
+		return diagnostic.Context(instAddr, err)
 	}
 	dt, ok := lib.DataSources[node.Export()]
 	if !ok {

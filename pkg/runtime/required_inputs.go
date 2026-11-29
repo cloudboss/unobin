@@ -15,10 +15,15 @@ import (
 func (e *Executor) prepareDesiredInputs(
 	n *Node, inputs map[string]any, unresolved map[string][]string,
 ) error {
-	if err := e.applyInputDefaults(n, inputs, unresolved); err != nil {
+	return prepareDesiredInputsForLibrary(n, e.librariesFor(n)[n.Alias], inputs, unresolved)
+}
+
+func prepareDesiredInputsForLibrary(
+	n *Node, lib *Library, inputs map[string]any, unresolved map[string][]string,
+) error {
+	if err := applyInputDefaultsForLibrary(n, lib, inputs, unresolved); err != nil {
 		return err
 	}
-	lib := e.librariesFor(n)[n.Alias]
 	if lib == nil || lib.Schema == nil {
 		return nil
 	}

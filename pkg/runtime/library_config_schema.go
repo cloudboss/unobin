@@ -75,8 +75,10 @@ func LibraryConfigSchemaFromLibrary(
 	if lib == nil {
 		return LibraryConfigSchema{}, false, nil
 	}
-	if err := validateNonpersistentConfigurationAPI(lib); err != nil {
-		return LibraryConfigSchema{}, false, err
+	if lib.Configuration != nil || lib.Compatibility.RequiredAPI != "" {
+		if err := validateNonpersistentConfigurationAPI(lib); err != nil {
+			return LibraryConfigSchema{}, false, err
+		}
 	}
 	if schema, ok := LibraryConfigSchemaFromLibrarySchema(path, lib.Schema); ok {
 		return schema, true, nil

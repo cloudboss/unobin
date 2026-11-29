@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/cloudboss/unobin/pkg/sdk/cfg"
+	"github.com/cloudboss/unobin/pkg/typecheck"
 )
 
 type nonpersistentAccess struct {
@@ -21,7 +22,7 @@ type nonpersistentLibraryConfiguration struct {
 }
 
 func TestNonpersistentConfigurationRequiresItsDeclaredAPI(t *testing.T) {
-	for _, version := range []string{"1.0", "1.1", "1.2"} {
+	for _, version := range []string{"", "1.0", "1.1", "1.2"} {
 		library := &Library{
 			Compatibility: LibraryCompatibility{RequiredAPI: version},
 			Configuration: &cfg.ConfigurationType[*nonpersistentLibraryConfiguration]{
@@ -35,6 +36,19 @@ func TestNonpersistentConfigurationRequiresItsDeclaredAPI(t *testing.T) {
 			require.ErrorContains(t, err, "1.2")
 		}
 	}
+	schemaOnly := &Library{
+		Schema: &LibrarySchema{
+			HasConfiguration:                true,
+			ConfigurationNonpersistentPaths: []string{"token"},
+			ConfigurationFields: []typecheck.ObjectField{
+				{Name: "token", Type: typecheck.TString()},
+			},
+		},
+	}
+	got, ok, err := LibraryConfigSchemaFromLibrary("example.com/library", schemaOnly)
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.Equal(t, []string{"token"}, got.NonpersistentPaths)
 }
 
 func TestReplacementConfigurationCannotOverlapNonpersistentFields(t *testing.T) {

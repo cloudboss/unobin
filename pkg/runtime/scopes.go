@@ -51,11 +51,13 @@ func (e *Executor) newValueScope(
 			return nil, fmt.Errorf("scope inputs must be an object")
 		}
 	}
+	callerInputs := inputs
 	if boundary != nil && inputs != nil {
 		inputs = rebaseDisplayRefs(inputs, "input")
 	}
 	return &EvalContext{
 		inputValue:           inputs,
+		callerInputValue:     callerInputs,
 		nonpersistentLookups: nonpersistentLookupSet(e.DAG),
 		Inputs:               values,
 		Resources:            make(map[string]any),

@@ -16,7 +16,9 @@ func buildPriorDependencyMap(snap *state.Snapshot) map[string][]string {
 		if len(ent.DependsOn) > 0 {
 			deps[ent.Address] = append(deps[ent.Address], ent.DependsOn...)
 		}
-		if parent := DirectParent(ent.Address); parent != "" {
+		if parent := DirectParent(ent.Address); parent != "" &&
+			(ent.Composite || ent.Category == string(NodeResource) ||
+				ent.Category == string(NodeAction)) {
 			deps[parent] = append(deps[parent], ent.Address)
 		}
 	}

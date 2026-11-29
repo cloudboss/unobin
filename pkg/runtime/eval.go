@@ -22,6 +22,7 @@ var ErrEvalNotFound = errors.New("not found")
 // comprehension-bound names.
 type EvalContext struct {
 	inputValue           *evaluatedValue
+	callerInputValue     *evaluatedValue
 	boundValues          map[string]*evaluatedValue
 	valueRoots           map[string]*evaluatedValue
 	scopeAddress         string

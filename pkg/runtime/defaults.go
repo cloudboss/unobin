@@ -43,8 +43,13 @@ func LiteralConstraintInputs(
 func (e *Executor) applyInputDefaults(
 	n *Node, inputs map[string]any, unresolved map[string][]string,
 ) error {
-	lib, ok := e.librariesFor(n)[n.Alias]
-	if !ok || lib == nil {
+	return applyInputDefaultsForLibrary(n, e.librariesFor(n)[n.Alias], inputs, unresolved)
+}
+
+func applyInputDefaultsForLibrary(
+	n *Node, lib *Library, inputs map[string]any, unresolved map[string][]string,
+) error {
+	if lib == nil {
 		return nil
 	}
 	specs := lib.Defaults[string(n.Category())+"."+n.Export()]
