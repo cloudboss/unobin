@@ -1,0 +1,6 @@
+factory: {
+  imports: { core: 'example.com/core' }
+  data-sources: {
+    token: core.lookup { @persist: 'false' }
+  }
+}

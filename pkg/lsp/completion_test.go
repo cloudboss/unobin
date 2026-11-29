@@ -398,7 +398,7 @@ func TestCompletionResourceBodyMetaKeys(t *testing.T) {
 	list, rpcErr := CompleteForText(path, source, pos, NewProjectCache(root))
 	require.Nil(t, rpcErr)
 	requireCompletionLabels(t, list, "@depends-on", "@for-each", "@lock", "@timeout")
-	requireNotCompletionLabels(t, list, "@trigger")
+	requireNotCompletionLabels(t, list, "@persist", "@trigger")
 }
 
 func TestCompletionResourceBodyMetaKeysReplaceTypedAt(t *testing.T) {
@@ -430,6 +430,24 @@ func TestCompletionActionBodyMetaKeys(t *testing.T) {
 	list, rpcErr := CompleteForText(path, source, pos, NewProjectCache(root))
 	require.Nil(t, rpcErr)
 	requireCompletionLabels(t, list, "@depends-on", "@for-each", "@lock", "@timeout", "@trigger")
+	requireNotCompletionLabels(t, list, "@persist")
+}
+
+func TestCompletionDataSourceBodyMetaKeys(t *testing.T) {
+	root, path, source, _ := goDefinitionProject(t)
+	keySource, keyPos := sourceWithCompletionCursor(t, source, "query: 'web'", "@")
+
+	list, rpcErr := CompleteForText(path, keySource, keyPos, NewProjectCache(root))
+	require.Nil(t, rpcErr)
+	requireCompletionLabels(t, list, "@depends-on", "@for-each", "@lock", "@persist", "@timeout")
+	requireNotCompletionLabels(t, list, "@trigger")
+
+	valSource, valPos := sourceWithCompletionCursor(
+		t, source, "query: 'web'", "@persist: ",
+	)
+	valList, rpcErr := CompleteForText(path, valSource, valPos, NewProjectCache(root))
+	require.Nil(t, rpcErr)
+	requireCompletionLabels(t, valList, "false", "true")
 }
 
 func TestCompletionGoBackedBodyKeyPrefixUsesSchemaContext(t *testing.T) {

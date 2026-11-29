@@ -697,3 +697,35 @@ func TestCompositeMergedPublicArgumentWaitsForUnsavedInput(t *testing.T) {
 	require.Len(t, h.resourceConfigs, 1)
 	require.Equal(t, "east", h.resourceConfigs[0].Region)
 }
+
+func TestSyntaxPersistMetaKeyControlsNonpersistence(t *testing.T) {
+	h := &npHarness{}
+	libs := newNPLibraries(h, "1.2")
+	store := newStateStore(t)
+
+	// No manual Nonpersistent overrides; @persist: false comes directly from UB source.
+	exec := buildNPExecutor(t, "syntax-persist", libs, store, map[string]any{"region": "east"})
+	require.True(t, exec.DAG.Nodes["data-source.session"].Nonpersistent)
+	require.False(t, exec.DAG.Nodes["data-source.persisted"].Nonpersistent)
+
+	plan, err := exec.Plan(context.Background())
+	require.NoError(t, err)
+	raw, err := EncodePlan(plan)
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), "secret-")
+	pf, err := DecodePlan(raw)
+	require.NoError(t, err)
+
+	applyExec := buildNPExecutor(t, "syntax-persist", libs, store, map[string]any{"region": "east"})
+	_, err = applyExec.ApplyPlan(context.Background(), pf)
+	require.NoError(t, err)
+
+	snap, err := store.Current()
+	require.NoError(t, err)
+	require.Nil(t, snap.Find("data-source.session"))
+	require.NotNil(t, snap.Find("data-source.persisted"))
+	require.NotNil(t, snap.Find("resource.item"))
+	snapBytes, err := state.EncodeSnapshot(snap)
+	require.NoError(t, err)
+	require.NotContains(t, string(snapBytes), "secret-")
+}

@@ -22,6 +22,7 @@ var (
 		"@depends-on": true,
 		"@for-each":   true,
 		"@lock":       true,
+		"@persist":    true,
 		"@timeout":    true,
 	}
 	actionBodyMeta = map[string]bool{
@@ -441,10 +442,25 @@ func validateNodeBody(
 			validateTimeout(fld, what, name, errs)
 		case "@lock":
 			validateLock(fld, what, name, errs)
+		case "@persist":
+			validatePersist(fld, what, name, errs)
 		case "@depends-on":
 			validateDependsOn(fld, what, name, errs)
 		}
 	}
+}
+
+func validatePersist(
+	fld *parse.Field,
+	what string,
+	name string,
+	errs *parse.ErrorList,
+) {
+	if _, ok := fld.Value.(*parse.BoolLit); ok {
+		return
+	}
+	errs.Addf(parse.ErrSchema, fld.Value.Span().Start,
+		"%s %s: @persist must be a boolean literal", what, name)
 }
 
 func validateLock(

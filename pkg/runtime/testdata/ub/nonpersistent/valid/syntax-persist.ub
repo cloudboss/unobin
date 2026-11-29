@@ -1,0 +1,25 @@
+inputs: {
+  region: { type: string }
+}
+
+data-sources: {
+  session: auth.lookup {
+    @persist: false
+    key: 'k'
+  }
+  persisted: example.echo {
+    @persist: true
+    name: 'p'
+  }
+}
+
+library-configs: {
+  example: {
+    region: input.region
+    token: data-source.session.secret
+  }
+}
+
+resources: {
+  item: example.item { name: 'one' }
+}

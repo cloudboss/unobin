@@ -1,0 +1,13 @@
+factory: {
+  imports: { core: 'example.com/core' }
+  data-sources: {
+    ephemeral: core.lookup {
+      @persist: false
+      key: 'k'
+    }
+    saved: core.lookup {
+      @persist: true
+      key: 'k'
+    }
+  }
+}

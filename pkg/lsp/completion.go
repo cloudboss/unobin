@@ -1190,6 +1190,9 @@ func nodeValueCompletions(
 	decls definitionDecls,
 	projects *ProjectCache,
 ) (protocol.CompletionList, bool, error) {
+	if node.Kind == syntax.NodeDataSource && fieldPath == "@persist" {
+		return completionList(staticValueCompletionItems(typecheck.TBoolean())), true, nil
+	}
 	if list, found, err := goNodeValueCompletions(
 		path, body, node, fieldPath, decls, projects,
 	); found || err != nil {
@@ -1554,7 +1557,10 @@ func nodeMetaCompletionItems(
 
 func nodeMetaKeyNames(kind syntax.NodeKind) []string {
 	names := []string{"@depends-on", "@for-each", "@lock", "@timeout"}
-	if kind == syntax.NodeAction {
+	switch kind {
+	case syntax.NodeDataSource:
+		names = append(names, "@persist")
+	case syntax.NodeAction:
 		names = append(names, "@trigger")
 	}
 	return names
