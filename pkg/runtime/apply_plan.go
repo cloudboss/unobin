@@ -103,7 +103,10 @@ func (e *Executor) ApplyPlan(ctx context.Context, pf *PlanFile) (result *ExecRes
 			return nil, NewApplyFailure(ApplyFailureSetup, err)
 		}
 	}
-	if err := e.seedPriorInternalConfigurations(rs, rs.prior, rs.eval.Inputs); err != nil {
+	requiredPrior := collectRequiredPriorResources(rs.prior, pf.Steps)
+	if _, err := e.preparePriorConfigurations(
+		ctx, rs, rs.prior, rs.eval.Inputs, len(requiredPrior) > 0, requiredPrior,
+	); err != nil {
 		return nil, NewApplyFailure(ApplyFailureSetup, err)
 	}
 

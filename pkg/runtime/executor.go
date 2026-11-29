@@ -234,6 +234,10 @@ type runState struct {
 	mutatedUpstreams   map[string]bool
 	importedLegacyPlan bool
 
+	preparedScopes         map[string]bool
+	priorConfigProjections map[string]*state.Projection
+	configErrors           map[string]error
+
 	// pendingReads queues per-resource Read calls collected during
 	// Plan's serial walk so Plan can fan them out across workers
 	// before finalizing decisions. Apply and Refresh leave this nil.
@@ -559,6 +563,7 @@ func pruneStateEntries(snap *state.Snapshot, steps []PlanStep) {
 			keep[step.Address] = true
 		}
 	}
+	priorDeps := buildPriorDependencyMap(snap)
 	out := snap.Entries[:0]
 	for _, ent := range snap.Entries {
 		if keep[ent.Address] {
@@ -566,6 +571,7 @@ func pruneStateEntries(snap *state.Snapshot, steps []PlanStep) {
 		}
 	}
 	snap.Entries = out
+	collapseSnapshotDependsOn(snap, priorDeps)
 	pruneUnusedScopes(snap)
 }
 

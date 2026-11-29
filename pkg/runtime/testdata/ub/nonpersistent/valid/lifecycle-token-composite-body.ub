@@ -1,0 +1,15 @@
+inputs: {
+  role: { type: string }
+}
+
+resources: {
+  child: plain.base { name: 'child' }
+}
+
+data-sources: {
+  inner: auth.lookup { key: resource.child.out }
+}
+
+outputs: {
+  secret: { value: data-source.inner.secret }
+}

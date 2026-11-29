@@ -164,6 +164,9 @@ func buildIndexedStepGraph(
 // evaluations are not ordering targets, so dependencies through them
 // collapse to their persisted predecessors.
 func entryPersisted(s *PlanStep) bool {
+	if s.Nonpersistent {
+		return false
+	}
 	if s.Composite {
 		return true
 	}

@@ -137,17 +137,18 @@ func extractSyntaxCategory(
 			continue
 		}
 		node := &Node{
-			Address:     addr,
-			Kind:        category,
-			Alias:       alias,
-			LibraryPath: libraryPath,
-			Type:        export,
-			Name:        name,
-			Body:        decl.Body,
-			Composite:   parent,
-			ForEach:     extractForEach(decl.Body),
-			LockName:    extractLockName(decl.Body),
-			Timeout:     extractTimeout(decl.Body),
+			Address:       addr,
+			Kind:          category,
+			Alias:         alias,
+			LibraryPath:   libraryPath,
+			Type:          export,
+			Name:          name,
+			Body:          decl.Body,
+			Composite:     parent,
+			ForEach:       extractForEach(decl.Body),
+			LockName:      extractLockName(decl.Body),
+			Timeout:       extractTimeout(decl.Body),
+			Nonpersistent: category == NodeDataSource && extractNonpersistent(decl.Body),
 		}
 		out = append(out, node)
 	}
@@ -218,6 +219,24 @@ func extractForEach(body lang.Expr) lang.Expr {
 	return nil
 }
 
+func extractNonpersistent(body lang.Expr) bool {
+	obj, ok := body.(*lang.ObjectLit)
+	if !ok {
+		return false
+	}
+	for _, fld := range obj.Fields {
+		if fld.Key.Kind != lang.FieldIdent || fld.Key.Name != "@persist" {
+			continue
+		}
+		b, ok := fld.Value.(*lang.BoolLit)
+		if !ok {
+			return false
+		}
+		return !b.Value
+	}
+	return false
+}
+
 func libraryPathForAlias(libs map[string]*Library, alias string) string {
 	if libs == nil {
 		return ""
@@ -262,6 +281,7 @@ func expandSyntaxComposite(callSiteAddr, parent, alias, libraryPath, export, nam
 		Libraries:            composite.Libraries,
 		LibraryConfigSchemas: composite.LibraryConfigSchemas,
 		ForEach:              extractForEach(args),
+		Nonpersistent:        category == NodeDataSource && extractNonpersistent(args),
 	}}
 	out = append(out, extractSyntaxNodes(*composite.SyntaxBody, callSiteAddr, composite.Libraries)...)
 	return out

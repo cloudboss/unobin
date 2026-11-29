@@ -325,8 +325,16 @@ func (e *Executor) Plan(ctx context.Context) (*Plan, error) {
 		return nil, err
 	}
 	plan.StateMoves = moves
-	if err := e.seedPriorInternalConfigurations(rs, rs.prior, e.Inputs); err != nil {
-		return nil, err
+	if e.Destroy {
+		if _, err := e.preparePriorConfigurations(
+			ctx, rs, rs.prior, e.Inputs, true, collectPriorLeafResources(rs.prior),
+		); err != nil {
+			return nil, err
+		}
+	} else {
+		if err := e.seedPriorInternalConfigurations(rs, rs.prior, e.Inputs); err != nil {
+			return nil, err
+		}
 	}
 
 	// Seed the EvalContext with prior outputs so downstream evaluation
@@ -385,6 +393,8 @@ func (e *Executor) Plan(ctx context.Context) (*Plan, error) {
 	// A normal plan deletes only orphaned primitive resources. Other orphaned
 	// entries are pruned. A destroy plan removes every entry.
 	if rs.prior != nil {
+		var destroySteps []*PlanStep
+		destroySet := map[string]bool{}
 		for _, prior := range rs.prior.Entries {
 			if liveAddresses[prior.Address] {
 				continue
@@ -396,7 +406,7 @@ func (e *Executor) Plan(ctx context.Context) (*Plan, error) {
 			if !e.Destroy && (prior.Composite || prior.Category != string(NodeResource)) {
 				continue
 			}
-			plan.Steps = append(plan.Steps, &PlanStep{
+			step := &PlanStep{
 				Address:            prior.Address,
 				Kind:               kind,
 				Binding:            bindingFromEntry(prior),
@@ -409,7 +419,25 @@ func (e *Executor) Plan(ctx context.Context) (*Plan, error) {
 				DependsOn:          prior.DependsOn,
 				SensitiveInputs:    prior.SensitiveInputs,
 				SensitiveOutputs:   prior.SensitiveOutputs,
-			})
+			}
+			destroySteps = append(destroySteps, step)
+			destroySet[step.Address] = true
+		}
+		if len(destroySteps) > 0 {
+			priorDeps := buildPriorDependencyMap(rs.prior)
+			for _, step := range destroySteps {
+				step.DependsOn = collapseDependsOn(step.Address, priorDeps, destroySet)
+			}
+			plan.Steps = append(plan.Steps, destroySteps...)
+		}
+	}
+	if !e.Destroy {
+		if destroyTargets := collectDestroyStepResources(rs.prior, plan.Steps); len(destroyTargets) > 0 {
+			if _, err := e.preparePriorConfigurations(
+				ctx, rs, rs.prior, e.Inputs, true, destroyTargets,
+			); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if err := e.readDestroySteps(ctx, rs, plan.Steps); err != nil {
@@ -1293,7 +1321,15 @@ func (e *Executor) planOneResource(
 	if implementationChanged {
 		readConfig, err = e.configForStateAddress(rs, addr, priorAlias)
 		if err != nil {
-			return nil, err
+			if _, prepErr := e.preparePriorConfigurations(
+				rs.operation.ctx, rs, rs.prior, e.Inputs, true, []*state.Entry{prior},
+			); prepErr != nil {
+				return nil, prepErr
+			}
+			readConfig, err = e.configForStateAddress(rs, addr, priorAlias)
+			if err != nil {
+				return nil, err
+			}
 		}
 	}
 	rs.pendingReads = append(rs.pendingReads, &pendingRead{

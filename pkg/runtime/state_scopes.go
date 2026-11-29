@@ -95,9 +95,13 @@ func (e *Executor) scopeBoundary(
 	boundary := &Node{
 		Address:             declarationAddress(address),
 		Kind:                category,
+		Alias:               alias,
+		LibraryPath:         binding.LibraryPath,
+		Type:                export,
 		CompositeSyntaxBody: composite.SyntaxBody,
 		Libraries:           composite.Libraries,
 		AssetSetID:          composite.AssetSetID,
+		Nonpersistent:       category == NodeDataSource && rs.scopeSnapshot.find(address) == nil,
 	}
 	return boundary, nil
 }
@@ -105,8 +109,9 @@ func (e *Executor) scopeBoundary(
 func (e *Executor) stateScopeInputs(
 	rs *runState, boundary *Node, address string, parent *EvalContext,
 ) (*evaluatedValue, error) {
+	sc := rs.scopeSnapshot.snapshot.FindScope(address)
 	saved := map[string]any{}
-	if sc := rs.scopeSnapshot.snapshot.FindScope(address); sc != nil && sc.Arguments != nil {
+	if sc != nil && sc.Arguments != nil {
 		pub, err := sc.Arguments.PublicMap()
 		if err != nil {
 			return nil, err
@@ -118,6 +123,9 @@ func (e *Executor) stateScopeInputs(
 		saved = entry.Inputs
 	}
 	if boundary.Body == nil {
+		if sc != nil && sc.Arguments != nil {
+			return evaluatedValueFromProjection(address, nil, sc.Arguments)
+		}
 		return newEvaluatedValue(cloneMap(saved))
 	}
 	scope := parent
@@ -192,47 +200,8 @@ func (e *Executor) seedPriorInternalConfigurations(
 	run *runState,
 	prior *state.Snapshot, inputs map[string]any,
 ) error {
-	if prior == nil || e.DAG == nil {
-		return nil
-	}
-	rs, err := e.newStateScopes(run.operation, prior, inputs)
-	if err != nil {
-		return err
-	}
-	owners := map[string]bool{"": true}
-	for _, entry := range prior.Entries {
-		if entry.Composite || entry.Category != string(NodeResource) {
-			continue
-		}
-		for parent := DirectParent(entry.Address); parent != ""; parent = DirectParent(parent) {
-			owners[parent] = true
-		}
-	}
-	for _, owner := range slices.Sorted(maps.Keys(owners)) {
-		scope := rs.eval
-		var boundary *Node
-		if owner != "" {
-			scope, err = e.ensureCompositeScope(rs, owner)
-			if err != nil {
-				return err
-			}
-			parent, err := e.enclosingScope(rs, owner)
-			if err != nil {
-				return err
-			}
-			boundary, err = e.scopeBoundary(rs, owner, parent)
-			if err != nil {
-				return err
-			}
-		}
-		rs.operation.storePriorScopeLibraries(owner, scope.Libraries)
-		for _, node := range e.scopeConfigurationNodes(owner, boundary) {
-			if err := e.seedPriorConfigNode(rs, node, scope); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
+	_, err := e.preparePriorConfigurations(run.operation.ctx, run, prior, inputs, false, nil)
+	return err
 }
 
 func (e *Executor) scopeConfigurationNodes(owner string, boundary *Node) []*Node {
@@ -261,6 +230,14 @@ func (e *Executor) seedPriorConfigNode(rs *runState, node *Node, scope *EvalCont
 			return err
 		}
 	}
+	if scopeAddr, inputPath, missing := findMissingTemporaryInput(value); missing {
+		if rs.configErrors != nil {
+			rs.configErrors[node.Address] = missingTemporaryInputError(
+				node.Address, scopeAddr, inputPath,
+			)
+		}
+		return nil
+	}
 	raw, err := value.ordinaryMap()
 	if errors.Is(err, ErrEvalNotFound) {
 		return nil
@@ -276,5 +253,12 @@ func (e *Executor) seedPriorConfigNode(rs *runState, node *Node, scope *EvalCont
 		return diagnostic.Context(node.Address, err)
 	}
 	rs.operation.storePriorInternalConfiguration(node.Address, decoded)
+	if rs.priorConfigProjections != nil {
+		proj, err := durableProjection(value)
+		if err != nil {
+			return diagnostic.Context(node.Address, err)
+		}
+		rs.priorConfigProjections[node.Address] = &proj
+	}
 	return nil
 }

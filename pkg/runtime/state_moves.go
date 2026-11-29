@@ -94,6 +94,9 @@ func ApplyEntryMoves(
 	if err := validateEntryMoveTargets(snap, dag, changes); err != nil {
 		return nil, nil, err
 	}
+	if err := validateScopeMoves(snap, moves, targetNodes); err != nil {
+		return nil, nil, err
+	}
 
 	out := cloneSnapshot(snap)
 	results := make([]EntryMoveResult, 0, len(changes))
@@ -109,22 +112,68 @@ func ApplyEntryMoves(
 		addressMoves[originals[idx].Address] = to.Address
 		ent.Address = to.Address
 		results = append(results, EntryMoveResult{From: originals[idx], To: to})
+		fromParent := DirectParent(originals[idx].Address)
+		toParent := DirectParent(to.Address)
+		for fromParent != "" && toParent != "" {
+			if fromParent != toParent && snap.FindScope(fromParent) != nil {
+				if _, ok := addressMoves[fromParent]; !ok {
+					addressMoves[fromParent] = toParent
+				}
+			}
+			fromParent = DirectParent(fromParent)
+			toParent = DirectParent(toParent)
+		}
+	}
+	for _, move := range moves {
+		if !move.Prefix {
+			continue
+		}
+		if _, ok := addressMoves[move.From.Address]; ok {
+			continue
+		}
+		if snap.FindScope(move.From.Address) == nil {
+			continue
+		}
+		addressMoves[move.From.Address] = move.To.Address
 	}
 	for _, ent := range out.Entries {
 		ent.DependsOn = rewriteMovedDependsOn(ent.DependsOn, addressMoves)
-	}
-	for _, move := range moves {
-		if move.Prefix {
-			if _, ok := addressMoves[move.From.Address]; !ok {
-				addressMoves[move.From.Address] = move.To.Address
-			}
-		}
 	}
 	rewriteMovedScopes(out, addressMoves)
 	if err := out.Validate(); err != nil {
 		return nil, nil, err
 	}
 	return out, results, nil
+}
+
+func validateScopeMoves(
+	snap *state.Snapshot,
+	moves []normalizedEntryMove,
+	targetNodes map[string]*Node,
+) error {
+	for _, move := range moves {
+		sc := snap.FindScope(move.From.Address)
+		if sc == nil {
+			continue
+		}
+		n := targetNodes[move.To.String()]
+		if n == nil || !n.IsComposite() {
+			return fmt.Errorf(
+				"%s scope cannot move to non-composite %s", sc.Address, move.To.Address,
+			)
+		}
+		if sc.Binding != nil &&
+			(sc.Binding.LibraryPath != n.LibraryPath || sc.Binding.Export != n.Export()) {
+			return fmt.Errorf(
+				"%s cannot move to %s as kind %s differs from %s",
+				sc.Address,
+				n.Address,
+				qualifiedMoveKind(sc.Binding.Alias, sc.Binding.Export),
+				qualifiedMoveKind(n.Alias, n.Export()),
+			)
+		}
+	}
+	return nil
 }
 
 func rewriteMovedScopes(snap *state.Snapshot, addressMoves map[string]string) {

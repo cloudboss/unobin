@@ -162,6 +162,12 @@ func (e *Executor) compositeEntryMovePrefixes(
 		}
 		add(compositeEntryMovePrefix{from: ent.Address, to: ent.Address})
 	}
+	for _, sc := range prior.Scopes {
+		if declarationAddress(sc.Address) != n.Address || !sameBinding(sc.Binding, binding) {
+			continue
+		}
+		add(compositeEntryMovePrefix{from: sc.Address, to: sc.Address})
+	}
 	moves, err := normalizeEntryMoveSpecs(specs)
 	if err != nil {
 		return nil, err
@@ -208,6 +214,11 @@ func priorCompositeEntryHasBinding(
 			continue
 		}
 		if ent.Address == address && sameBinding(ent.Binding, binding) {
+			return true
+		}
+	}
+	for _, sc := range prior.Scopes {
+		if sc.Address == address && sameBinding(sc.Binding, binding) {
 			return true
 		}
 	}

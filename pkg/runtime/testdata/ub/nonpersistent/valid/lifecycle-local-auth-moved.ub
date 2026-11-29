@@ -1,0 +1,7 @@
+state-moves: [
+  { from: data-source.app, to: data-source.moved }
+]
+
+data-sources: {
+  moved: bundle.local { role: 'admin' }
+}

@@ -62,9 +62,6 @@ func (e *Executor) Refresh(ctx context.Context) (result *RefreshResult, err erro
 	if rs.prior == nil {
 		return &RefreshResult{}, nil
 	}
-	if err := e.seedPriorInternalConfigurations(rs, rs.prior, e.Inputs); err != nil {
-		return nil, err
-	}
 
 	type leafResult struct {
 		idx     int
@@ -80,6 +77,10 @@ func (e *Executor) Refresh(ctx context.Context) (result *RefreshResult, err erro
 			continue
 		}
 		leaves = append(leaves, ent)
+	}
+	priorRS, err := e.preparePriorConfigurations(ctx, rs, rs.prior, e.Inputs, true, leaves)
+	if err != nil {
+		return nil, err
 	}
 	results := make([]leafResult, len(leaves))
 	sem := make(chan struct{}, e.effectiveParallelism())
@@ -111,12 +112,8 @@ func (e *Executor) Refresh(ctx context.Context) (result *RefreshResult, err erro
 		res.Refreshed++
 	}
 	rs.nextEntries = nil
-	if len(rs.prior.Scopes) > 0 {
-		rs.next.Scopes = make([]*state.Scope, 0, len(rs.prior.Scopes))
-		for _, sc := range rs.prior.Scopes {
-			rs.next.Scopes = append(rs.next.Scopes, cloneScope(sc))
-		}
-		pruneUnusedScopes(rs.next)
+	if err := e.applyRefreshPersistenceTransitions(rs, priorRS); err != nil {
+		return nil, err
 	}
 	rs.next.Outputs = rs.prior.Outputs
 

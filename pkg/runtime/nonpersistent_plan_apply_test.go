@@ -39,9 +39,18 @@ func (l *npLookup) Read(_ context.Context, _ any) (*npLookupOutput, error) {
 	n := l.state.lookupCalls.Add(1)
 	l.state.mu.Lock()
 	l.state.lookupKeys = append(l.state.lookupKeys, l.Key)
+	failErr := l.state.lookupFail
+	stable := l.state.stableSecret
 	l.state.mu.Unlock()
+	if failErr != nil {
+		return nil, failErr
+	}
+	secret := fmt.Sprintf("secret-%s-%d", l.Key, n)
+	if stable {
+		secret = "secret-" + l.Key + "-stable"
+	}
 	return &npLookupOutput{
-		Secret:  fmt.Sprintf("secret-%s-%d", l.Key, n),
+		Secret:  secret,
 		Entries: map[string]any{"a": "one"},
 	}, nil
 }
@@ -89,7 +98,12 @@ func (r *npItem) Read(
 	if c != nil {
 		r.state.resourceReadConfigs = append(r.state.resourceReadConfigs, *c)
 	}
+	r.state.events = append(r.state.events, "read "+prior.Inputs.Name)
+	missing := r.state.missingItems[prior.Inputs.Name]
 	r.state.mu.Unlock()
+	if missing {
+		return nil, ErrNotFound
+	}
 	return prior.Outputs, nil
 }
 
@@ -105,8 +119,14 @@ func (r *npItem) Update(
 }
 
 func (r *npItem) Delete(
-	_ context.Context, _ *npLibraryConfig, _ Prior[npItem, *npItemOutput, *npLibraryConfig],
+	_ context.Context, c *npLibraryConfig, prior Prior[npItem, *npItemOutput, *npLibraryConfig],
 ) error {
+	r.state.mu.Lock()
+	if c != nil {
+		r.state.resourceDeleteConfigs = append(r.state.resourceDeleteConfigs, *c)
+	}
+	r.state.events = append(r.state.events, "delete "+prior.Inputs.Name)
+	r.state.mu.Unlock()
 	return nil
 }
 
@@ -133,7 +153,8 @@ type npBaseOutput struct {
 }
 
 type npBase struct {
-	Name string `ub:"name"`
+	Name  string `ub:"name"`
+	state *npHarness
 }
 
 func (b *npBase) Create(_ context.Context, _ any) (*npBaseOutput, error) {
@@ -143,6 +164,11 @@ func (b *npBase) Create(_ context.Context, _ any) (*npBaseOutput, error) {
 func (b *npBase) Read(
 	_ context.Context, _ any, prior Prior[npBase, *npBaseOutput, any],
 ) (*npBaseOutput, error) {
+	if b.state != nil {
+		b.state.mu.Lock()
+		b.state.events = append(b.state.events, "read "+prior.Inputs.Name)
+		b.state.mu.Unlock()
+	}
 	return prior.Outputs, nil
 }
 
@@ -152,19 +178,29 @@ func (b *npBase) Update(
 	return &npBaseOutput{Out: b.Name}, nil
 }
 
-func (b *npBase) Delete(_ context.Context, _ any, _ Prior[npBase, *npBaseOutput, any]) error {
+func (b *npBase) Delete(_ context.Context, _ any, prior Prior[npBase, *npBaseOutput, any]) error {
+	if b.state != nil {
+		b.state.mu.Lock()
+		b.state.events = append(b.state.events, "delete "+prior.Inputs.Name)
+		b.state.mu.Unlock()
+	}
 	return nil
 }
 
 type npHarness struct {
-	mu                  sync.Mutex
-	lookupCalls         atomic.Int64
-	flipCalls           atomic.Int64
-	lookupKeys          []string
-	resourceConfigs     []npLibraryConfig
-	resourceReadConfigs []npLibraryConfig
-	actionConfigs       []npLibraryConfig
-	dataConfigs         []npLibraryConfig
+	mu                    sync.Mutex
+	lookupCalls           atomic.Int64
+	flipCalls             atomic.Int64
+	lookupFail            error
+	stableSecret          bool
+	missingItems          map[string]bool
+	events                []string
+	lookupKeys            []string
+	resourceConfigs       []npLibraryConfig
+	resourceReadConfigs   []npLibraryConfig
+	resourceDeleteConfigs []npLibraryConfig
+	actionConfigs         []npLibraryConfig
+	dataConfigs           []npLibraryConfig
 }
 
 func newNPLibraries(h *npHarness, requiredAPI string) map[string]*Library {
@@ -212,7 +248,7 @@ func newNPLibraries(h *npHarness, requiredAPI string) map[string]*Library {
 		Resources: map[string]ResourceRegistration{
 			"base": MakeResourceWith[npBase, *npBaseOutput, any](
 				ResourceDefinition[npBase, *npBaseOutput, any]{SchemaVersion: 1},
-				func() *npBase { return &npBase{} },
+				func() *npBase { return &npBase{state: h} },
 			),
 		},
 	}

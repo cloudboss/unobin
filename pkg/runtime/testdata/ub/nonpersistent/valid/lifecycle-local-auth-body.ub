@@ -1,0 +1,22 @@
+inputs: {
+  role: { type: string }
+}
+
+data-sources: {
+  local-auth: auth.lookup { key: input.role }
+}
+
+library-configs: {
+  example: {
+    region: 'east'
+    token: data-source.local-auth.secret
+  }
+}
+
+resources: {
+  child: example.item { name: 'child' }
+}
+
+outputs: {
+  secret: { value: data-source.local-auth.secret }
+}

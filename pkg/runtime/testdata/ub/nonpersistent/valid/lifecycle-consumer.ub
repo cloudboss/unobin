@@ -1,0 +1,14 @@
+data-sources: {
+  token: bundle.token { role: 'reader' }
+}
+
+library-configs: {
+  example: {
+    region: 'east'
+    token: data-source.token.secret
+  }
+}
+
+resources: {
+  one: example.item { name: 'one' }
+}
