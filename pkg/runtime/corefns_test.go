@@ -160,7 +160,13 @@ func TestCoreFunctionSet(t *testing.T) {
 			Params: []typecheck.Type{typecheck.TUnion([]typecheck.Type{str, number})},
 			Result: integer,
 		},
-		"to-json": {Params: []typecheck.Type{typecheck.TOpaque()}, Result: str},
+		"to-json":   {Params: []typecheck.Type{typecheck.TOpaque()}, Result: str},
+		"to-yaml":   {Params: []typecheck.Type{typecheck.TOpaque()}, Result: str},
+		"from-json": {Params: []typecheck.Type{str}, Result: typecheck.TOpaque()},
+		"from-yaml": {Params: []typecheck.Type{str}, Result: typecheck.TOpaque()},
+		"from-yaml-all": {
+			Params: []typecheck.Type{str}, Result: typecheck.TList(typecheck.TOpaque()),
+		},
 		"to-number": {
 			Params: []typecheck.Type{typecheck.TUnion([]typecheck.Type{str, number})},
 			Result: number,

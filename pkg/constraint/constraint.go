@@ -166,6 +166,7 @@ const (
 	FormatPositiveDuration = "positive-duration"
 	FormatDateTime         = "date-time"
 	FormatJSON             = "json"
+	FormatYAML             = "yaml"
 	FormatInt64            = "int64"
 )
 

@@ -6,6 +6,8 @@ This changelog starts with v0.11.1. Earlier releases are listed in the [reposito
 
 ### Added
 
+- Add `@core.to-yaml`, `@core.from-json`, `@core.from-yaml`, and `@core.from-yaml-all` for structured document conversion.
+- Add the `yaml` string format and `constraint.FormatYAML` under library API `1.2`.
 - Add `@persist: false` on primitive and composite data-source declarations to keep ephemeral read results and derived values out of saved plans and state snapshots.
 - Add `allow-nonpersistent` configuration struct tags gated by library API `1.2`, with zero-based historical configuration decoding for `Prior.Configuration`.
 - Add `@persist` key and boolean value completion for data-source declarations in the language server.

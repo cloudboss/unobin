@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/cloudboss/unobin/internal/document"
 	"github.com/cloudboss/unobin/pkg/constraint"
 )
 
@@ -34,6 +35,8 @@ func StringFormat(name string) (func(string) bool, bool) {
 		return func(s string) bool { return validateDateTime(s) == nil }, true
 	case constraint.FormatJSON:
 		return func(s string) bool { return json.Valid([]byte(s)) }, true
+	case constraint.FormatYAML:
+		return func(s string) bool { _, err := document.DecodeYAML(s); return err == nil }, true
 	case constraint.FormatInt64:
 		return func(s string) bool { _, err := strconv.ParseInt(s, 10, 64); return err == nil }, true
 	default:

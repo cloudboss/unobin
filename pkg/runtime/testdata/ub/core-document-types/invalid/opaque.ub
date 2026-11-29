@@ -1,0 +1,3 @@
+field: @core.lookup(@core.from-yaml('name: web'), 'name')
+list: [for item in @core.from-json('[1]'): item]
+member: [for manifest in @core.from-yaml-all('name: web'): manifest.name]

@@ -93,6 +93,8 @@ constraints method model.
 error. `IsFormat(field, format)` checks the syntax of a string. Select a
 [language string format](../language/functions.md#string-predicates) with
 a constant such as `constraint.FormatIP` or `constraint.FormatPositiveDuration`.
+`constraint.FormatYAML` checks one YAML document using the same rules as
+`@core.from-yaml`; it rejects document streams.
 
 Both checks accept null. Pair them with `Present` or `NotEmpty` where the value
 must be set. Nested selectors below missing objects read as null.
@@ -180,9 +182,12 @@ constraint.Must(constraint.Expr(
 Libraries that use string predicates, map iteration, or computed predicates declare
 `Compatibility: runtime.LibraryCompatibility{RequiredAPI: "1.1"}` in their
 `Library()` return value. This lets tools that implement only API `1.0` reject
-the library before schema extraction. The current implementation supports API
-`1.1` and continues to accept libraries that require `1.0`. Existing libraries
-that use only API `1.0` contracts can keep that requirement. See
+the library before schema extraction. YAML format constraints and constraints
+using JSON/YAML conversion functions require API `1.2`. This applies to both
+construct inputs and configuration, including predicates written with `Expr`.
+The current implementation supports API `1.2` and accepts libraries that require
+`1.0` or `1.1`. Existing libraries can keep their current requirement when they
+do not use a newer contract. See
 [Maintaining compatibility](libraries.md#maintaining-compatibility).
 
 ## Check timing

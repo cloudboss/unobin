@@ -1,0 +1,6 @@
+json: @core.from-json('{"id":9007199254740993,"name":"web"}')
+yaml: @core.from-yaml('kind: ConfigMap\nmetadata:\n  name: web\n')
+all: @core.from-yaml-all('name: web\n---\nname: worker\n')
+yaml-text: @core.to-yaml({ b: true, a: 1 })
+json-text: @core.to-json(@core.from-yaml('name: web'))
+mapped: [for manifest in @core.from-yaml-all('name: web\n---\nname: worker'): @core.to-json(manifest)]

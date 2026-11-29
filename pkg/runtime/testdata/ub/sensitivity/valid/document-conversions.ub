@@ -1,0 +1,16 @@
+inputs: {
+  yaml: { type: string, @sensitive: true }
+  json: { type: string, @sensitive: true }
+}
+locals: {
+  parsed: @core.from-yaml(input.yaml)
+}
+resources: {
+  file: local.file { content: @core.to-yaml(local.parsed) }
+}
+outputs: {
+  json: { value: @core.from-json(input.json) }
+  yaml: { value: local.parsed }
+  all: { value: @core.from-yaml-all(input.yaml) }
+  text: { value: @core.to-json(local.parsed) }
+}

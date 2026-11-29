@@ -24,6 +24,7 @@ var constraintFormatConstants = map[string]string{
 	"FormatPositiveDuration": constraint.FormatPositiveDuration,
 	"FormatDateTime":         constraint.FormatDateTime,
 	"FormatJSON":             constraint.FormatJSON,
+	"FormatYAML":             constraint.FormatYAML,
 	"FormatInt64":            constraint.FormatInt64,
 }
 

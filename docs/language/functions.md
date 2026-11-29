@@ -6,6 +6,10 @@ Builtin functions live under `@core`.
 | --- | --- |
 | `@core.join(list, sep)` | Join scalar list elements with a separator. |
 | `@core.to-json(value)` | Render compact JSON. |
+| `@core.to-yaml(value)` | Render YAML. |
+| `@core.from-json(text)` | Parse one JSON document and return `opaque`. |
+| `@core.from-yaml(text)` | Parse one YAML document and return `opaque`. |
+| `@core.from-yaml-all(text)` | Parse a multi-document YAML stream and return `list(opaque)`. |
 | `@core.b64-encode(string \| bytes)` | Base64-encode a string or bytes. |
 | `@core.b64-decode(string)` | Base64-decode a string. |
 | `@core.range(n)` | Return integers from `0` through `n - 1`. |
@@ -63,7 +67,58 @@ Malformed values return false, and unknown format names produce a schema error.
 | `positive-duration` | Go duration greater than zero. |
 | `date-time` | RFC3339 date and time. |
 | `json` | Valid JSON text. |
+| `yaml` | One YAML document accepted by `from-yaml`. |
 | `int64` | Base-10 signed 64-bit integer text. Signs and leading zeros are allowed. |
+
+## JSON and YAML conversion
+
+The parsing functions require a string argument containing JSON or YAML text. Each document
+in that text may represent an object, list, scalar, or null. Invalid documents produce
+evaluation errors. The text `'null'` produces a successful null value; passing null instead
+of a string is a type error.
+
+`from-json` and `from-yaml` return `opaque`. The result can be passed to an opaque library
+input or serialized again. Reading fields, iterating the value, or assigning it to a typed
+input requires a declared type and is rejected for an opaque result.
+
+```ub
+locals: {
+  manifest: @core.from-yaml(input.manifest-yaml)
+  json: @core.to-json(local.manifest)
+}
+```
+
+`from-yaml-all` parses a YAML stream containing multiple documents, typically separated by
+`---`, such as a Kubernetes manifest bundle. It returns their values as `list(opaque)` in
+document order. An empty or comments-only stream produces `[]`. Explicit empty documents
+produce null elements. An invalid document fails the entire call. The returned list can be
+iterated to pass each manifest to a library. `from-yaml` requires exactly one document.
+
+To iterate over the returned documents with `@for-each`, the list can be converted to a map:
+
+```ub
+locals: {
+  manifests: {
+    for i, manifest in @core.from-yaml-all(input.manifests-yaml):
+      @core.to-string(i) => manifest
+  }
+}
+```
+
+Both parsers reject duplicate keys. YAML mappings require string keys. YAML scalar values
+use Core resolution: plain `yes`, `no`, and dates remain strings; booleans, nulls, and numeric
+values become the corresponding Unobin values. Ordinary aliases are expanded; cycles,
+unsupported tags, non-finite numbers, and excessive expansion are rejected. A plain `<<`
+key remains a string key and does not merge mappings.
+
+Integer tokens must fit signed 64-bit integers. Decimal and exponent forms use finite
+binary64 numbers, with their usual precision limits. Numeric overflow and underflow are
+errors. Negative zero is preserved. Parsing has size, nesting, and value-count limits.
+
+`to-json` produces compact JSON with sorted keys and no final newline. `to-yaml` produces
+YAML with sorted keys, two-space indentation, and one final newline. Serializers reject
+unsupported values such as bytes and non-finite numbers. Comments, anchors, and original
+formatting are not preserved. Conversion functions retain input sensitivity.
 
 ## Collection checks
 

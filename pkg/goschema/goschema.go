@@ -165,6 +165,7 @@ func (c *analysisContext) readSchema(
 		}
 		w = c.newWalker()
 		constraints := w.lookupConstraints(reg.InputRef)
+		c.checkDocumentConstraintAPI(constraints)
 		w = c.newWalker()
 		defaultSpecs := w.lookupDefaults(reg.InputRef)
 		markDefaultedFields(inputFields, defaultSpecs)
@@ -319,6 +320,7 @@ func (c *analysisContext) fillConfigurationSchema(
 	w = c.newWalker()
 	w.configuration = true
 	constraints := w.lookupConstraints(ref)
+	c.checkDocumentConstraintAPI(constraints)
 	schema.Configuration = objectFieldsToMap(fields)
 	schema.ConfigurationFields = fields
 	schema.ConfigurationDefaults = defaults

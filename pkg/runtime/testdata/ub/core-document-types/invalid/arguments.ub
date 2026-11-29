@@ -1,0 +1,3 @@
+json: @core.from-json(null)
+yaml: @core.from-yaml(123)
+all: @core.from-yaml-all(false)

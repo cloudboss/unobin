@@ -1,0 +1,46 @@
+factory: {
+  inputs: {
+    e2e-config: {
+      type: library-config('example.com/unobin/e2elib')
+      default: { base-dir: '.', event-log-path: 'events.ndjson' }
+    }
+    manifest: {
+      type: string
+      default: 'apiVersion: v1\nkind: ConfigMap\nmetadata: {name: web}\ndata: {enabled: "true"}'
+    }
+    manifests: {
+      type: string
+      default: 'kind: ConfigMap\nmetadata: {name: web}\n---\nkind: Service\nmetadata: {name: web}'
+    }
+  }
+  imports: {
+    self: '.'
+  }
+  constraints: [
+    {
+      kind: predicate
+      when: true
+      require: @core.is-format(input.manifest, 'yaml')
+      message: 'valid YAML'
+    }
+  ]
+  resources: {
+    single: self.manifest {
+      name: 'single'
+      manifest: @core.from-yaml(input.manifest)
+      e2e-config: input.e2e-config
+    }
+    bundle: self.manifest {
+      @for-each: {for i, manifest in @core.from-yaml-all(input.manifests): @core.to-string(i) => manifest}
+      name: $'bundle-{{ @each.key }}'
+      manifest: @each.value
+      e2e-config: input.e2e-config
+    }
+  }
+  outputs: {
+    manifest: { value: resource.single.manifest }
+    yaml: { value: @core.to-yaml(resource.single.manifest) }
+    json: { value: @core.from-json('{"id":9007199254740993}') }
+    bundle: { value: @core.from-yaml-all(input.manifests) }
+  }
+}

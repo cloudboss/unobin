@@ -1,0 +1,20 @@
+manifest: resource {
+  inputs: {
+    name: { type: string }
+    manifest: { type: opaque }
+    e2e-config: { type: library-config('example.com/unobin/e2elib') }
+  }
+  imports: {
+    e2e: 'example.com/unobin/e2elib'
+  }
+  library-configs: { e2e: input.e2e-config }
+  resources: {
+    object: e2e.object {
+      name: input.name
+      body: { manifest: input.manifest }
+    }
+  }
+  outputs: {
+    manifest: { value: resource.object.body['manifest'] }
+  }
+}

@@ -37,6 +37,19 @@ func TestSensitivityLocalNonSensitive(t *testing.T) {
 	require.Empty(t, an.sensitiveInputs(node.Body, node.Composite))
 }
 
+func TestSensitivityOfDocumentConversions(t *testing.T) {
+	libs := map[string]*Library{"local": {Name: "local"}}
+	source := sensitivityFixture(t, "document-conversions")
+	dag, an := syntaxSensitivity(t, source, libs)
+	node := dag.Nodes["resource.file"]
+	require.NotNil(t, node)
+	require.Equal(t, []string{"content"}, an.sensitiveInputs(node.Body, node.Composite))
+	fixture := parseSyntaxFactoryFixture(t, factorySource(source))
+	require.Equal(t, map[string]bool{
+		"json": true, "yaml": true, "all": true, "text": true,
+	}, RootSensitiveOutputs(fixture.body, libs, dag))
+}
+
 func TestSensitivityLocalCycleTerminates(t *testing.T) {
 	libs := map[string]*Library{"local": {Name: "local"}}
 	dag, an := syntaxSensitivity(t, sensitivityFixture(t, "local-cycle"), libs)

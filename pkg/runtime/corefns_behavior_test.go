@@ -5,7 +5,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/cloudboss/unobin/internal/ubtest"
 	"github.com/cloudboss/unobin/pkg/lang"
+	"github.com/cloudboss/unobin/pkg/typecheck"
 )
 
 func evalCore(t *testing.T, src string, inputs map[string]any) (any, error) {
@@ -505,5 +507,89 @@ func TestFunctionToBooleanErrors(t *testing.T) {
 			require.Error(t, err)
 			require.Contains(t, err.Error(), c.msg)
 		})
+	}
+}
+
+func TestCoreDocumentConversions(t *testing.T) {
+	source := ubtest.ReadValidFixture(t, "testdata/ub/core-documents", "conversions")
+	file, err := lang.ParseSource("conversions.ub", []byte(source))
+	require.NoError(t, err)
+	wants := map[string]any{
+		"json":      map[string]any{"id": int64(9007199254740993), "name": "web"},
+		"yaml":      map[string]any{"kind": "ConfigMap", "metadata": map[string]any{"name": "web"}},
+		"all":       []any{map[string]any{"name": "web"}, map[string]any{"name": "worker"}},
+		"yaml-text": "a: 1\nb: true\n",
+		"json-text": `{"name":"web"}`,
+		"mapped":    []any{`{"name":"web"}`, `{"name":"worker"}`},
+	}
+	scope := &typecheck.Scope{LookupFunction: func(library, name string) (typecheck.FuncSig, bool) {
+		sig, ok := CoreFunctionSigs()[name]
+		return sig, ok && library == lang.CoreNamespace
+	}}
+	for _, field := range file.Body.Fields {
+		t.Run(field.Key.Name, func(t *testing.T) {
+			errs := lang.NewErrorList(0)
+			typecheck.Infer(field.Value, typecheck.TUnknown(), scope, errs)
+			require.Empty(t, errs.Messages())
+			got, err := Eval(field.Value, &EvalContext{})
+			require.NoError(t, err)
+			want, ok := wants[field.Key.Name]
+			require.True(t, ok)
+			require.Equal(t, want, got)
+		})
+	}
+}
+
+func TestCoreDocumentTypeErrors(t *testing.T) {
+	root := "testdata/ub/core-document-types"
+	ubtest.RequireInvalidFixtureGoldens(t, root)
+	ubtest.Run(t, root, func(name string, source []byte) (string, []string) {
+		file, err := lang.ParseSource(name, source)
+		require.NoError(t, err)
+		scope := &typecheck.Scope{LookupFunction: func(library, name string) (typecheck.FuncSig, bool) {
+			sig, ok := CoreFunctionSigs()[name]
+			return sig, ok && library == lang.CoreNamespace
+		}}
+		errs := lang.NewErrorList(0)
+		for _, field := range file.Body.Fields {
+			typecheck.Infer(field.Value, typecheck.TUnknown(), scope, errs)
+		}
+		return "", errs.Messages()
+	}, ubtest.Substring())
+}
+
+func TestCoreDocumentErrors(t *testing.T) {
+	for _, name := range []string{"from-json", "from-yaml", "from-yaml-all"} {
+		t.Run(name, func(t *testing.T) {
+			_, err := coreFunctions[name].Func([]any{"["})
+			require.ErrorContains(t, err, name)
+			_, err = coreFunctions[name].Func([]any{nil})
+			require.Error(t, err)
+		})
+	}
+	_, err := coreFunctions["to-yaml"].Func([]any{map[string]any{"bytes": []byte("secret")}})
+	require.ErrorContains(t, err, "to-yaml")
+	for _, name := range []string{"from-json", "from-yaml", "from-yaml-all"} {
+		_, err := coreFunctions[name].Func([]any{"secret: [\n  invalid: 'secret-value'"})
+		require.Error(t, err)
+		require.NotContains(t, err.Error(), "secret")
+	}
+}
+
+func TestCoreDocumentPending(t *testing.T) {
+	source := ubtest.ReadValidFixture(t, "testdata/ub/core-documents", "pending")
+	file, err := lang.ParseSource("pending.ub", []byte(source))
+	require.NoError(t, err)
+	for _, field := range file.Body.Fields {
+		value, err := evaluate(field.Value, &EvalContext{Inputs: map[string]any{
+			"text": PendingValue{Refs: []string{"data-source.manifest"}},
+		}})
+		require.NoError(t, err)
+		require.True(t, value.isPending())
+		got, err := value.display()
+		require.NoError(t, err)
+		pending, ok := got.(PendingValue)
+		require.True(t, ok)
+		require.Equal(t, []string{"data-source.manifest"}, pending.Refs)
 	}
 }

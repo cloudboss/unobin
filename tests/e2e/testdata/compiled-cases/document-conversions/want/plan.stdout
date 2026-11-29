@@ -1,0 +1,23 @@
+  (create)  resource.bundle['0']  (composite)
+      e2e-config: {base-dir: '.', event-log-path: 'events.ndjson', nested: {enabled: true, label: 'nested'}, prefix: ''}
+      manifest: {kind: 'ConfigMap', metadata: {name: 'web'}}
+      name: 'bundle-0'
+    (create)  resource.object
+        body: {manifest: {kind: 'ConfigMap', metadata: {name: 'web'}}}
+        name: 'bundle-0'
+  (create)  resource.bundle['1']  (composite)
+      e2e-config: {base-dir: '.', event-log-path: 'events.ndjson', nested: {enabled: true, label: 'nested'}, prefix: ''}
+      manifest: {kind: 'Service', metadata: {name: 'web'}}
+      name: 'bundle-1'
+    (create)  resource.object
+        body: {manifest: {kind: 'Service', metadata: {name: 'web'}}}
+        name: 'bundle-1'
+  (create)  resource.single  (composite)
+      e2e-config: {base-dir: '.', event-log-path: 'events.ndjson', nested: {enabled: true, label: 'nested'}, prefix: ''}
+      manifest: {apiVersion: 'v1', data: {enabled: 'true'}, kind: 'ConfigMap', metadata: {name: 'web'}}
+      name: 'single'
+    (create)  resource.object
+        body: {manifest: {apiVersion: 'v1', data: {enabled: 'true'}, kind: 'ConfigMap', metadata: {name: 'web'}}}
+        name: 'single'
+
+Plan: 3 to create, 0 to update, 0 to replace, 0 to destroy, 0 to rerun.

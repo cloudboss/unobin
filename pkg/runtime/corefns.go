@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/cloudboss/unobin/internal/document"
 	"github.com/cloudboss/unobin/pkg/diagnostic"
 	"github.com/cloudboss/unobin/pkg/lang"
 	"github.com/cloudboss/unobin/pkg/typecheck"
@@ -46,6 +47,10 @@ var coreRegistrations = []struct {
 		"Join a list's elements into one string with a separator between elements.",
 		fnJoin, nil},
 	{"to-json", "Render a value as compact JSON.", fnToJSON, nil},
+	{"to-yaml", "Render a value as YAML.", fnToYAML, nil},
+	{"from-json", "Parse one JSON document.", fnFromJSON, nil},
+	{"from-yaml", "Parse one YAML document.", fnFromYAML, nil},
+	{"from-yaml-all", "Parse a multi-document YAML stream.", fnFromYAMLAll, nil},
 	{"b64-encode", "Base64-encode a string or bytes.", fnB64Encode,
 		&typecheck.FuncSig{
 			Params: []typecheck.Type{typecheck.TUnion([]typecheck.Type{
@@ -289,6 +294,26 @@ func fnToJSON(v any) (string, error) {
 		return "", diagnostic.Context("to-json", err)
 	}
 	return strings.TrimSuffix(b.String(), "\n"), nil
+}
+
+func fnFromJSON(text string) (any, error) {
+	value, err := document.DecodeJSON(text)
+	return value, diagnostic.Context("from-json", err)
+}
+
+func fnFromYAML(text string) (any, error) {
+	value, err := document.DecodeYAML(text)
+	return value, diagnostic.Context("from-yaml", err)
+}
+
+func fnFromYAMLAll(text string) ([]any, error) {
+	values, err := document.DecodeYAMLAll(text)
+	return values, diagnostic.Context("from-yaml-all", err)
+}
+
+func fnToYAML(value any) (string, error) {
+	text, err := document.EncodeYAML(value)
+	return text, diagnostic.Context("to-yaml", err)
 }
 
 func fnB64Encode(value any) (string, error) {

@@ -1,0 +1,4 @@
+json: @core.from-json(input.text)
+yaml: @core.from-yaml(input.text)
+all: @core.from-yaml-all(input.text)
+text: @core.to-yaml({ text: input.text })
