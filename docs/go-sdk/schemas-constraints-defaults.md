@@ -210,3 +210,71 @@ its lifecycle call. Destroy does not recheck historical input constraints.
 
 For checks that need live configuration or external state, set `Validate` on the
 resource definition; see [Resources](resources.md#definition).
+
+## Open objects
+
+A struct with one exported `ub:",remain"` field defines an open object. Its
+other exported fields define the typed contract. The remainder field stores
+undeclared keys in the same object; it is not a property in the Unobin schema.
+This capability requires library API `1.2`:
+
+```go
+func Library() *runtime.Library {
+    return &runtime.Library{
+        Compatibility: runtime.LibraryCompatibility{RequiredAPI: "1.2"},
+    }
+}
+
+type ExtraFields map[string]any
+
+type Metadata struct {
+    Name  string         `ub:"name"`
+    Extra map[string]any `ub:",remain"`
+}
+
+type Manifest struct {
+    APIVersion string      `ub:"apiVersion"`
+    Kind       string      `ub:"kind"`
+    Metadata   Metadata    `ub:"metadata"`
+    Extra      ExtraFields `ub:",remain"`
+}
+```
+
+The extracted contract is:
+
+```unobin
+open(object({
+  apiVersion: string
+  kind: string
+  metadata: open(object({ name: string }))
+}))
+```
+
+Each nested struct determines its own openness. Open structs also work behind
+pointers and in lists, maps, inputs, outputs, and configuration. A struct with
+only remainder storage is `open(object({}))`.
+
+Remainder storage must be a non-pointer map with string keys and empty-interface
+values. Named maps, named string keys, named empty interfaces, and aliases are
+accepted. The field must be exported and non-anonymous. Only `ub:",remain"` is
+valid: it cannot have an explicit name, repeated options, or other options.
+Invalid declarations fail even when the object has no extra values.
+
+Decoding uses exact Unobin names. For example, `Kind` is an extra key when the
+contract declares `kind`. A subsequent decode clears prior remainder entries
+and uses nil storage if there are no extras. Encoding merges extras into the
+containing object and returns an error if an extra key matches any declared
+field, including an omitted optional field. Output roots also reject extras
+that conflict with declared input names.
+
+Declared fields remain readable and checked. Extra expressions contribute
+references and dependencies, and their values are preserved, but Unobin cannot
+select individual extra fields. To use a complete manifest, pass or export the
+containing object. Selectors for defaults, constraints, and replacement rules
+must target declared fields rather than remainder storage. Comparing a whole
+object includes its extras. Sensitivity on a containing field includes all of
+its extra values.
+
+Direct Go callers can use `runtime.Decode` or `ub.Unmarshal` to populate open
+structs and `ub.Marshal` to encode them without an extra wrapper. Runtime
+conversion preserves native values without JSON conversion.

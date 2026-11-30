@@ -88,3 +88,9 @@ name: {
 ```
 
 Numbers accept `minimum` and `maximum`. Strings accept `min-length`, `max-length`, `pattern`, `format`, and `enum` where the declared type supports them. Top-level inputs can use `@sensitive: true`.
+
+Go SDK structs can declare this same open-object contract with an exported
+`ub:",remain"` map of string keys to opaque values. The map stores undeclared
+fields in the containing object and is omitted from the typed field list.
+Libraries using this declaration require library API `1.2`. See
+[Go SDK schemas](../go-sdk/schemas-constraints-defaults.md#open-objects).
