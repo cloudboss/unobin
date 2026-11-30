@@ -33,6 +33,9 @@ func Unmarshal(data []byte, v any) error {
 	if rv.Kind() != reflect.Pointer || rv.IsNil() {
 		return errors.New("ub: Unmarshal requires a non-nil pointer")
 	}
+	if err := ValidateObjects(rv.Type()); err != nil {
+		return err
+	}
 	expr, err := parse.ParseExpr("", data)
 	if err != nil {
 		return err
@@ -213,7 +216,7 @@ func decodeObject(o *parse.ObjectLit, dst reflect.Value) error {
 			if err := decodeValue(f.Value, v); err != nil {
 				return err
 			}
-			m.SetMapIndex(reflect.ValueOf(fieldKeyName(f)), v)
+			m.SetMapIndex(reflect.ValueOf(fieldKeyName(f)).Convert(dst.Type().Key()), v)
 		}
 		dst.Set(m)
 		return nil
@@ -224,11 +227,29 @@ func decodeObject(o *parse.ObjectLit, dst reflect.Value) error {
 }
 
 func decodeStruct(o *parse.ObjectLit, dst reflect.Value) error {
+	metadata, err := ObjectMetadata(dst.Type())
+	if err != nil {
+		return err
+	}
 	fields := structFieldsByName(dst.Type())
+	if metadata.Remain >= 0 {
+		dst.Field(metadata.Remain).SetZero()
+	}
 	for _, f := range o.Fields {
 		name := fieldKeyName(f)
 		idx, ok := fields[name]
 		if !ok {
+			if metadata.Remain >= 0 {
+				extra := dst.Field(metadata.Remain)
+				if extra.IsNil() {
+					extra.Set(reflect.MakeMap(extra.Type()))
+				}
+				value := reflect.New(extra.Type().Elem()).Elem()
+				if err := decodeValue(f.Value, value); err != nil {
+					return err
+				}
+				extra.SetMapIndex(reflect.ValueOf(name).Convert(extra.Type().Key()), value)
+			}
 			continue
 		}
 		if err := decodeValue(f.Value, dst.Field(idx)); err != nil {
@@ -246,7 +267,7 @@ func structFieldsByName(t reflect.Type) map[string]int {
 			continue
 		}
 		tag := ParseTag(sf.Tag.Get("ub"))
-		if tag.Skip {
+		if tag.Skip || tag.Remain {
 			continue
 		}
 		out[tag.FieldName(sf.Name)] = i

@@ -1,6 +1,7 @@
 package ub
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/cloudboss/unobin/pkg/lang/parse"
@@ -12,6 +13,9 @@ import (
 // reader can warn on a typo such as "sensitiv" instead of quietly
 // accepting it.
 type Tag struct {
+	Remain             bool
+	remainCount        int
+	otherOptions       bool
 	Name               string
 	Skip               bool
 	Omitempty          bool
@@ -34,7 +38,14 @@ func ParseTag(value string) Tag {
 	parts := strings.Split(value, ",")
 	t := Tag{Name: strings.TrimSpace(parts[0])}
 	for _, opt := range parts[1:] {
-		switch strings.TrimSpace(opt) {
+		option := strings.TrimSpace(opt)
+		if option != "" && option != "remain" {
+			t.otherOptions = true
+		}
+		switch option {
+		case "remain":
+			t.Remain = true
+			t.remainCount++
 		case "omitempty":
 			t.Omitempty = true
 		case "allow-nonpersistent":
@@ -45,6 +56,9 @@ func ParseTag(value string) Tag {
 		default:
 			t.Unknown = append(t.Unknown, strings.TrimSpace(opt))
 		}
+	}
+	if !t.Remain {
+		t.otherOptions = false
 	}
 	return t
 }
@@ -57,4 +71,18 @@ func (t Tag) FieldName(goName string) string {
 		return t.Name
 	}
 	return parse.PascalToKebab(goName)
+}
+
+// ValidateRemain checks options on remainder storage.
+func (t Tag) ValidateRemain() error {
+	if t.Name != "" {
+		return fmt.Errorf("remainder field cannot have an explicit ub name")
+	}
+	if t.remainCount != 1 {
+		return fmt.Errorf("remainder field cannot repeat remain")
+	}
+	if t.otherOptions {
+		return fmt.Errorf("remainder field cannot combine tag options")
+	}
+	return nil
 }

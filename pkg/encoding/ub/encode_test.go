@@ -2,6 +2,7 @@ package ub
 
 import (
 	"errors"
+	"math"
 	"testing"
 	"time"
 
@@ -254,4 +255,112 @@ func TestMarshalIndentPrefix(t *testing.T) {
 	require.NoError(t, err)
 	want := "[\n>>  1,\n>>  2,\n>>]"
 	assert.Equal(t, want, string(got))
+}
+
+func TestMarshalRemainder(t *testing.T) {
+	type Manifest struct {
+		Kind  string         `ub:"kind,omitempty"`
+		Extra map[string]any `ub:",remain"`
+	}
+	got, err := Marshal(Manifest{Extra: map[string]any{"data": int64(9007199254740993), "nil": nil}})
+	require.NoError(t, err)
+	assert.Equal(t, "{ data: 9007199254740993, nil: null }", string(got))
+	_, err = Marshal(Manifest{Extra: map[string]any{"kind": "x"}})
+	require.ErrorContains(t, err, "kind")
+}
+
+func TestInvalidRemainder(t *testing.T) {
+	tests := []any{
+		struct {
+			Extra *map[string]any `ub:",remain"`
+		}{},
+		struct {
+			Extra map[int]any `ub:",remain"`
+		}{},
+		struct {
+			Extra map[string]error `ub:",remain"`
+		}{},
+		struct {
+			Extra []any `ub:",remain"`
+		}{},
+		struct {
+			extra map[string]any `ub:",remain"`
+		}{},
+		struct {
+			Extra map[string]any `ub:"-,remain"`
+		}{},
+		struct {
+			Extra map[string]any `ub:",remain,squash"`
+		}{},
+		struct {
+			Extra map[string]string `ub:",remain"`
+		}{},
+		struct {
+			Extra map[string]any `ub:"extra,remain"`
+		}{},
+		struct {
+			Extra map[string]any `ub:",remain,remain"`
+		}{},
+		struct {
+			Extra map[string]any `ub:",remain,omitempty"`
+		}{},
+		struct {
+			Extra map[string]any `ub:",remain"`
+			Other map[string]any `ub:",remain"`
+		}{},
+	}
+	for _, value := range tests {
+		_, err := Marshal(value)
+		require.Error(t, err)
+	}
+}
+
+func TestRemainderValues(t *testing.T) {
+	type Key string
+	type Value any
+	type Extras map[Key]Value
+	type Child struct {
+		Name  string `ub:"name"`
+		Extra Extras `ub:",remain"`
+	}
+	type Parent struct {
+		Children []*Child `ub:"children"`
+	}
+	input := Parent{Children: []*Child{{Name: "n", Extra: Extras{
+		"null": nil, "large": int64(9007199254740993), "zero": math.Copysign(0, -1),
+		"nested": map[string]any{"x": true},
+	}}}}
+	for _, pretty := range []bool{false, true} {
+		var data []byte
+		var err error
+		if pretty {
+			data, err = MarshalIndent(input, "", "  ")
+		} else {
+			data, err = Marshal(input)
+		}
+		require.NoError(t, err)
+		var result Parent
+		require.NoError(t, Unmarshal(data, &result))
+		assert.Equal(t, input, result)
+		assert.True(t, math.Signbit(result.Children[0].Extra["zero"].(float64)))
+		assert.NotContains(t, string(data), "extra:")
+	}
+	assert.Equal(t, int64(9007199254740993), input.Children[0].Extra["large"])
+	data, err := Marshal(Child{Name: "empty"})
+	require.NoError(t, err)
+	require.NoError(t, Unmarshal(data, input.Children[0]))
+	assert.Nil(t, input.Children[0].Extra)
+}
+
+func TestMarshalRemainderCollisionPath(t *testing.T) {
+	type Manifest struct {
+		Kind  string         `ub:"kind"`
+		Extra map[string]any `ub:",remain"`
+	}
+	type Container struct {
+		Body Manifest `ub:"body"`
+	}
+	_, err := Marshal(Container{Body: Manifest{Extra: map[string]any{"kind": "collision"}}})
+	require.ErrorContains(t, err, "body")
+	require.ErrorContains(t, err, "kind")
 }

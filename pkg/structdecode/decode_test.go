@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -68,4 +69,23 @@ func TestDecodeRejectsNonStructDestination(t *testing.T) {
 	err := Decode(&got, map[string]any{})
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "pointer to a struct")
+}
+
+func TestDecodeRemainderExactNames(t *testing.T) {
+	type Manifest struct {
+		APIVersion string         `ub:"apiVersion"`
+		Kind       string         `ub:"kind"`
+		Extra      map[string]any `ub:",remain"`
+	}
+	value := Manifest{Kind: "default", Extra: map[string]any{"old": true}}
+	err := Decode(&value, map[string]any{
+		"apiVersion": "v1", "Kind": "extra", "extra": int64(9007199254740993),
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "default", value.Kind)
+	assert.Equal(t, "v1", value.APIVersion)
+	assert.Equal(t, map[string]any{"Kind": "extra", "extra": int64(9007199254740993)}, value.Extra)
+	require.NoError(t, Decode(&value, map[string]any{"kind": "new"}))
+	assert.Nil(t, value.Extra)
+	assert.Equal(t, "new", value.Kind)
 }

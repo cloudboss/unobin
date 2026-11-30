@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/base64"
 	"fmt"
+	"math"
 	"reflect"
 	"slices"
 	"strconv"
@@ -27,6 +28,9 @@ var (
 
 // Marshal returns v as a one-line UB expression.
 func Marshal(v any) ([]byte, error) {
+	if err := ValidateObjects(reflect.TypeOf(v)); err != nil {
+		return nil, err
+	}
 	e := &encoder{}
 	if err := e.encode(reflect.ValueOf(v)); err != nil {
 		return nil, err
@@ -38,6 +42,9 @@ func Marshal(v any) ([]byte, error) {
 // prepended to every line except the first; indent is the per-depth
 // indent string. Atomic values render the same in either form.
 func MarshalIndent(v any, prefix, indent string) ([]byte, error) {
+	if err := ValidateObjects(reflect.TypeOf(v)); err != nil {
+		return nil, err
+	}
 	e := &encoder{prefix: prefix, indent: indent, pretty: true}
 	if err := e.encode(reflect.ValueOf(v)); err != nil {
 		return nil, err
@@ -99,6 +106,10 @@ func (e *encoder) encodeKind(v reflect.Value) error {
 		e.buf = strconv.AppendUint(e.buf, v.Uint(), 10)
 		return nil
 	case reflect.Float32, reflect.Float64:
+		if v.Float() == 0 && math.Signbit(v.Float()) {
+			e.buf = append(e.buf, "-0.0"...)
+			return nil
+		}
 		bits := 64
 		if v.Kind() == reflect.Float32 {
 			bits = 32
@@ -252,6 +263,10 @@ func (e *encoder) encodeStruct(v reflect.Value) error {
 		val  reflect.Value
 	}
 	t := v.Type()
+	metadata, err := ObjectMetadata(t)
+	if err != nil {
+		return err
+	}
 	pairs := make([]pair, 0, t.NumField())
 	for i := 0; i < t.NumField(); i++ {
 		sf := t.Field(i)
@@ -259,7 +274,7 @@ func (e *encoder) encodeStruct(v reflect.Value) error {
 			continue
 		}
 		tag := ParseTag(sf.Tag.Get("ub"))
-		if tag.Skip {
+		if tag.Skip || tag.Remain {
 			continue
 		}
 		fv := v.Field(i)
@@ -268,6 +283,18 @@ func (e *encoder) encodeStruct(v reflect.Value) error {
 		}
 		pairs = append(pairs, pair{name: tag.FieldName(sf.Name), val: fv})
 	}
+	if metadata.Remain >= 0 {
+		extra := v.Field(metadata.Remain)
+		keys := extra.MapKeys()
+		slices.SortFunc(keys, func(a, b reflect.Value) int { return cmp.Compare(a.String(), b.String()) })
+		for _, key := range keys {
+			if _, ok := metadata.Fields[key.String()]; ok {
+				return fmt.Errorf("%s: remainder key %q conflicts with declared field", t, key.String())
+			}
+			pairs = append(pairs, pair{name: key.String(), val: extra.MapIndex(key)})
+		}
+	}
+
 	if len(pairs) == 0 {
 		e.buf = append(e.buf, "{}"...)
 		return nil
@@ -280,7 +307,7 @@ func (e *encoder) encodeStruct(v reflect.Value) error {
 			e.buf = append(e.buf, quoteKey(p.name)...)
 			e.buf = append(e.buf, ':', ' ')
 			if err := e.encode(p.val); err != nil {
-				return err
+				return fmt.Errorf("%s.%s: %w", t, p.name, err)
 			}
 			e.buf = append(e.buf, '\n')
 		}
@@ -297,7 +324,7 @@ func (e *encoder) encodeStruct(v reflect.Value) error {
 		e.buf = append(e.buf, quoteKey(p.name)...)
 		e.buf = append(e.buf, ':', ' ')
 		if err := e.encode(p.val); err != nil {
-			return err
+			return fmt.Errorf("%s.%s: %w", t, p.name, err)
 		}
 	}
 	e.buf = append(e.buf, ' ', '}')
