@@ -1,0 +1,153 @@
+{
+  "name": "open-objects",
+  "factoryPath": "src",
+  "libraryPath": "example.com/unobin/e2e/open-objects",
+  "build": true,
+  "commands": [
+    {
+      "name": "plan-create",
+      "args": [
+        "plan",
+        "--ascii",
+        "-c",
+        "stacks/dev.ub",
+        "-o",
+        "create.ubp"
+      ],
+      "stdout": "want/plan-create.stdout",
+      "stderr": "want/plan-create.stderr"
+    },
+    {
+      "name": "apply-create",
+      "args": [
+        "apply",
+        "--format",
+        "json",
+        "create.ubp"
+      ],
+      "stdout": "want/apply-create.stdout",
+      "stderr": "want/apply-create.stderr",
+      "normalize": "json"
+    },
+    {
+      "name": "plan-noop",
+      "args": [
+        "plan",
+        "--ascii",
+        "-c",
+        "stacks/dev.ub",
+        "-o",
+        "noop.ubp"
+      ],
+      "stdout": "want/plan-noop.stdout",
+      "stderr": "want/plan-noop.stderr"
+    },
+    {
+      "name": "plan-update",
+      "args": [
+        "plan",
+        "--ascii",
+        "-c",
+        "stacks/update/dev.ub",
+        "-o",
+        "update.ubp"
+      ],
+      "stdout": "want/plan-update.stdout",
+      "stderr": "want/plan-update.stderr"
+    },
+    {
+      "name": "apply-update",
+      "args": [
+        "apply",
+        "--format",
+        "json",
+        "update.ubp"
+      ],
+      "stdout": "want/apply-update.stdout",
+      "stderr": "want/apply-update.stderr",
+      "normalize": "json"
+    },
+    {
+      "name": "refresh",
+      "args": [
+        "refresh",
+        "-c",
+        "stacks/update/dev.ub"
+      ],
+      "stdout": "want/refresh.stdout",
+      "stderr": "want/refresh.stderr"
+    },
+    {
+      "name": "plan-replace",
+      "args": [
+        "plan",
+        "--ascii",
+        "-c",
+        "stacks/replace/dev.ub",
+        "-o",
+        "replace.ubp"
+      ],
+      "stdout": "want/plan-replace.stdout",
+      "stderr": "want/plan-replace.stderr"
+    },
+    {
+      "name": "apply-replace",
+      "args": [
+        "apply",
+        "--format",
+        "json",
+        "replace.ubp"
+      ],
+      "stdout": "want/apply-replace.stdout",
+      "stderr": "want/apply-replace.stderr",
+      "normalize": "json"
+    },
+    {
+      "name": "plan-destroy",
+      "args": [
+        "plan",
+        "--destroy",
+        "--ascii",
+        "-c",
+        "stacks/replace/dev.ub",
+        "-o",
+        "destroy.ubp"
+      ],
+      "stdout": "want/plan-destroy.stdout",
+      "stderr": "want/plan-destroy.stderr"
+    },
+    {
+      "name": "apply-destroy",
+      "args": [
+        "apply",
+        "--format",
+        "json",
+        "destroy.ubp"
+      ],
+      "stdout": "want/apply-destroy.stdout",
+      "stderr": "want/apply-destroy.stderr",
+      "normalize": "json"
+    }
+  ],
+  "absentFiles": [
+    "object.ub",
+    "replacement.ub"
+  ],
+  "planSummaries": [
+    {
+      "path": "noop.ubp",
+      "want": "want/noop-plan.json",
+      "full": true
+    },
+    {
+      "path": "update.ubp",
+      "want": "want/update-plan.json",
+      "full": true
+    },
+    {
+      "path": "replace.ubp",
+      "want": "want/replace-plan.json",
+      "full": true
+    }
+  ]
+}

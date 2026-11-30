@@ -1,0 +1,413 @@
+{
+  "format-version": 3,
+  "factory": {
+    "name": "open-objects",
+    "version": "v0.0.0",
+    "content-revision": "<revision>"
+  },
+  "stack": "dev",
+  "state-rev": "<revision>",
+  "generated-at": "<timestamp>",
+  "inputs": {
+    "message": "changed",
+    "path": "object.ub"
+  },
+  "backend": {
+    "name": "local",
+    "body": {
+      "path": ".unobin/state"
+    }
+  },
+  "parallelism": 1,
+  "steps": [
+    {
+      "address": "library-config.example",
+      "node-kind": "library-config",
+      "decision": "eval",
+      "inputs": {
+        "extension": {
+          "enabled": true
+        },
+        "label": "configured"
+      },
+      "configuration": {
+        "kind": "object",
+        "members": {
+          "extension": {
+            "kind": "object",
+            "members": {
+              "enabled": {
+                "kind": "known",
+                "type": "boolean",
+                "value": true
+              }
+            }
+          },
+          "label": {
+            "kind": "known",
+            "type": "string",
+            "value": "configured"
+          }
+        }
+      }
+    },
+    {
+      "address": "action.extras['first']",
+      "node-kind": "action",
+      "binding": {
+        "alias": "example",
+        "library-path": "example.com/unobin/e2elib/openobjects",
+        "kind": "extras"
+      },
+      "decision": "skip",
+      "inputs": {
+        "payload": {
+          "nested": true
+        }
+      },
+      "configuration": {
+        "kind": "object",
+        "members": {
+          "extension": {
+            "kind": "object",
+            "members": {
+              "enabled": {
+                "kind": "known",
+                "type": "boolean",
+                "value": true
+              }
+            }
+          },
+          "label": {
+            "kind": "known",
+            "type": "string",
+            "value": "configured"
+          }
+        }
+      },
+      "prior-outputs": {
+        "result": {
+          "payload": {
+            "nested": true
+          }
+        }
+      },
+      "trigger-hash": "60d916925b88fc03d937f0bf43ea88454485f716bf6275677e74c45136e887be"
+    },
+    {
+      "address": "output.extras",
+      "node-kind": "output",
+      "decision": "eval"
+    },
+    {
+      "address": "resource.config",
+      "node-kind": "resource",
+      "binding": {
+        "alias": "example",
+        "library-path": "example.com/unobin/e2elib/openobjects",
+        "kind": "object"
+      },
+      "decision": "update",
+      "inputs": {
+        "items": [
+          {
+            "label": "list-extra",
+            "name": "item"
+          }
+        ],
+        "manifest": {
+          "apiVersion": "v1",
+          "data": {
+            "message": "changed"
+          },
+          "kind": "ConfigMap",
+          "metadata": {
+            "labels": {
+              "app": "web"
+            },
+            "name": "app-config"
+          }
+        },
+        "named": {
+          "first": {
+            "label": "map-extra",
+            "name": "entry"
+          }
+        },
+        "optional": {
+          "label": "optional-extra",
+          "name": "optional"
+        },
+        "path": "object.ub",
+        "root-extra": {
+          "value": 9007199254740993
+        }
+      },
+      "configuration": {
+        "kind": "object",
+        "members": {
+          "extension": {
+            "kind": "object",
+            "members": {
+              "enabled": {
+                "kind": "known",
+                "type": "boolean",
+                "value": true
+              }
+            }
+          },
+          "label": {
+            "kind": "known",
+            "type": "string",
+            "value": "configured"
+          }
+        }
+      },
+      "prior-inputs": {
+        "items": [
+          {
+            "label": "list-extra",
+            "name": "item"
+          }
+        ],
+        "manifest": {
+          "apiVersion": "v1",
+          "data": {
+            "message": "hello"
+          },
+          "kind": "ConfigMap",
+          "metadata": {
+            "labels": {
+              "app": "web"
+            },
+            "name": "app-config"
+          }
+        },
+        "named": {
+          "first": {
+            "label": "map-extra",
+            "name": "entry"
+          }
+        },
+        "optional": {
+          "label": "optional-extra",
+          "name": "optional"
+        },
+        "path": "object.ub",
+        "root-extra": {
+          "value": 9007199254740993
+        }
+      },
+      "prior-configuration": {
+        "kind": "object",
+        "members": {
+          "extension": {
+            "kind": "object",
+            "members": {
+              "enabled": {
+                "kind": "known",
+                "type": "boolean",
+                "value": true
+              }
+            }
+          },
+          "label": {
+            "kind": "known",
+            "type": "string",
+            "value": "configured"
+          }
+        }
+      },
+      "prior-outputs": {
+        "actual": {
+          "apiVersion": "v1",
+          "data": {
+            "message": "hello"
+          },
+          "kind": "ConfigMap",
+          "metadata": {
+            "labels": {
+              "app": "web"
+            },
+            "name": "app-config"
+          }
+        },
+        "config": {
+          "extension": {
+            "enabled": true
+          }
+        },
+        "observed": {
+          "root-extra": {
+            "value": 9007199254740993
+          }
+        }
+      },
+      "observed-outputs": {
+        "actual": {
+          "apiVersion": "v1",
+          "data": {
+            "message": "hello"
+          },
+          "kind": "ConfigMap",
+          "metadata": {
+            "labels": {
+              "app": "web"
+            },
+            "name": "app-config"
+          }
+        },
+        "config": {
+          "extension": {
+            "enabled": true
+          }
+        },
+        "observed": {
+          "root-extra": {
+            "value": 9007199254740993
+          }
+        }
+      },
+      "sensitive-inputs": [
+        "manifest"
+      ],
+      "sensitive-outputs": [
+        "actual"
+      ]
+    },
+    {
+      "address": "action.echo",
+      "node-kind": "action",
+      "binding": {
+        "alias": "example",
+        "library-path": "example.com/unobin/e2elib/openobjects",
+        "kind": "object"
+      },
+      "decision": "rerun",
+      "inputs": {
+        "manifest": {
+          "Refs": [
+            "resource.config.actual"
+          ]
+        }
+      },
+      "configuration": {
+        "kind": "object",
+        "members": {
+          "extension": {
+            "kind": "object",
+            "members": {
+              "enabled": {
+                "kind": "known",
+                "type": "boolean",
+                "value": true
+              }
+            }
+          },
+          "label": {
+            "kind": "known",
+            "type": "string",
+            "value": "configured"
+          }
+        }
+      },
+      "unresolved-inputs": {
+        "manifest": [
+          "resource.config.actual"
+        ]
+      },
+      "prior-outputs": {
+        "actual": {
+          "apiVersion": "v1",
+          "data": {
+            "message": "hello"
+          },
+          "kind": "ConfigMap",
+          "metadata": {
+            "labels": {
+              "app": "web"
+            },
+            "name": "app-config"
+          }
+        },
+        "ran": true
+      },
+      "trigger-hash": "44854bde02249f27c295cff047da87eb51ec3777b4c0b64f0b96cb65159f9a17",
+      "sensitive-inputs": [
+        "manifest"
+      ],
+      "sensitive-outputs": [
+        "actual"
+      ]
+    },
+    {
+      "address": "data-source.observed",
+      "node-kind": "data-source",
+      "binding": {
+        "alias": "example",
+        "library-path": "example.com/unobin/e2elib/openobjects",
+        "kind": "object"
+      },
+      "decision": "read",
+      "inputs": {
+        "path": "object.ub",
+        "wait": {
+          "Refs": [
+            "resource.config.actual.metadata.name"
+          ]
+        }
+      },
+      "configuration": {
+        "kind": "object",
+        "members": {
+          "extension": {
+            "kind": "object",
+            "members": {
+              "enabled": {
+                "kind": "known",
+                "type": "boolean",
+                "value": true
+              }
+            }
+          },
+          "label": {
+            "kind": "known",
+            "type": "string",
+            "value": "configured"
+          }
+        }
+      },
+      "unresolved-inputs": {
+        "wait": [
+          "resource.config.actual.metadata.name"
+        ]
+      },
+      "sensitive-inputs": [
+        "wait"
+      ],
+      "sensitive-outputs": [
+        "actual"
+      ]
+    },
+    {
+      "address": "output.action",
+      "node-kind": "output",
+      "decision": "eval"
+    },
+    {
+      "address": "output.complete-object",
+      "node-kind": "output",
+      "decision": "eval"
+    },
+    {
+      "address": "output.observed",
+      "node-kind": "output",
+      "decision": "eval"
+    },
+    {
+      "address": "output.observed-name",
+      "node-kind": "output",
+      "decision": "eval"
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+stack: {
+  parallelism: 1
+ factory: { inputs: { message: 'changed' } }
+
+  state: local {
+    path: '.unobin/state'
+  }
+
+  encryption: noop {}
+}

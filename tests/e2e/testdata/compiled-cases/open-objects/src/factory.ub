@@ -1,0 +1,35 @@
+factory: {
+  inputs: {
+    message: { type: string, default: 'hello' }
+    path: { type: string, default: 'object.ub' }
+  }
+  imports: { example: 'example.com/unobin/e2elib//openobjects' }
+  library-configs: { example: { label: 'configured', extension: { enabled: true } } }
+  resources: {
+    config: example.object {
+      path: input.path
+      optional: { name: 'optional', label: 'optional-extra' }
+      items: [{ name: 'item', label: 'list-extra' }]
+      named: { first: { name: 'entry', label: 'map-extra' } }
+      manifest: {
+        apiVersion: 'v1'
+        kind: 'ConfigMap'
+        metadata: { name: 'app-config', labels: { app: 'web' } }
+        data: { message: input.message }
+      }
+      root-extra: { value: 9007199254740993 }
+    }
+  }
+  data-sources: { observed: example.object { path: input.path, wait: resource.config.actual.metadata.name } }
+  actions: {
+    echo: example.object { manifest: resource.config.actual }
+    extras: example.extras { payload: { nested: true }, @for-each: { first: true } }
+  }
+  outputs: {
+    observed-name: { value: resource.config.actual.metadata.name }
+    complete-object: { value: resource.config.actual }
+    observed: { value: data-source.observed.actual }
+    action: { value: action.echo.actual }
+    extras: { value: action.extras }
+  }
+}

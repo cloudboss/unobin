@@ -1,0 +1,17 @@
+  (destroy) action.echo
+      manifest: <sensitive>
+  (destroy) action.extras  (for-each, 1 instance)
+    (destroy) ['first']
+        payload: {nested: true}
+  (destroy) data-source.observed
+      path: 'replacement.ub'
+      wait: <sensitive>
+  (destroy) resource.config
+      items: [{label: 'list-extra', name: 'item'}]
+      manifest: <sensitive>
+      named: {first: {label: 'map-extra', name: 'entry'}}
+      optional: {label: 'optional-extra', name: 'optional'}
+      path: 'replacement.ub'
+      root-extra: {value: 9007199254740993}
+
+Plan: 0 to create, 0 to update, 0 to replace, 4 to destroy, 0 to rerun.

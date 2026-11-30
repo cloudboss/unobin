@@ -1,0 +1,14 @@
+  (rerun)   action.echo
+      manifest: <sensitive>
+  (rerun)   action.extras  (for-each, 1 instance)
+    (rerun)   ['first']
+        payload: {nested: true}
+  (create)  resource.config
+      items: [{label: 'list-extra', name: 'item'}]
+      manifest: <sensitive>
+      named: {first: {label: 'map-extra', name: 'entry'}}
+      optional: {label: 'optional-extra', name: 'optional'}
+      path: 'object.ub'
+      root-extra: {value: 9007199254740993}
+
+Plan: 1 to create, 0 to update, 0 to replace, 0 to destroy, 2 to rerun.

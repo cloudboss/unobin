@@ -1,0 +1,15 @@
+{"kind":"command-diagnostic","format-version":1,"sequence":1,"timestamp":"<timestamp>","diagnostic":{"code":"unobin.factory.replaced-toolchain","severity":"info","message":"github.com/cloudboss/unobin is replaced; this factory runs <repo>, not v0.0.0-unobin-replaced"}}
+{"kind":"apply-event","format-version":1,"sequence":2,"timestamp":"<timestamp>","stage":"start","decision":"eval","address":"library-config.example"}
+{"kind":"apply-event","format-version":1,"sequence":3,"timestamp":"<timestamp>","stage":"done","decision":"eval","address":"library-config.example","elapsed":"<elapsed>"}
+{"kind":"apply-event","format-version":1,"sequence":4,"timestamp":"<timestamp>","stage":"start","decision":"replace","address":"resource.config"}
+{"kind":"apply-event","format-version":1,"sequence":5,"timestamp":"<timestamp>","stage":"done","decision":"replace","address":"resource.config","elapsed":"<elapsed>"}
+{"kind":"apply-event","format-version":1,"sequence":6,"timestamp":"<timestamp>","stage":"start","decision":"rerun","address":"action.echo"}
+{"kind":"apply-event","format-version":1,"sequence":7,"timestamp":"<timestamp>","stage":"done","decision":"rerun","address":"action.echo","elapsed":"<elapsed>"}
+{"kind":"apply-event","format-version":1,"sequence":8,"timestamp":"<timestamp>","stage":"start","decision":"read","address":"data-source.observed"}
+{"kind":"apply-event","format-version":1,"sequence":9,"timestamp":"<timestamp>","stage":"done","decision":"read","address":"data-source.observed","elapsed":"<elapsed>"}
+{"kind":"apply-output","format-version":1,"sequence":10,"timestamp":"<timestamp>","name":"action","value":"<sensitive>","sensitive":true}
+{"kind":"apply-output","format-version":1,"sequence":11,"timestamp":"<timestamp>","name":"complete-object","value":"<sensitive>","sensitive":true}
+{"kind":"apply-output","format-version":1,"sequence":12,"timestamp":"<timestamp>","name":"extras","value":{"first":{"payload":{"nested":true},"result":{"payload":{"nested":true}}}},"sensitive":false}
+{"kind":"apply-output","format-version":1,"sequence":13,"timestamp":"<timestamp>","name":"observed","value":"<sensitive>","sensitive":true}
+{"kind":"apply-output","format-version":1,"sequence":14,"timestamp":"<timestamp>","name":"observed-name","value":"<sensitive>","sensitive":true}
+{"kind":"apply-result","format-version":1,"sequence":15,"timestamp":"<timestamp>","started-at":"<timestamp>","finished-at":"<timestamp>","elapsed":"<elapsed>","state-rev":"<revision>","output-count":5}
