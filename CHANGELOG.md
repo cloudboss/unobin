@@ -4,6 +4,8 @@ This changelog starts with v0.11.1. Earlier releases are listed in the [reposito
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-11-30
+
 ### Added
 
 - Add Go SDK open objects through `ub:",remain"` storage, requiring library API `1.2`.
@@ -111,7 +113,8 @@ This changelog starts with v0.11.1. Earlier releases are listed in the [reposito
 - Preserve source locations in triple-string interpolation so imported libraries compile with accurate diagnostics.
 - Defer composite outputs with unresolved inputs until apply can evaluate them.
 
-[Unreleased]: https://github.com/cloudboss/unobin/compare/v0.13.2...HEAD
+[Unreleased]: https://github.com/cloudboss/unobin/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/cloudboss/unobin/releases/tag/v0.14.0
 [0.13.2]: https://github.com/cloudboss/unobin/releases/tag/v0.13.2
 [0.13.1]: https://github.com/cloudboss/unobin/releases/tag/v0.13.1
 [0.13.0]: https://github.com/cloudboss/unobin/releases/tag/v0.13.0
