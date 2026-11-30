@@ -3,6 +3,7 @@ package cfg
 import (
 	"errors"
 	"fmt"
+	"github.com/cloudboss/unobin/pkg/encoding/ub"
 	"reflect"
 	"time"
 )
@@ -23,6 +24,9 @@ func ValidateConfigurationType(ct Registration) error {
 	if t.Kind() != reflect.Pointer || t.Elem().Kind() != reflect.Struct {
 		return fmt.Errorf("ConfigurationType.New must return a pointer to a struct; got %s",
 			t)
+	}
+	if err := ub.ValidateObjects(t); err != nil {
+		return err
 	}
 	return walkStruct(t.Elem(), "", map[reflect.Type]bool{})
 }

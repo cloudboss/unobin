@@ -92,7 +92,7 @@ func libraryConfigAssignable(dst, src Type) bool {
 		return dst.Equal(src)
 	}
 	if src.Kind == Object || src.Kind == Map {
-		return objectAssignable(TObject(dst.Fields), src)
+		return objectAssignable(Type{Kind: Object, Fields: dst.Fields, Open: dst.Open}, src)
 	}
 	return false
 }
@@ -156,10 +156,10 @@ func tupleAssignable(dst, src Type) bool {
 
 func objectAssignable(dst, src Type) bool {
 	if src.Kind == LibraryConfig {
-		src = TObject(src.Fields)
+		src = Type{Kind: Object, Fields: src.Fields, Open: src.Open}
 	}
 	if dst.Kind == LibraryConfig {
-		dst = TObject(dst.Fields)
+		dst = Type{Kind: Object, Fields: dst.Fields, Open: dst.Open}
 	}
 	if src.Kind != Object && src.Kind != Map {
 		return false

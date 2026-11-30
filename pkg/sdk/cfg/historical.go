@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"reflect"
 
+	"github.com/cloudboss/unobin/pkg/encoding/ub"
 	"github.com/cloudboss/unobin/pkg/structdecode"
 )
 
@@ -13,6 +14,9 @@ func DecodeHistorical(target any, raw map[string]any) error {
 	if !value.IsValid() || value.Kind() != reflect.Pointer || value.IsNil() ||
 		value.Elem().Kind() != reflect.Struct {
 		return errors.New("historical configuration needs a pointer to a struct")
+	}
+	if err := ub.ValidateObjects(value.Type()); err != nil {
+		return err
 	}
 	value.Elem().SetZero()
 	if !usesWrappers(value.Elem().Type(), map[reflect.Type]bool{}) {
@@ -42,6 +46,10 @@ func decodeHistoricalValue(target reflect.Value, raw any) error {
 		if !ok {
 			return errors.New("historical configuration expected an object")
 		}
+		metadata, err := ub.ObjectMetadata(target.Type())
+		if err != nil {
+			return err
+		}
 		seen := map[string]bool{}
 		for field := range target.Type().Fields() {
 			if !field.IsExported() {
@@ -59,7 +67,9 @@ func decodeHistoricalValue(target reflect.Value, raw any) error {
 			}
 		}
 		for name := range object {
-			if !seen[name] {
+			if !seen[name] && metadata.Remain >= 0 {
+				setRemainder(target.Field(metadata.Remain), name, object[name])
+			} else if !seen[name] {
 				return errors.New("historical configuration has an unknown field")
 			}
 		}

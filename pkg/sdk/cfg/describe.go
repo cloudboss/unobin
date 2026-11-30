@@ -131,7 +131,8 @@ func typeLabel(t reflect.Type) string {
 	if implementsValue(t) {
 		switch {
 		case t.Implements(objectKindType):
-			return "object"
+			value, _ := t.FieldByName("Value")
+			return typeLabel(value.Type)
 		case t.Implements(listKindType):
 			return "list(" + elementLabel(t) + ")"
 		case t.Implements(mapKindType):
@@ -172,6 +173,9 @@ func typeLabel(t reflect.Type) string {
 			return "map(" + elementLabel(t.Elem()) + ")"
 		}
 	case reflect.Struct:
+		if metadata, err := ub.ObjectMetadata(t); err == nil && metadata.Remain >= 0 {
+			return "open(object)"
+		}
 		return "object"
 	}
 	return "?"

@@ -151,3 +151,17 @@ func TestDecodeRejectsNonStructDestination(t *testing.T) {
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "pointer to a struct")
 }
+
+func TestDecodeRemainderMetaKeys(t *testing.T) {
+	type Object struct {
+		Extra map[string]any `ub:",remain"`
+	}
+	values := map[string]any{"@custom": "keep", "@for-each": "value"}
+	var output Object
+	require.NoError(t, Decode(&output, values))
+	require.Equal(t, values, output.Extra)
+	executor := &Executor{}
+	var input Object
+	require.NoError(t, executor.decodeInputs(&input, values))
+	require.Equal(t, map[string]any{"@custom": "keep"}, input.Extra)
+}

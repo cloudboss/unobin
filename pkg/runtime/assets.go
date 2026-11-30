@@ -107,7 +107,15 @@ func (e *Executor) decodeInputs(dst any, logical map[string]any) error {
 	if err != nil {
 		return err
 	}
-	return Decode(dst, inputs)
+	values := make(map[string]any, len(inputs))
+	for key, value := range inputs {
+		switch key {
+		case "@for-each", "@depends-on", "@persist":
+			continue
+		}
+		values[key] = value
+	}
+	return Decode(dst, values)
 }
 
 func (e *Executor) resolveAssetMap(logical map[string]any) (map[string]any, error) {

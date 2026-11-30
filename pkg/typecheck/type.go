@@ -114,8 +114,9 @@ func TObject(fields []ObjectField) Type {
 	return Type{Kind: Object, Fields: fields}
 }
 
-func TLibraryConfig(path, identity, digest string, fields []ObjectField) Type {
+func TLibraryConfig(path, identity, digest string, fields []ObjectField, open ...bool) Type {
 	return Type{
+		Open:   len(open) > 0 && open[0],
 		Kind:   LibraryConfig,
 		Fields: fields,
 		LibraryConfig: &LibraryConfigInfo{
@@ -289,7 +290,7 @@ func (t Type) Equal(other Type) bool {
 		}
 		return true
 	case LibraryConfig:
-		if !sameLibraryConfig(t.LibraryConfig, other.LibraryConfig) {
+		if t.Open != other.Open || !sameLibraryConfig(t.LibraryConfig, other.LibraryConfig) {
 			return false
 		}
 		if len(t.Fields) != len(other.Fields) {

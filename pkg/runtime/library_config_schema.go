@@ -11,6 +11,7 @@ import (
 )
 
 type LibraryConfigSchema struct {
+	Open               bool
 	NonpersistentPaths []string
 	Path               string
 	Identity           string
@@ -37,14 +38,15 @@ func LibraryConfigSchemaFromLibrarySchema(
 	}
 	digest := schema.ConfigurationDigest
 	if digest == "" {
-		digest = cfg.DigestView(
-			fields,
+		digest = cfg.DigestObjectView(
+			schema.ConfigurationOpen, fields,
 			schema.ConfigurationDefaults,
 			schema.ConfigurationConstraints,
 			schema.ConfigurationNonpersistentPaths...,
 		)
 	}
 	return LibraryConfigSchema{
+		Open:               schema.ConfigurationOpen,
 		NonpersistentPaths: slices.Clone(schema.ConfigurationNonpersistentPaths),
 		Path:               path,
 		Identity:           schema.ConfigurationIdentity,
@@ -58,6 +60,7 @@ func LibraryConfigSchemaFromLibrarySchema(
 
 func LibraryConfigSchemaFromView(path string, view cfg.LibraryConfigView) LibraryConfigSchema {
 	return LibraryConfigSchema{
+		Open:               view.Open,
 		NonpersistentPaths: slices.Clone(view.NonpersistentPaths),
 		Path:               path,
 		Identity:           view.Identity,
@@ -98,13 +101,17 @@ func (s LibraryConfigSchema) TypecheckType() typecheck.Type {
 	if identity == "" {
 		identity = s.Path
 	}
-	return typecheck.TLibraryConfig(s.Path, identity, s.Digest, s.Fields)
+	t := typecheck.TLibraryConfig(s.Path, identity, s.Digest, s.Fields)
+	t.Open = s.Open
+	return t
 }
 
 func (s LibraryConfigSchema) LangSchema() lang.LibraryConfigSchema {
+	object := langTypeObjectFromCheckFields(s.Fields)
+	object.Open = s.Open
 	return lang.LibraryConfigSchema{
 		NonpersistentPaths: slices.Clone(s.NonpersistentPaths),
-		Type:               langTypeObjectFromCheckFields(s.Fields),
+		Type:               object,
 		Defaults:           s.Defaults,
 		Constraints:        s.Constraints,
 	}
@@ -163,7 +170,9 @@ func langTypeFromCheck(t typecheck.Type) lang.TypeExpr {
 		}
 		return &lang.TypeMap{Elem: langTypeFromCheck(*t.Elem)}
 	case typecheck.Object:
-		return langTypeObjectFromCheckFields(t.Fields)
+		object := langTypeObjectFromCheckFields(t.Fields)
+		object.Open = t.Open
+		return object
 	case typecheck.Optional:
 		return &lang.TypeOptional{Elem: langTypeFromCheck(t.Unwrap())}
 	case typecheck.Tuple:
@@ -180,6 +189,9 @@ func langTypeFromCheck(t typecheck.Type) lang.TypeExpr {
 }
 
 func validateNonpersistentConfigurationAPI(lib *Library) error {
+	if err := validateOpenObjectsAPI(lib); err != nil {
+		return err
+	}
 	var paths []string
 	if lib.Schema != nil {
 		paths = lib.Schema.ConfigurationNonpersistentPaths

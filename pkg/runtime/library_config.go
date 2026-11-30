@@ -132,7 +132,7 @@ func checkConfigObject(
 		}
 	}
 	for name := range values {
-		if _, ok := declared[name]; !ok {
+		if _, ok := declared[name]; !ok && (schema == nil || !schema.ConfigurationOpen) {
 			return fmt.Errorf("unknown field %q", name)
 		}
 	}
@@ -216,7 +216,7 @@ func checkConfigValue(t typecheck.Type, value any) error {
 		if !ok {
 			return fmt.Errorf("expected object, got %s", lang.TypeMessage(value))
 		}
-		return checkConfigObject(t.Fields, obj, nil)
+		return checkConfigObject(t.Fields, obj, &LibrarySchema{ConfigurationOpen: t.Open})
 	case typecheck.Tuple:
 		items, ok := value.([]any)
 		if !ok {

@@ -691,6 +691,8 @@ func (c *referenceChecker) checkBodyTypes(
 			t, ok := targets[fld.Key.Name]
 			if ok {
 				target = t
+			} else if c.openInputs(owner) {
+				target = typecheck.TOpaque()
 			} else if owner != nil && !owner.IsComposite() {
 				c.addf(fld.Key.S.Start,
 					`unknown field %q on %s.%s`,
@@ -965,4 +967,12 @@ func eachBindingFor(iterable typecheck.Type) *typecheck.EachBinding {
 		return &typecheck.EachBinding{Key: typecheck.TInteger(), Value: typecheck.TUnknown()}
 	}
 	return &typecheck.EachBinding{Key: typecheck.TUnknown(), Value: typecheck.TUnknown()}
+}
+
+func (c *referenceChecker) openInputs(n *runtime.Node) bool {
+	if n == nil || n.IsComposite() {
+		return false
+	}
+	schema := c.lookupTypeSchema(n)
+	return schema != nil && schema.InputsOpen
 }

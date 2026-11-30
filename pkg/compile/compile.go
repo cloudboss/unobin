@@ -1335,6 +1335,7 @@ func copyConfigurationSchema(dst, src *ubruntime.LibrarySchema) {
 	dst.ConfigurationNonpersistentPaths = slices.Clone(src.ConfigurationNonpersistentPaths)
 	dst.ConfigurationIdentity = src.ConfigurationIdentity
 	dst.ConfigurationDigest = src.ConfigurationDigest
+	dst.ConfigurationOpen = src.ConfigurationOpen
 	dst.ConfigurationEmpty = src.ConfigurationEmpty
 }
 

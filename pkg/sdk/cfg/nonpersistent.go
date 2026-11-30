@@ -55,7 +55,7 @@ func nonpersistentPaths(
 				continue
 			}
 			tag := ub.ParseTag(field.Tag.Get("ub"))
-			if tag.Skip {
+			if tag.Skip || tag.Remain {
 				continue
 			}
 			if len(tag.Unknown) > 0 {

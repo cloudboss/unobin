@@ -8,6 +8,7 @@ import (
 	"github.com/cloudboss/unobin/pkg/lang/syntax"
 	"github.com/cloudboss/unobin/pkg/runner"
 	"github.com/cloudboss/unobin/pkg/runtime"
+	"github.com/cloudboss/unobin/pkg/typecheck"
 )
 
 var factorySource = parse.NewSourceFile(
@@ -39,6 +40,11 @@ func main() {
 			lib_partial.Library(),
 			"example.com/partial",
 		),
+	}
+	libraries["partial"].Schema = &runtime.LibrarySchema{
+		Resources: map[string]*runtime.TypeSchema{
+			"thing": {EvaluatedInputs: map[string]typecheck.Type{}},
+		},
 	}
 	runner.Run(runner.Info{
 		FactoryName:     factoryName,

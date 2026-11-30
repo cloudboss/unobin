@@ -708,3 +708,38 @@ func TestDecodeRejectsAnonymousField(t *testing.T) {
 	require.Contains(t, err.Error(), "anonymous field")
 	require.Contains(t, err.Error(), "use a named field")
 }
+
+func TestDecodePlainCollectionsOfWrappedOpenObjects(t *testing.T) {
+	type Child struct {
+		Name  String         `ub:"name"`
+		Extra map[string]any `ub:",remain"`
+	}
+	type Configuration struct {
+		Items []Child          `ub:"items"`
+		Named map[string]Child `ub:"named"`
+	}
+	registration := &ConfigurationType[*Configuration]{
+		New: func() *Configuration { return &Configuration{} },
+	}
+	raw := map[string]any{
+		"items": []any{map[string]any{"name": "a", "extension": true}},
+		"named": map[string]any{"first": map[string]any{"name": "b", "null": nil}},
+	}
+	decoded, err := Decode(registration, raw)
+	require.NoError(t, err)
+	got := decoded.(*Configuration)
+	require.Equal(t, []Child{{Name: String{Value: "a"}, Extra: map[string]any{"extension": true}}},
+		got.Items)
+	require.Equal(t, map[string]Child{
+		"first": {Name: String{Value: "b"}, Extra: map[string]any{"null": nil}},
+	}, got.Named)
+	_, err = Decode(registration, map[string]any{
+		"items": []any{map[string]any{"extension": true}},
+	})
+	require.ErrorContains(t, err, "required")
+	var prior Configuration
+	require.NoError(t, DecodeHistorical(&prior, map[string]any{
+		"items": []any{map[string]any{"extension": true}},
+	}))
+	require.Equal(t, []Child{{Extra: map[string]any{"extension": true}}}, prior.Items)
+}

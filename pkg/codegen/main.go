@@ -342,7 +342,7 @@ func schemaNeedsTypecheck(schema *runtime.LibrarySchema) bool {
 		schema.Resources, schema.DataSources, schema.Actions,
 	} {
 		for _, ts := range types {
-			if ts != nil && len(ts.Inputs) > 0 {
+			if ts != nil && ts.Inputs != nil {
 				return true
 			}
 		}
@@ -414,6 +414,9 @@ func libraryConfigSchemaLiteral(schema runtime.LibraryConfigSchema) string {
 	}
 	if schema.Digest != "" {
 		parts = append(parts, fmt.Sprintf("Digest: %q", schema.Digest))
+	}
+	if schema.Open {
+		parts = append(parts, "Open: true")
 	}
 	if schema.Empty {
 		parts = append(parts, "Empty: true")
@@ -541,6 +544,9 @@ func schemaConfigurationLiteral(b *strings.Builder, schema *runtime.LibrarySchem
 	if schema.ConfigurationDigest != "" {
 		fmt.Fprintf(b, "ConfigurationDigest: %q,\n", schema.ConfigurationDigest)
 	}
+	if schema.ConfigurationOpen {
+		b.WriteString("ConfigurationOpen: true,\n")
+	}
 	if schema.ConfigurationEmpty {
 		b.WriteString("ConfigurationEmpty: true,\n")
 	}
@@ -596,14 +602,21 @@ func typeLiteral(t typecheck.Type) string {
 	case typecheck.Map:
 		return "typecheck.TMap(" + typeLiteral(elemType(t)) + ")"
 	case typecheck.Object:
+		if t.Open {
+			return "typecheck.TOpenObject(" + objectFieldsLiteral(t.Fields) + ")"
+		}
 		return "typecheck.TObject(" + objectFieldsLiteral(t.Fields) + ")"
 	case typecheck.LibraryConfig:
 		info := t.LibraryConfig
 		if info == nil {
 			return "typecheck.TUnknown()"
 		}
-		return fmt.Sprintf("typecheck.TLibraryConfig(%q, %q, %q, %s)",
-			info.Path, info.Identity, info.SchemaDigest, objectFieldsLiteral(t.Fields))
+		suffix := ""
+		if t.Open {
+			suffix = ", true"
+		}
+		return fmt.Sprintf("typecheck.TLibraryConfig(%q, %q, %q, %s%s)",
+			info.Path, info.Identity, info.SchemaDigest, objectFieldsLiteral(t.Fields), suffix)
 	case typecheck.Tuple:
 		parts := make([]string, len(t.Elems))
 		for i, elem := range t.Elems {
@@ -631,7 +644,13 @@ func elemType(t typecheck.Type) typecheck.Type {
 
 func typeSchemaLiteral(ts *runtime.TypeSchema) string {
 	parts := []string{}
-	if len(ts.Inputs) > 0 {
+	if ts.InputsOpen {
+		parts = append(parts, "InputsOpen: true")
+	}
+	if ts.OutputsOpen {
+		parts = append(parts, "OutputsOpen: true")
+	}
+	if ts.Inputs != nil {
 		parts = append(parts, "EvaluatedInputs: "+inputTypesLiteral(ts.Inputs))
 	}
 	if len(ts.SensitiveInputs) > 0 {

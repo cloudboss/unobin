@@ -166,3 +166,61 @@ func TestDigestViewIncludesConstraints(t *testing.T) {
 
 	require.NotEqual(t, withoutConstraints, withConstraints)
 }
+
+func TestOpenConfiguration(t *testing.T) {
+	type Child struct {
+		Name  string         `ub:"name"`
+		Extra map[string]any `ub:",remain"`
+	}
+	type Configuration struct {
+		Label *String        `ub:"label"`
+		Child Object[Child]  `ub:"child"`
+		Extra map[string]any `ub:",remain"`
+	}
+	registration := &ConfigurationType[*Configuration]{New: func() *Configuration {
+		return &Configuration{Label: &String{Default: "default"}}
+	}}
+	view, err := View(registration)
+	require.NoError(t, err)
+	require.True(t, view.Open)
+	require.False(t, view.Empty)
+	require.Len(t, view.Fields, 2)
+	require.True(t, view.Fields[1].Type.Open)
+	require.NotEqual(t, DigestView(view.Fields, view.Defaults, nil), view.SchemaDigest)
+	raw := map[string]any{
+		"child": map[string]any{"name": "n", "data": int64(9007199254740993)},
+		"Kind":  "extension", "extra": nil,
+	}
+	decoded, err := Decode(registration, raw)
+	require.NoError(t, err)
+	result := decoded.(*Configuration)
+	require.Equal(t, "default", result.Label.Value)
+	require.Equal(t, map[string]any{"Kind": "extension", "extra": nil}, result.Extra)
+	require.Equal(t, map[string]any{"data": int64(9007199254740993)}, result.Child.Value.Extra)
+	var prior Configuration
+	require.NoError(t, DecodeHistorical(&prior, raw))
+	require.Nil(t, prior.Label)
+	require.Equal(t, result.Extra, prior.Extra)
+	require.Equal(t, result.Child.Value, prior.Child.Value)
+	require.NoError(t, ValidateConfigurationType(registration))
+	fields := Describe(registration)
+	require.Len(t, fields, 2)
+	require.Equal(t, "open(object)", fields[1].Type)
+}
+
+func TestRemainderOnlyConfiguration(t *testing.T) {
+	type Configuration struct {
+		Extra map[string]any `ub:",remain"`
+	}
+	registration := &ConfigurationType[*Configuration]{
+		New: func() *Configuration { return &Configuration{} },
+	}
+	view, err := View(registration)
+	require.NoError(t, err)
+	require.True(t, view.Open)
+	require.False(t, view.Empty)
+	require.Empty(t, view.Fields)
+	decoded, err := Decode(registration, map[string]any{"null": nil})
+	require.NoError(t, err)
+	require.Equal(t, map[string]any{"null": nil}, decoded.(*Configuration).Extra)
+}

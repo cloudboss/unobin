@@ -20,6 +20,8 @@ func RuntimeTypeSchemas(
 			continue
 		}
 		out[name] = &runtime.TypeSchema{
+			InputsOpen:       schema.InputsOpen,
+			OutputsOpen:      schema.OutputsOpen,
 			Inputs:           maps.Clone(schema.Inputs),
 			SensitiveInputs:  slices.Clone(schema.SensitiveInputs),
 			SensitiveOutputs: slices.Clone(schema.SensitiveOutputs),

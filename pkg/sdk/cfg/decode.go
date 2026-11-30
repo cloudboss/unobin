@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"slices"
 
+	"github.com/cloudboss/unobin/pkg/encoding/ub"
 	"github.com/cloudboss/unobin/pkg/lang"
 	"github.com/cloudboss/unobin/pkg/structdecode"
 )
@@ -29,6 +30,9 @@ func Decode(ct Registration, raw map[string]any) (any, error) {
 	if inst == nil {
 		return nil, errors.New("Decode: configuration registration has no New")
 	}
+	if err := ub.ValidateObjects(reflect.TypeOf(inst)); err != nil {
+		return nil, err
+	}
 	v := reflect.ValueOf(inst)
 	if v.Kind() != reflect.Pointer || v.Elem().Kind() != reflect.Struct {
 		return nil, fmt.Errorf(
@@ -49,17 +53,21 @@ func Decode(ct Registration, raw map[string]any) (any, error) {
 }
 
 func usesWrappers(t reflect.Type, visited map[reflect.Type]bool) bool {
-	if t.Kind() == reflect.Pointer {
-		t = t.Elem()
-	}
-	if implementsValue(t) {
-		return true
-	}
-	if t.Kind() != reflect.Struct || visited[t] {
+	if visited[t] {
 		return false
 	}
 	visited[t] = true
 	defer delete(visited, t)
+	switch t.Kind() {
+	case reflect.Pointer, reflect.Slice, reflect.Map:
+		return usesWrappers(t.Elem(), visited)
+	}
+	if implementsValue(t) {
+		return true
+	}
+	if t.Kind() != reflect.Struct {
+		return false
+	}
 	for f := range t.Fields() {
 		if f.IsExported() && usesWrappers(f.Type, visited) {
 			return true
@@ -84,6 +92,14 @@ func (e *errList) err() error {
 
 func decodeStruct(s reflect.Value, raw map[string]any, path string, errs *errList) {
 	t := s.Type()
+	metadata, err := ub.ObjectMetadata(t)
+	if err != nil {
+		errs.errs = append(errs.errs, err)
+		return
+	}
+	if metadata.Remain >= 0 {
+		s.Field(metadata.Remain).SetZero()
+	}
 	seen := make(map[string]bool)
 	for f := range t.Fields() {
 		if !f.IsExported() {
@@ -106,7 +122,9 @@ func decodeStruct(s reflect.Value, raw map[string]any, path string, errs *errLis
 			s.FieldByIndex(f.Index), f.Type, rawVal, present, false, fieldPath, errs)
 	}
 	for k := range raw {
-		if !seen[k] {
+		if !seen[k] && metadata.Remain >= 0 {
+			setRemainder(s.Field(metadata.Remain), k, raw[k])
+		} else if !seen[k] {
 			errs.addf("unknown key %s", joinPath(path, k))
 		}
 	}
@@ -151,7 +169,51 @@ func decodeField(
 		decodeStruct(v, sub, path, errs)
 		return
 	}
-	errs.addf("field %s: unsupported type %s", path, t)
+	switch t.Kind() {
+	case reflect.Slice:
+		if !present {
+			return
+		}
+		items, ok := raw.([]any)
+		if !ok {
+			errs.addf("field %s: expected a list, got %s", path, lang.TypeMessage(raw))
+			return
+		}
+		out := reflect.MakeSlice(t, len(items), len(items))
+		for i, item := range items {
+			decodeField(out.Index(i), t.Elem(), item, true, false, fmt.Sprintf("%s[%d]", path, i), errs)
+		}
+		v.Set(out)
+		return
+	case reflect.Map:
+		if !present {
+			return
+		}
+		items, ok := raw.(map[string]any)
+		if !ok || t.Key().Kind() != reflect.String {
+			errs.addf("field %s: expected a string-keyed map, got %s", path, lang.TypeMessage(raw))
+			return
+		}
+		out := reflect.MakeMapWithSize(t, len(items))
+		keys := make([]string, 0, len(items))
+		for key := range items {
+			keys = append(keys, key)
+		}
+		slices.Sort(keys)
+		for _, key := range keys {
+			item := reflect.New(t.Elem()).Elem()
+			decodeField(item, t.Elem(), items[key], true, false, joinPath(path, key), errs)
+			out.SetMapIndex(reflect.ValueOf(key).Convert(t.Key()), item)
+		}
+		v.Set(out)
+		return
+	}
+
+	if present {
+		if err := decodeHistoricalValue(v, raw); err != nil {
+			errs.addf("field %s: %v", path, err)
+		}
+	}
 }
 
 func decodeWrapper(
@@ -460,4 +522,15 @@ func joinPath(parent, child string) string {
 		return child
 	}
 	return parent + "." + child
+}
+
+func setRemainder(extra reflect.Value, name string, value any) {
+	if extra.IsNil() {
+		extra.Set(reflect.MakeMap(extra.Type()))
+	}
+	item := reflect.Zero(extra.Type().Elem())
+	if value != nil {
+		item = reflect.ValueOf(value).Convert(extra.Type().Elem())
+	}
+	extra.SetMapIndex(reflect.ValueOf(name).Convert(extra.Type().Key()), item)
 }
