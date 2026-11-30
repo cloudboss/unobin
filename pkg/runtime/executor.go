@@ -277,6 +277,26 @@ func (e *Executor) initRun(ctx context.Context) (*runState, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	checked := map[*Library]bool{}
+	check := func(lib *Library) error {
+		if checked[lib] {
+			return nil
+		}
+		checked[lib] = true
+		return validateOpenObjectsAPI(lib)
+	}
+	for _, lib := range e.Libraries {
+		if err := check(lib); err != nil {
+			return nil, err
+		}
+	}
+	for _, node := range e.DAG.Nodes {
+		for _, lib := range e.librariesFor(node) {
+			if err := check(lib); err != nil {
+				return nil, err
+			}
+		}
+	}
 	order, err := e.DAG.TopologicalOrder()
 	if err != nil {
 		return nil, err

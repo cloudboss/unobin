@@ -155,9 +155,11 @@ func (c *analysisContext) readSchema(
 		w := c.newWalker()
 		w.subject = fmt.Sprintf("%s %q input", kind, reg.Name)
 		inputFields, sensitiveIn := w.lookupObjectFields(reg.InputRef)
+		inputsOpen := w.referenceOpen(reg.InputRef)
 		w = c.newWalker()
 		w.subject = fmt.Sprintf("%s %q output", kind, reg.Name)
 		outputs, sensitiveOut := w.lookupFields(reg.OutputRef)
+		outputsOpen := w.referenceOpen(reg.OutputRef)
 		if outputs == nil {
 			c.warnings = append(c.warnings, fmt.Sprintf(
 				"%s %q: %s not found in reachable source",
@@ -170,6 +172,8 @@ func (c *analysisContext) readSchema(
 		defaultSpecs := w.lookupDefaults(reg.InputRef)
 		markDefaultedFields(inputFields, defaultSpecs)
 		ts := &runtime.TypeSchema{
+			InputsOpen:       inputsOpen,
+			OutputsOpen:      outputsOpen,
 			Inputs:           objectFieldsToMap(inputFields),
 			Outputs:          outputs,
 			SensitiveInputs:  sortedKeys(sensitiveIn),
@@ -203,6 +207,17 @@ func (c *analysisContext) readSchema(
 	}
 	if err := c.checkLibraryConfigurationMatch(schema); err != nil {
 		return nil, err
+	}
+	groups := []map[string]*runtime.TypeSchema{schema.Resources, schema.DataSources, schema.Actions}
+	for _, group := range groups {
+		for _, ts := range group {
+			if ts.InputsOpen || ts.OutputsOpen || containsOpen(ts.Inputs) || containsOpen(ts.Outputs) {
+				c.requireOpenAPI()
+			}
+		}
+	}
+	if schema.ConfigurationOpen || containsOpen(schema.Configuration) {
+		c.requireOpenAPI()
 	}
 	maps.Copy(schema.Functions, extractFunctions(libraryFunc, c.root.files, &c.errs))
 	if len(c.errs) > 0 {
@@ -326,14 +341,19 @@ func (c *analysisContext) fillConfigurationSchema(
 	schema.ConfigurationDefaults = defaults
 	schema.ConfigurationConstraints = constraints
 	schema.ConfigurationIdentity = c.configurationIdentity(ref)
-	schema.ConfigurationEmpty = len(fields) == 0
+	schema.ConfigurationOpen = w.referenceOpen(ref)
+	schema.ConfigurationEmpty = len(fields) == 0 && !schema.ConfigurationOpen
+	if schema.ConfigurationOpen || containsOpen(schema.Configuration) {
+		c.requireOpenAPI()
+	}
 	slices.Sort(nonpersistentPaths)
 	schema.ConfigurationNonpersistentPaths = slices.Compact(nonpersistentPaths)
 	if err := cfg.ValidateNonpersistentPaths(fields, schema.ConfigurationNonpersistentPaths); err != nil {
 		c.errs = append(c.errs, err)
 	}
-	schema.ConfigurationDigest = cfg.DigestView(
-		fields, defaults, constraints, schema.ConfigurationNonpersistentPaths...,
+	schema.ConfigurationDigest = cfg.DigestObjectView(
+		schema.ConfigurationOpen, fields, defaults, constraints,
+		schema.ConfigurationNonpersistentPaths...,
 	)
 	if len(nonpersistentPaths) > 0 {
 		required := requiredConfigurationAPI(findPackageFunc(c.root.files, "Library"))
@@ -616,49 +636,24 @@ func (w *walker) walkerForRef(ref typeRef) *walker {
 }
 
 // objectFieldsFromPackage finds the named type in the walker's current
-// package files, follows one level of alias if present (including
-// across packages for selector aliases), and returns fields in declaration
-// order with the set of fields marked sensitive.
+// package files, follows aliases and named types across packages, and returns
+// fields in declaration order with the set of fields marked sensitive.
 func (w *walker) objectFieldsFromPackage(
 	typeName string,
 ) ([]typecheck.ObjectField, map[string]bool) {
-	spec := findTypeSpec(w.files, typeName)
-	if spec == nil {
-		return nil, nil
-	}
-	if spec.Assign != token.NoPos {
-		switch t := spec.Type.(type) {
-		case *ast.Ident:
-			spec = findTypeSpec(w.files, t.Name)
-		case *ast.SelectorExpr:
-			pkg, ok := identName(t.X)
-			if !ok {
-				return nil, nil
-			}
-			importPath := w.importPathFor(pkg, t.Pos())
-			if importPath == "" {
-				return nil, nil
-			}
-			sub := w.sub(importPath)
-			if sub == nil {
-				return nil, nil
-			}
-			return sub.objectFieldsFromPackage(t.Sel.Name)
-		default:
-			return nil, nil
-		}
-		if spec == nil {
-			return nil, nil
-		}
-	}
-	st, ok := spec.Type.(*ast.StructType)
+
+	cw, expression := w.resolveUnderlying(ast.NewIdent(typeName), map[string]bool{})
+	st, ok := expression.(*ast.StructType)
 	if !ok {
 		return nil, nil
 	}
-	key := w.importPath + "." + typeName
-	w.visiting[key] = true
-	defer delete(w.visiting, key)
-	return w.objectFieldsFromStruct(st)
+	key := cw.importPath + "." + typeName
+	if cw.visiting[key] {
+		return nil, nil
+	}
+	cw.visiting[key] = true
+	defer delete(cw.visiting, key)
+	return cw.objectFieldsFromStruct(st)
 }
 
 // objectFieldsFromStruct walks one struct's fields in declaration order.
@@ -713,6 +708,7 @@ func (w *walker) eachStructField(
 	if st.Fields == nil {
 		return
 	}
+	w.structOpen(st)
 	for _, fld := range st.Fields.List {
 		name, skip, isSensitive, unknown := parseUBFieldTag(fld.Tag)
 		if skip {
@@ -745,6 +741,8 @@ func (w *walker) eachStructField(
 // stay Unknown except for a small allowlist (time.Duration).
 func (w *walker) typeFromAST(e ast.Expr) typecheck.Type {
 	switch v := e.(type) {
+	case *ast.ParenExpr:
+		return w.typeFromAST(v.X)
 	case *ast.Ident:
 		if t, ok := primitiveFromName(v.Name); ok {
 			return t
@@ -783,13 +781,17 @@ func (w *walker) typeFromAST(e ast.Expr) typecheck.Type {
 		}
 		return typecheck.TList(w.collectionElementType(v.Elt))
 	case *ast.MapType:
-		keyID, ok := v.Key.(*ast.Ident)
+		_, key := w.resolveUnderlying(v.Key, map[string]bool{})
+		keyID, ok := key.(*ast.Ident)
 		if !ok || keyID.Name != "string" {
 			return typecheck.TUnknown()
 		}
 		return typecheck.TMap(w.collectionElementType(v.Value))
 	case *ast.InterfaceType:
 		return typecheck.TOpaque()
+	case *ast.StructType:
+		fields, _ := w.objectFieldsFromStruct(v)
+		return typecheck.Type{Kind: typecheck.Object, Fields: fields, Open: w.structOpen(v)}
 	}
 	return typecheck.TUnknown()
 }
@@ -889,7 +891,7 @@ func (w *walker) namedTypeFromIdent(name string) typecheck.Type {
 	w.eachStructField(st, func(kebab string, fld *ast.Field, _ bool) {
 		out = append(out, objectField(kebab, w.operationFieldType(kebab, fld)))
 	})
-	return typecheck.TObject(out)
+	return typecheck.Type{Kind: typecheck.Object, Fields: out, Open: w.structOpen(st)}
 }
 
 // objectField builds one Object field from a struct field's kebab
@@ -1539,7 +1541,7 @@ func parseUBFieldTag(tag *ast.BasicLit) (name string, skip, sensitive bool, unkn
 		return "", false, false, nil
 	}
 	t := ub.ParseTag(reflect.StructTag(strings.Trim(tag.Value, "`")).Get("ub"))
-	return t.Name, t.Skip, t.Sensitive, t.Unknown
+	return t.Name, t.Skip || t.Remain, t.Sensitive, t.Unknown
 }
 
 // fieldLabel names a struct field for an error message, using the
@@ -1702,4 +1704,143 @@ func requiredConfigurationAPI(function *ast.FuncDecl) string {
 		}
 	}
 	return ""
+}
+
+func (w *walker) referenceOpen(ref typeRef) bool {
+	cw := w.walkerForRef(ref)
+	if cw == nil {
+		return false
+	}
+	return cw.namedTypeFromIdent(ref.TypeName).Open
+}
+
+func (w *walker) resolveUnderlying(e ast.Expr, seen map[string]bool) (*walker, ast.Expr) {
+	switch t := e.(type) {
+	case *ast.ParenExpr:
+		return w.resolveUnderlying(t.X, seen)
+	case *ast.Ident:
+		key := w.importPath + "." + t.Name
+		if seen[key] {
+			return w, e
+		}
+		seen[key] = true
+		if spec := findTypeSpec(w.files, t.Name); spec != nil {
+			return w.resolveUnderlying(spec.Type, seen)
+		}
+	case *ast.SelectorExpr:
+		if pkg, ok := identName(t.X); ok {
+			if sub := w.sub(w.importPathFor(pkg, t.Pos())); sub != nil {
+				return sub.resolveUnderlying(t.Sel, seen)
+			}
+		}
+	}
+	return w, e
+}
+
+func (w *walker) structOpen(st *ast.StructType) bool {
+	open := false
+	if st.Fields == nil {
+		return false
+	}
+	names := map[string]bool{}
+	for _, f := range st.Fields.List {
+		if fieldUBTag(f.Tag).Remain {
+			open = true
+			break
+		}
+	}
+	isOpen := open
+	open = false
+	for _, f := range st.Fields.List {
+		tag := fieldUBTag(f.Tag)
+		if !tag.Remain {
+			if !tag.Skip {
+				for _, n := range f.Names {
+					name := tag.FieldName(n.Name)
+					if isOpen && names[name] && w.errs != nil {
+						*w.errs = append(*w.errs, fmt.Errorf("ambiguous declared name %q", name))
+					}
+					names[name] = true
+				}
+			}
+			continue
+		}
+		var err error
+		if open {
+			err = fmt.Errorf("multiple remainder fields")
+		}
+		open = true
+		if e := tag.ValidateRemain(); e != nil {
+			err = e
+		}
+		if len(f.Names) != 1 || !f.Names[0].IsExported() {
+			err = fmt.Errorf("remainder field must be exported and non-anonymous")
+		}
+		mw, underlying := w.resolveUnderlying(f.Type, map[string]bool{})
+		mt, ok := underlying.(*ast.MapType)
+		valid := false
+		if ok {
+			kw, key := mw.resolveUnderlying(mt.Key, map[string]bool{})
+			k, stringKey := key.(*ast.Ident)
+			valid = stringKey && k.Name == "string" && findTypeSpec(kw.files, "string") == nil &&
+				mw.emptyInterface(mt.Value, map[string]bool{})
+		}
+		if !valid {
+			err = fmt.Errorf("remainder field must be a string-keyed map of opaque values")
+		}
+		if err != nil && w.errs != nil {
+			*w.errs = append(*w.errs, fmt.Errorf("%s: %w", fieldLabel(f), err))
+		}
+	}
+	return open
+}
+
+func containsOpen(fields map[string]typecheck.Type) bool {
+	var visit func(typecheck.Type) bool
+	visit = func(t typecheck.Type) bool {
+		if t.Open {
+			return true
+		}
+		if t.Elem != nil && visit(*t.Elem) {
+			return true
+		}
+		for _, f := range t.Fields {
+			if visit(f.Type) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, t := range fields {
+		if visit(t) {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *analysisContext) requireOpenAPI() {
+	required := requiredConfigurationAPI(findPackageFunc(c.root.files, "Library"))
+	if err := libraryapi.RequireCapability(required, "1.2", "open Go objects"); err != nil {
+		c.errs = append(c.errs, err)
+	}
+}
+
+func (w *walker) emptyInterface(expression ast.Expr, seen map[string]bool) bool {
+	cw, underlying := w.resolveUnderlying(expression, seen)
+	switch t := underlying.(type) {
+	case *ast.Ident:
+		return t.Name == "any" && findTypeSpec(cw.files, "any") == nil
+	case *ast.InterfaceType:
+		if t.Methods == nil {
+			return true
+		}
+		for _, field := range t.Methods.List {
+			if len(field.Names) > 0 || !cw.emptyInterface(field.Type, maps.Clone(seen)) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }

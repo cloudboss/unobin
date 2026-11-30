@@ -6,14 +6,18 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
+	"github.com/cloudboss/unobin/pkg/golibrary"
 	"github.com/cloudboss/unobin/pkg/gopackage"
 	"github.com/cloudboss/unobin/pkg/lang"
+	"github.com/cloudboss/unobin/pkg/libraryapi"
 	"github.com/cloudboss/unobin/pkg/runtime"
 	"github.com/cloudboss/unobin/pkg/sdk/cfg"
 	"github.com/cloudboss/unobin/pkg/typecheck"
-	"github.com/stretchr/testify/require"
 )
 
 // The nested and crosspkg fixtures' DBOutput refers to itself through
@@ -96,6 +100,7 @@ func TestReadExtractsConfigurationSchema(t *testing.T) {
 	}
 	require.Equal(t, wantConstraints, schema.ConfigurationConstraints)
 	require.False(t, schema.ConfigurationEmpty)
+
 	require.Equal(t,
 		cfg.DigestView(wantFields, wantDefaults, wantConstraints),
 		schema.ConfigurationDigest,
@@ -1293,4 +1298,106 @@ func TestReadWarnsWhenExtraRootAbsent(t *testing.T) {
 	require.True(t, schema.HasConfiguration)
 	require.Len(t, warnings, 1)
 	require.Contains(t, warnings[0], "library configuration")
+}
+
+func TestReadOpenObjects(t *testing.T) {
+	schema, warnings, err := Read("testdata/openobjects")
+	require.NoError(t, err)
+	require.Empty(t, warnings)
+	object := schema.Resources["object"]
+	require.True(t, object.InputsOpen)
+	require.True(t, object.OutputsOpen)
+	require.True(t, schema.Actions["extras"].InputsOpen)
+	require.Empty(t, schema.Actions["extras"].Inputs)
+	require.True(t, schema.ConfigurationOpen)
+	require.False(t, schema.ConfigurationEmpty)
+	type Configuration struct {
+		Label string         `ub:"label"`
+		Extra map[string]any `ub:",remain"`
+	}
+	view, err := cfg.View(&cfg.ConfigurationType[*Configuration]{
+		New: func() *Configuration { return &Configuration{Label: "default"} },
+	})
+	require.NoError(t, err)
+	require.Equal(t, view.Fields, schema.ConfigurationFields)
+	require.Equal(t, view.Defaults, schema.ConfigurationDefaults)
+	require.Equal(t, view.SchemaDigest, schema.ConfigurationDigest)
+	manifest := typecheck.TOpenObject([]typecheck.ObjectField{
+		{Name: "kind", Type: typecheck.TString()},
+	})
+	require.Equal(t, map[string]typecheck.Type{
+		"manifest": manifest, "named": typecheck.TMap(manifest),
+	}, object.Inputs)
+	require.Equal(t, map[string]typecheck.Type{"actual": manifest}, object.Outputs)
+}
+
+func TestReadRejectsInvalidOpenObjects(t *testing.T) {
+	source, err := os.ReadFile("testdata/openobjects/library.go")
+	require.NoError(t, err)
+	tests := []struct{ name, from, to, message string }{
+		{"old API", `RequiredAPI: "1.2"`, `RequiredAPI: "1.1"`, "1.2"},
+		{"typed remainder", "type Extras map[Key]Value", "type Extras map[Key]string",
+			"string-keyed map of opaque values"},
+		{"named remainder", `ub:",remain"`, `ub:"extra,remain"`, "explicit ub name"},
+		{"repeated option", `ub:",remain"`, `ub:",remain,remain"`, "repeat remain"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			changed := strings.ReplaceAll(string(source), tt.from, tt.to)
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "library.go"), []byte(changed), 0600))
+			_, _, err := Read(dir)
+			require.ErrorContains(t, err, tt.message)
+		})
+	}
+}
+
+func TestOlderCLIRejectsOpenObjectLibrary(t *testing.T) {
+	descriptor := libraryapi.Descriptor{
+		FormatVersion: 1, ImplementedAPIs: []string{"1.1"}, GeneratorAPI: "1.1",
+	}
+	compatibility, err := golibrary.NewCompatibilityContext(golibrary.CompatibilityOptions{
+		Descriptor: &descriptor,
+	})
+	require.NoError(t, err)
+	err = compatibility.CheckDirectory("testdata/openobjects", true)
+	require.ErrorContains(t, err, "1.2")
+}
+
+func TestRemainderStorageCannotHaveDefaults(t *testing.T) {
+	source, err := os.ReadFile("testdata/openobjects/library.go")
+	require.NoError(t, err)
+	text := strings.Replace(string(source), "import (", "import (\n"+
+		`"github.com/cloudboss/unobin/pkg/defaults"`, 1)
+	text += `
+func (v Input) Defaults() []defaults.Default {
+ return []defaults.Default{defaults.Value(v.Extra, map[string]any{})}
+}
+`
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "library.go"), []byte(text), 0600))
+	_, _, err = Read(dir)
+	require.ErrorContains(t, err, "remainder storage")
+}
+
+func TestReadRemainderTypeDeclarations(t *testing.T) {
+	source, err := os.ReadFile("testdata/openobjects/library.go")
+	require.NoError(t, err)
+	tests := []struct{ name, from, to string }{
+		{"embedded empty interface", "type Value any",
+			"type Empty any\ntype Value interface { Empty }"},
+		{"parenthesized map", "type Extras map[Key]Value", "type Extras (map[Key]Value)"},
+		{"parenthesized key", "type Key string", "type Key (string)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			text := strings.ReplaceAll(string(source), tt.from, tt.to)
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "library.go"), []byte(text), 0600))
+			schema, warnings, err := Read(dir)
+			require.NoError(t, err)
+			require.Empty(t, warnings)
+			require.True(t, schema.Resources["object"].InputsOpen)
+		})
+	}
 }

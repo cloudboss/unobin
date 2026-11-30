@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/cloudboss/unobin/pkg/sdk/cfg"
 )
 
 type fakeResource struct {
@@ -157,4 +159,36 @@ func TestLibraryAddComposite(t *testing.T) {
 		"resource.box and data-source.box are independent namespaces")
 	require.NotNil(t, lib.Composite(NodeAction, "run"))
 	require.Nil(t, lib.Composite(NodeAction, "box"))
+}
+
+func TestOpenObjectsRequireLibraryAPI(t *testing.T) {
+	type Config struct {
+		Extra map[string]any `ub:",remain"`
+	}
+	for _, version := range []string{"1.0", "1.1", "1.2"} {
+		t.Run(version, func(t *testing.T) {
+			lib := &Library{
+				Compatibility: LibraryCompatibility{RequiredAPI: version},
+				Configuration: &cfg.ConfigurationType[*Config]{New: func() *Config { return &Config{} }},
+			}
+			err := validateOpenObjectsAPI(lib)
+			if version == "1.2" {
+				require.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, "1.2")
+			}
+		})
+	}
+}
+
+func TestOpenObjectValidationDoesNotConstructReceivers(t *testing.T) {
+	calls := 0
+	lib := &Library{Resources: map[string]ResourceRegistration{
+		"test": MakeResourceWith[fakeResource, *fakeResourceOutput, any](
+			ResourceDefinition[fakeResource, *fakeResourceOutput, any]{SchemaVersion: 1},
+			func() *fakeResource { calls++; return &fakeResource{} },
+		),
+	}}
+	require.NoError(t, validateOpenObjectsAPI(lib))
+	require.Zero(t, calls)
 }

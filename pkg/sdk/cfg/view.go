@@ -17,6 +17,7 @@ import (
 // LibraryConfigView is the config schema in the form used by input and
 // type checking.
 type LibraryConfigView struct {
+	Open               bool
 	Identity           string
 	Fields             []typecheck.ObjectField
 	Defaults           []lang.DefaultSpec
@@ -48,15 +49,20 @@ func View(ct Registration) (LibraryConfigView, error) {
 		return LibraryConfigView{}, fmt.Errorf(
 			"View: New must return a pointer to a struct; got %s", orig)
 	}
+	metadata, err := ub.ObjectMetadata(v.Type())
+	if err != nil {
+		return LibraryConfigView{}, err
+	}
 	fields, defaults, err := viewStruct(v, nil, map[reflect.Type]bool{})
 	if err != nil {
 		return LibraryConfigView{}, err
 	}
 	out := LibraryConfigView{
+		Open:     metadata.Remain >= 0,
 		Identity: configIdentity(v.Type()),
 		Fields:   fields,
 		Defaults: defaults,
-		Empty:    len(fields) == 0,
+		Empty:    len(fields) == 0 && metadata.Remain < 0,
 	}
 	out.NonpersistentPaths, err = NonpersistentPaths(v.Type())
 	if err != nil {
@@ -65,7 +71,9 @@ func View(ct Registration) (LibraryConfigView, error) {
 	if err := ValidateNonpersistentPaths(out.Fields, out.NonpersistentPaths); err != nil {
 		return LibraryConfigView{}, err
 	}
-	out.SchemaDigest = DigestView(out.Fields, out.Defaults, nil, out.NonpersistentPaths...)
+	out.SchemaDigest = DigestObjectView(
+		out.Open, out.Fields, out.Defaults, nil, out.NonpersistentPaths...,
+	)
 	return out, nil
 }
 
@@ -91,6 +99,9 @@ func viewStruct(
 		return nil, nil, nil
 	}
 	t := v.Type()
+	if _, err := ub.ObjectMetadata(t); err != nil {
+		return nil, nil, err
+	}
 	if visiting[t] {
 		return nil, nil, nil
 	}
@@ -213,7 +224,12 @@ func viewType(
 		if err != nil {
 			return typecheck.TUnknown(), nil, err
 		}
-		return typecheck.TObject(fields), defaults, nil
+		metadata, err := ub.ObjectMetadata(v.Type())
+		if err != nil {
+			return typecheck.TUnknown(), nil, err
+		}
+		object := typecheck.Type{Kind: typecheck.Object, Fields: fields, Open: metadata.Remain >= 0}
+		return object, defaults, nil
 	}
 	return typecheck.TUnknown(), nil, fmt.Errorf(
 		"field %s: unsupported type %s", fieldPath(path, ""), t)
@@ -242,7 +258,12 @@ func viewWrapperType(
 		if err != nil {
 			return typecheck.TUnknown(), nil, err
 		}
-		return typecheck.TObject(fields), defaults, nil
+		metadata, err := ub.ObjectMetadata(iv.Type())
+		if err != nil {
+			return typecheck.TUnknown(), nil, err
+		}
+		object := typecheck.Type{Kind: typecheck.Object, Fields: fields, Open: metadata.Remain >= 0}
+		return object, defaults, nil
 	}
 	if t.Implements(listKindType) {
 		elem, ok := t.FieldByName("Element")
@@ -364,7 +385,21 @@ func DigestView(
 	constraints []lang.ConstraintSpec,
 	nonpersistentPaths ...string,
 ) string {
+	return DigestObjectView(false, fields, defaults, constraints, nonpersistentPaths...)
+}
+
+// DigestObjectView includes root openness while keeping closed object digests stable.
+func DigestObjectView(
+	open bool,
+	fields []typecheck.ObjectField,
+	defaults []lang.DefaultSpec,
+	constraints []lang.ConstraintSpec,
+	nonpersistentPaths ...string,
+) string {
 	h := sha256.New()
+	if open {
+		fmt.Fprintln(h, "open-root")
+	}
 	for _, path := range slices.Sorted(slices.Values(nonpersistentPaths)) {
 		fmt.Fprintf(h, "allow-nonpersistent:%s\n", path)
 	}
@@ -400,7 +435,7 @@ func writeViewFields(w io.Writer, fields []typecheck.ObjectField) {
 
 func inputFieldName(f reflect.StructField) (string, bool) {
 	tag := ub.ParseTag(f.Tag.Get("ub"))
-	if tag.Skip {
+	if tag.Skip || tag.Remain {
 		return "", false
 	}
 	if tag.Name != "" {

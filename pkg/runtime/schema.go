@@ -30,6 +30,7 @@ type LibrarySchema struct {
 	// HasConfiguration distinguishes the two: it is true whenever the
 	// library declares a configuration, readable or not, so checks can
 	// tell "no configuration" from "fields unknowable".
+	ConfigurationOpen               bool
 	Configuration                   map[string]typecheck.Type
 	ConfigurationFields             []typecheck.ObjectField
 	ConfigurationDefaults           []lang.DefaultSpec
@@ -54,6 +55,8 @@ type LibrarySchema struct {
 // tag. These names identify top-level fields. Selections within a
 // sensitive field inherit its sensitivity.
 type TypeSchema struct {
+	InputsOpen       bool
+	OutputsOpen      bool
 	Inputs           map[string]typecheck.Type
 	Outputs          map[string]typecheck.Type
 	SensitiveInputs  []string
@@ -78,7 +81,8 @@ type TypeSchema struct {
 // HasRuntimeData reports whether the compiler should emit this type's metadata.
 func (s *TypeSchema) HasRuntimeData() bool {
 	return s != nil &&
-		(len(s.Inputs) > 0 || len(s.SensitiveInputs) > 0 || len(s.SensitiveOutputs) > 0)
+		(s.InputsOpen || s.OutputsOpen || s.Inputs != nil ||
+			len(s.SensitiveInputs) > 0 || len(s.SensitiveOutputs) > 0)
 }
 
 // ForType returns the selected export's schema within a node category.

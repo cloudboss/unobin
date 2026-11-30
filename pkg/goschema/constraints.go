@@ -1574,6 +1574,17 @@ func (w *walker) fieldRefFromRoot(
 	nullable := root.nullable
 	valueType := root.valueType
 	for i, hop := range hops {
+		st := fieldStruct(cw.files, typeName)
+		if st != nil && st.Fields != nil {
+			for _, field := range st.Fields.List {
+				for _, name := range field.Names {
+					if name.Name == hop.name && fieldUBTag(field.Tag).Remain {
+						w.addErrf("remainder storage field %q cannot be selected", hop.name)
+						return constraintFieldRef{}, false
+					}
+				}
+			}
+		}
 		kebab, ok := cw.fieldKebabByGoName(typeName)[hop.name]
 		if !ok {
 			return constraintFieldRef{}, false
