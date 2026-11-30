@@ -2,6 +2,12 @@
 
 Tree-sitter grammar and editor query files for Unobin source.
 
+## Go checks
+
+Run `go test ./tree-sitter-unobin` from the repository root to check parsing and
+queries. The tests use a checksum-pinned standalone CLI from the shared toolchain
+cache. The first run downloads the CLI; later runs use the cached executable.
+
 ## Scripts
 
 Run these commands from this directory:

@@ -2,7 +2,6 @@ package tree_sitter_unobin_test
 
 import (
 	"io/fs"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -11,10 +10,6 @@ import (
 )
 
 func TestTreeSitterParsesValidUnobinSourceFiles(t *testing.T) {
-	npm, err := exec.LookPath("npm")
-	if err != nil {
-		t.Skip("npm not found")
-	}
 	files := collectValidUnobinSourceFiles(t)
 	require.NotEmpty(t, files)
 
@@ -22,15 +17,11 @@ func TestTreeSitterParsesValidUnobinSourceFiles(t *testing.T) {
 	for start := 0; start < len(files); start += batchSize {
 		end := min(start+batchSize, len(files))
 		args := []string{
-			"exec",
-			"--package=tree-sitter-cli@0.26.9",
-			"--",
-			"tree-sitter",
 			"parse",
 			"--quiet",
 		}
 		args = append(args, files[start:end]...)
-		cmd := exec.Command(npm, args...)
+		cmd := treeSitterCommand(t, args...)
 		out, err := cmd.CombinedOutput()
 		require.NoError(t, err, string(out))
 	}

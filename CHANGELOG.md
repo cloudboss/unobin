@@ -22,6 +22,7 @@ This changelog starts with v0.11.1. Earlier releases are listed in the [reposito
 
 - Apply declared composite input defaults before evaluating internal nodes, outputs, and constraints.
 - Restore Emacs syntax highlighting by generating valid Tree-sitter query predicates.
+- Use a cached Tree-sitter CLI for Go grammar checks to avoid npm installation failures in CI.
 
 ## [0.13.2] - 2026-11-27
 

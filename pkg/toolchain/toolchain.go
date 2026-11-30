@@ -40,7 +40,7 @@ var Go = cachedeps.Dependency{
 
 // All is the set of pinned tools, used by tests to confirm coverage for
 // the running platform.
-var All = []cachedeps.Dependency{Go}
+var All = []cachedeps.Dependency{Go, TreeSitter}
 
 const (
 	cacheLockPoll       = 50 * time.Millisecond

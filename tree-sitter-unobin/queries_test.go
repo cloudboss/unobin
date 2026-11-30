@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/cloudboss/unobin/pkg/toolchain"
 )
 
 func TestQueryFilesExist(t *testing.T) {
@@ -32,17 +34,13 @@ func TestPackageScriptsPinTreeSitterCLI(t *testing.T) {
 
 	for _, name := range []string{"generate", "compile", "test"} {
 		script := pkg.Scripts[name]
-		require.Contains(t, script, "tree-sitter-cli@0.26.9")
+		require.Contains(t, script, "tree-sitter-cli@"+toolchain.TreeSitter.Version)
 		require.Contains(t, script, "tree-sitter")
 	}
 	require.Contains(t, pkg.Scripts["compile"], "src/libtree-sitter-unobin.so")
 }
 
 func TestQueriesValidateWithTreeSitter(t *testing.T) {
-	treeSitter, err := exec.LookPath("tree-sitter")
-	if err != nil {
-		t.Skip("tree-sitter not found")
-	}
 	sample := "../pkg/lsp/testdata/ub/completion/valid/factory.ub"
 	require.FileExists(t, sample)
 
@@ -52,7 +50,7 @@ func TestQueriesValidateWithTreeSitter(t *testing.T) {
 		"queries/tags.scm",
 		"queries/folds.scm",
 	} {
-		cmd := exec.Command(treeSitter,
+		cmd := treeSitterCommand(t,
 			"query", "--grammar-path", ".", "--quiet", path, sample)
 		out, err := cmd.CombinedOutput()
 		require.NoError(t, err, string(out))
@@ -67,16 +65,11 @@ func TestHighlightsIncludeAssetSyntax(t *testing.T) {
 }
 
 func TestHighlightsCaptureAssetSyntax(t *testing.T) {
-	npm, err := exec.LookPath("npm")
-	if err != nil {
-		t.Skip("npm not found")
-	}
 	sample := "../pkg/lsp/testdata/ub/assets/valid/factory.ub"
 	require.FileExists(t, sample)
 
-	cmd := exec.Command(npm,
-		"exec", "--package=tree-sitter-cli@0.26.9", "--",
-		"tree-sitter", "query", "--grammar-path", ".", "queries/highlights.scm", sample)
+	cmd := treeSitterCommand(t,
+		"query", "--grammar-path", ".", "queries/highlights.scm", sample)
 	out, err := cmd.CombinedOutput()
 	require.NoError(t, err, string(out))
 	captures := queryCaptures(string(out))
@@ -86,16 +79,11 @@ func TestHighlightsCaptureAssetSyntax(t *testing.T) {
 }
 
 func TestTagsQueryCapturesDeclarationNames(t *testing.T) {
-	npm, err := exec.LookPath("npm")
-	if err != nil {
-		t.Skip("npm not found")
-	}
 	sample := "../pkg/lsp/testdata/ub/symbols/valid/factory.ub"
 	require.FileExists(t, sample)
 
-	cmd := exec.Command(npm,
-		"exec", "--package=tree-sitter-cli@0.26.9", "--",
-		"tree-sitter", "query", "--grammar-path", ".", "queries/tags.scm", sample)
+	cmd := treeSitterCommand(t,
+		"query", "--grammar-path", ".", "queries/tags.scm", sample)
 	out, err := cmd.CombinedOutput()
 	require.NoError(t, err, string(out))
 	names := tagCaptureNames(string(out))
@@ -106,6 +94,13 @@ func TestTagsQueryCapturesDeclarationNames(t *testing.T) {
 	for _, name := range []string{"ami-id", "name", "value", "resources", "outputs"} {
 		require.NotContains(t, names, name)
 	}
+}
+
+func treeSitterCommand(t *testing.T, args ...string) *exec.Cmd {
+	t.Helper()
+	path, err := toolchain.EnsureTreeSitter(nil)
+	require.NoError(t, err)
+	return exec.Command(path, args...)
 }
 
 func tagCaptureNames(output string) map[string]struct{} {
