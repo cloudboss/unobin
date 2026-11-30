@@ -1721,7 +1721,11 @@ func (e *Executor) planOneData(
 				blameLibrary(err, n.Alias)
 				return nil, diagnostic.Context("read", err)
 			}
-			return newEvaluatedValue(mapify(result))
+			outputs, err := mapify(result)
+			if err != nil {
+				return nil, fmt.Errorf("convert outputs: %w", err)
+			}
+			return newEvaluatedValue(outputs)
 		},
 	)
 	if err != nil {
@@ -1797,7 +1801,7 @@ func readObserved(
 		blameLibrary(err, alias)
 		return nil, err
 	}
-	return mapify(result), nil
+	return mapify(result)
 }
 
 func (e *Executor) readObserved(
@@ -1820,5 +1824,5 @@ func (e *Executor) readObserved(
 		blameLibrary(err, alias)
 		return nil, err
 	}
-	return mapify(result), nil
+	return mapify(result)
 }

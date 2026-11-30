@@ -299,7 +299,10 @@ func (e *Executor) applyAction(ctx context.Context, rs *runState, step *PlanStep
 		if err != nil {
 			return err
 		}
-		outputs = mapify(result)
+		outputs, err = mapify(result)
+		if err != nil {
+			return fmt.Errorf("convert outputs: %w", err)
+		}
 	default:
 		return fmt.Errorf("action: unexpected decision %q", step.Decision)
 	}
@@ -448,7 +451,10 @@ func (e *Executor) applyResource(
 		if err != nil {
 			return err
 		}
-		outputs = mapify(result)
+		outputs, err = mapify(result)
+		if err != nil {
+			return fmt.Errorf("convert outputs: %w", err)
+		}
 		if err := verifyStableID(rt, prep.inputs, outputs, nil); err != nil {
 			return diagnostic.Context("create", err)
 		}
@@ -471,7 +477,10 @@ func (e *Executor) applyResource(
 		if err != nil {
 			return err
 		}
-		outputs = mapify(result)
+		outputs, err = mapify(result)
+		if err != nil {
+			return fmt.Errorf("convert outputs: %w", err)
+		}
 		expected, err := rt.StableID(prior.Inputs, prior.Outputs)
 		if err != nil {
 			return diagnostic.Context("update: stable ID", err)
@@ -557,7 +566,10 @@ func (e *Executor) applyResource(
 		if err != nil {
 			return diagnostic.Context("replace: create", err)
 		}
-		outputs = mapify(result)
+		outputs, err = mapify(result)
+		if err != nil {
+			return fmt.Errorf("convert outputs: %w", err)
+		}
 		if err := verifyStableID(rt, prep.inputs, outputs, nil); err != nil {
 			return diagnostic.Context("replace: create", err)
 		}
@@ -888,7 +900,11 @@ func (e *Executor) applyData(ctx context.Context, rs *runState, step *PlanStep) 
 			if err != nil {
 				return nil, err
 			}
-			return newEvaluatedValue(mapify(result))
+			outputs, err := mapify(result)
+			if err != nil {
+				return nil, fmt.Errorf("convert outputs: %w", err)
+			}
+			return newEvaluatedValue(outputs)
 		},
 	)
 	if err != nil {

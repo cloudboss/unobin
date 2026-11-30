@@ -107,7 +107,7 @@ func TestResourceLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "fake-alpha", out.(*fakeResourceOutput).ID)
 
-	prior := resourcePrior{Inputs: map[string]any{"name": "alpha"}, Outputs: mapify(out)}
+	prior := resourcePrior{Inputs: map[string]any{"name": "alpha"}, Outputs: testMapify(t, out)}
 	got, err := rt.Read(ctx, r, nil, prior)
 	require.NoError(t, err)
 	require.Equal(t, out, got)
@@ -116,7 +116,7 @@ func TestResourceLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "fake-alpha-updated", updated.(*fakeResourceOutput).ID)
 
-	prior.Outputs = mapify(updated)
+	prior.Outputs = testMapify(t, updated)
 	require.NoError(t, rt.Delete(ctx, r, nil, prior))
 
 	gone, err := rt.Read(ctx, r, nil, resourcePrior{Inputs: map[string]any{"name": "alpha"}})

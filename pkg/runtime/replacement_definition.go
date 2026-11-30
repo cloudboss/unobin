@@ -573,6 +573,31 @@ func (definition resolvedResourceDefinition[In, Out, Config]) inputValuesEqual(
 		if !field.IsExported() || tag.Skip {
 			continue
 		}
+		if tag.Remain && len(index) == 0 {
+			priorExtra := priorValue.Field(i)
+			desiredExtra := desiredValue.Field(i)
+			keys := map[string]bool{}
+			for _, key := range priorExtra.MapKeys() {
+				keys[key.String()] = true
+			}
+			for _, key := range desiredExtra.MapKeys() {
+				keys[key.String()] = true
+			}
+			for name := range keys {
+				if _, unknown := pending[name]; unknown {
+					continue
+				}
+				key := reflect.ValueOf(name).Convert(field.Type.Key())
+				a, b := priorExtra.MapIndex(key), desiredExtra.MapIndex(key)
+				if a.IsValid() != b.IsValid() {
+					return false, nil
+				}
+				if a.IsValid() && !reflect.DeepEqual(a.Interface(), b.Interface()) {
+					return false, nil
+				}
+			}
+			continue
+		}
 		if len(index) == 0 {
 			if _, unknown := pending[tag.FieldName(field.Name)]; unknown {
 				continue

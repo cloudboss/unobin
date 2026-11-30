@@ -663,7 +663,11 @@ func (e *Executor) preparePriorDataInstance(
 				blameLibrary(err, node.Alias)
 				return nil, diagnostic.Context("read", err)
 			}
-			return newEvaluatedValue(mapify(result))
+			outputs, err := mapify(result)
+			if err != nil {
+				return nil, fmt.Errorf("convert outputs: %w", err)
+			}
+			return newEvaluatedValue(outputs)
 		},
 	)
 	if err != nil {

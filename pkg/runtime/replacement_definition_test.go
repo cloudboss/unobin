@@ -542,3 +542,37 @@ func TestResourceDefinitionRejectsInterfaceOutput(t *testing.T) {
 	]{SchemaVersion: 1})
 	require.ErrorContains(t, err, "resource outputs must be a pointer to a struct")
 }
+
+func TestKnownRemainderInputsEqual(t *testing.T) {
+	type Input struct {
+		Name  string         `ub:"name"`
+		Extra map[string]any `ub:",remain"`
+	}
+	definition := resolvedResourceDefinition[Input, struct{}, NoConfig]{}
+	prior := Input{Name: "n", Extra: map[string]any{"known": int64(1), "pending": "old"}}
+	desired := Input{Name: "n", Extra: map[string]any{"known": int64(2)}}
+	pending := map[string][]string{"pending": {"resource.other.id"}}
+	equal, err := definition.knownInputsEqual(prior, desired, pending)
+	require.NoError(t, err)
+	require.False(t, equal)
+	desired.Extra["known"] = int64(1)
+	equal, err = definition.knownInputsEqual(prior, desired, pending)
+	require.NoError(t, err)
+	require.True(t, equal)
+	field := InputField(func(v *Input) *map[string]any { return &v.Extra })
+	_, err = resolveInputField[Input](field)
+	require.ErrorContains(t, err, "remainder storage")
+}
+
+func TestOutputRemainderInputCollision(t *testing.T) {
+	require.NoError(t, validateTypedOutput[struct{}](any(nil)))
+	type Input struct {
+		Name string `ub:"name"`
+	}
+	type Output struct {
+		Extra map[string]any `ub:",remain"`
+	}
+	err := validateTypedOutput[Input](Output{Extra: map[string]any{"name": "collision"}})
+	require.ErrorContains(t, err, "declared input")
+	require.NoError(t, validateTypedOutput[Input](Output{Extra: map[string]any{"other": true}}))
+}

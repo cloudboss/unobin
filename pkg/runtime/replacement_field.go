@@ -406,6 +406,10 @@ func collectFieldCandidates(
 				fieldRejection = fmt.Sprintf(
 					"unexported field %q", strings.Join(fieldPath, "."),
 				)
+			case tag.Remain:
+				fieldRejection = fmt.Sprintf(
+					"remainder storage field %q cannot be selected", strings.Join(fieldPath, "."),
+				)
 			case tag.Skip:
 				fieldRejection = fmt.Sprintf(
 					"ignored field %q", strings.Join(fieldPath, "."),
@@ -531,6 +535,13 @@ func structValueSchema(t reflect.Type, visiting map[reflect.Type]bool) (string, 
 	defer delete(visiting, t)
 
 	var schema strings.Builder
+	metadata, err := ub.ObjectMetadata(t)
+	if err != nil {
+		return "", err
+	}
+	if metadata.Remain >= 0 {
+		schema.WriteString("open")
+	}
 	schema.WriteString("object{")
 	names := map[string]bool{}
 	for field := range t.Fields() {
@@ -538,7 +549,7 @@ func structValueSchema(t reflect.Type, visiting map[reflect.Type]bool) (string, 
 			continue
 		}
 		tag := ub.ParseTag(field.Tag.Get("ub"))
-		if tag.Skip {
+		if tag.Skip || tag.Remain {
 			continue
 		}
 		name := tag.FieldName(field.Name)
@@ -555,7 +566,7 @@ func structValueSchema(t reflect.Type, visiting map[reflect.Type]bool) (string, 
 		}
 		fmt.Fprintf(&schema, "%d:%s=%s;", len(name), name, value)
 	}
-	if len(names) == 0 {
+	if len(names) == 0 && metadata.Remain < 0 {
 		return "", fmt.Errorf("unsupported type %s", t)
 	}
 	schema.WriteByte('}')

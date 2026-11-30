@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"reflect"
 	"slices"
 	"strings"
@@ -138,7 +139,11 @@ func (e *Executor) configurationProjectionFor(
 		}
 		return &proj, nil
 	}
-	return state.ProjectPublicMap(mapify(emptyDecodedConfig(e.librariesFor(n)[n.Alias])))
+	value, err := mapify(emptyDecodedConfig(e.librariesFor(n)[n.Alias]))
+	if err != nil {
+		return nil, fmt.Errorf("configuration: %w", err)
+	}
+	return state.ProjectPublicMap(value)
 }
 
 func compareConfigurationProjections(planned, actual *state.Projection) error {
@@ -1093,22 +1098,19 @@ func getOrCreate(m map[string]any, key string) map[string]any {
 // like time.Duration come back as int64 rather than leaking their
 // Go-specific stringer through the renderer. Maps pass through; nil
 // yields nil; anything else (non-struct, non-map) yields nil.
-func mapify(v any) map[string]any {
-	if v == nil {
-		return nil
+func mapify(v any) (map[string]any, error) {
+	value, err := canonicalize(reflect.ValueOf(v))
+	if err != nil {
+		return nil, err
 	}
-	if m, ok := v.(map[string]any); ok {
-		return m
+	if value == nil {
+		return nil, nil
 	}
-	rv := reflect.ValueOf(v)
-	if rv.Kind() == reflect.Pointer {
-		rv = rv.Elem()
+	m, ok := value.(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("output must be an object, got %T", v)
 	}
-	if rv.Kind() != reflect.Struct {
-		return nil
-	}
-	m, _ := canonicalize(rv).(map[string]any)
-	return m
+	return m, nil
 }
 
 // ubFieldKey returns the map key for a struct field under the ub tag
@@ -1129,61 +1131,84 @@ func ubFieldKey(field reflect.StructField) (key string, skip bool) {
 // fresh from a library struct or back out of the state encoder. A
 // named numeric type such as time.Duration normalizes to its
 // underlying int64 (nanoseconds, in Duration's case).
-func canonicalize(v reflect.Value) any {
+func canonicalize(v reflect.Value) (any, error) {
+	if !v.IsValid() {
+		return nil, nil
+	}
 	switch v.Kind() {
 	case reflect.Bool:
-		return v.Bool()
+		return v.Bool(), nil
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-		return v.Int()
+		return v.Int(), nil
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-		return int64(v.Uint())
+		if v.Uint() > math.MaxInt64 {
+			return nil, fmt.Errorf("%s exceeds runtime integer range", v.Type())
+		}
+		return int64(v.Uint()), nil
 	case reflect.Float32, reflect.Float64:
-		return v.Float()
+		return v.Float(), nil
 	case reflect.String:
-		return v.String()
+		return v.String(), nil
+	case reflect.Interface, reflect.Pointer:
+		if v.IsNil() {
+			return nil, nil
+		}
+		return canonicalize(v.Elem())
 	case reflect.Slice, reflect.Array:
 		out := make([]any, v.Len())
-		for i := 0; i < v.Len(); i++ {
-			out[i] = canonicalize(v.Index(i))
+		for i := range v.Len() {
+			value, err := canonicalize(v.Index(i))
+			if err != nil {
+				return nil, fmt.Errorf("[%d]: %w", i, err)
+			}
+			out[i] = value
 		}
-		return out
+		return out, nil
 	case reflect.Map:
+		if v.Type().Key().Kind() != reflect.String {
+			return nil, fmt.Errorf("map key must be string")
+		}
 		out := make(map[string]any, v.Len())
 		iter := v.MapRange()
 		for iter.Next() {
-			k := iter.Key()
-			if k.Kind() != reflect.String {
-				continue
+			value, err := canonicalize(iter.Value())
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", iter.Key().String(), err)
 			}
-			out[k.String()] = canonicalize(iter.Value())
+			out[iter.Key().String()] = value
 		}
-		return out
-	case reflect.Interface, reflect.Pointer:
-		if v.IsNil() {
-			return nil
-		}
-		return canonicalize(v.Elem())
+		return out, nil
 	case reflect.Struct:
-		// A timestamp canonicalizes to the same text encoding/json
-		// writes, so a value compares equal whether it came fresh from
-		// a library or back out of a plan or state file.
 		if t, ok := v.Interface().(time.Time); ok {
-			return t.Format(time.RFC3339Nano)
+			return t.Format(time.RFC3339Nano), nil
 		}
-		rt := v.Type()
-		out := make(map[string]any, rt.NumField())
-		for i := range rt.NumField() {
-			field := rt.Field(i)
-			if !field.IsExported() {
-				continue
-			}
-			name, skip := ubFieldKey(field)
-			if skip {
-				continue
-			}
-			out[name] = canonicalize(v.Field(i))
+		metadata, err := ub.ObjectMetadata(v.Type())
+		if err != nil {
+			return nil, err
 		}
-		return out
+		out := make(map[string]any, len(metadata.Fields))
+		for name, i := range metadata.Fields {
+			value, err := canonicalize(v.Field(i))
+			if err != nil {
+				return nil, fmt.Errorf("%s.%s: %w", v.Type(), name, err)
+			}
+			out[name] = value
+		}
+		if metadata.Remain >= 0 {
+			iter := v.Field(metadata.Remain).MapRange()
+			for iter.Next() {
+				name := iter.Key().String()
+				if _, ok := metadata.Fields[name]; ok {
+					return nil, fmt.Errorf("%s: remainder key %q conflicts with declared field", v.Type(), name)
+				}
+				value, err := canonicalize(iter.Value())
+				if err != nil {
+					return nil, fmt.Errorf("%s.%s: %w", v.Type(), name, err)
+				}
+				out[name] = value
+			}
+		}
+		return out, nil
 	}
-	return v.Interface()
+	return nil, fmt.Errorf("cannot convert %s to runtime value", v.Type())
 }

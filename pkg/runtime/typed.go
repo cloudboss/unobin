@@ -233,7 +233,10 @@ func (typedResourceReg[T, Out, Config, PT]) Create(
 	if err != nil {
 		return nil, err
 	}
-	return result, validateResourceOutput(result)
+	if err := validateResourceOutput(result); err != nil {
+		return nil, err
+	}
+	return result, validateTypedOutput[T](result)
 }
 
 func (typedResourceReg[T, Out, Config, PT]) Read(
@@ -253,7 +256,10 @@ func (typedResourceReg[T, Out, Config, PT]) Read(
 	if err != nil {
 		return nil, err
 	}
-	return result, validateResourceOutput(result)
+	if err := validateResourceOutput(result); err != nil {
+		return nil, err
+	}
+	return result, validateTypedOutput[T](result)
 }
 
 func (typedResourceReg[T, Out, Config, PT]) Update(
@@ -273,7 +279,10 @@ func (typedResourceReg[T, Out, Config, PT]) Update(
 	if err != nil {
 		return nil, err
 	}
-	return result, validateResourceOutput(result)
+	if err := validateResourceOutput(result); err != nil {
+		return nil, err
+	}
+	return result, validateTypedOutput[T](result)
 }
 
 func (r typedResourceReg[T, Out, Config, PT]) ValidateInputs(
@@ -439,9 +448,13 @@ func (typedActionReg[T, Out, Config, PT]) Run(
 	if err != nil {
 		return nil, err
 	}
-	return guard("running this action", false, func() (Out, error) {
+	result, err := guard("running this action", false, func() (Out, error) {
 		return PT(receiver.(*T)).Run(ctx, config)
 	})
+	if err != nil {
+		return nil, err
+	}
+	return result, validateTypedOutput[T](result)
 }
 
 func (typedActionReg[T, Out, Config, PT]) OutputType() reflect.Type {
@@ -467,9 +480,13 @@ func (typedDataSourceReg[T, Out, Config, PT]) Read(
 	if err != nil {
 		return nil, err
 	}
-	return guard("reading this data source", false, func() (Out, error) {
+	result, err := guard("reading this data source", false, func() (Out, error) {
 		return PT(receiver.(*T)).Read(ctx, config)
 	})
+	if err != nil {
+		return nil, err
+	}
+	return result, validateTypedOutput[T](result)
 }
 
 func (typedDataSourceReg[T, Out, Config, PT]) OutputType() reflect.Type {
@@ -606,4 +623,61 @@ func rejectNonpersistentTagRegistration[In, Out any]() {
 			panic(err)
 		}
 	}
+}
+
+func validateTypedOutput[In, Out any](output Out) error {
+	if err := ub.ValidateObjects(reflect.TypeFor[Out]()); err != nil {
+		return err
+	}
+	if _, err := mapify(output); err != nil {
+		return err
+	}
+	value := reflect.ValueOf(output)
+	for value.IsValid() && value.Kind() == reflect.Pointer {
+		if value.IsNil() {
+			return nil
+		}
+		value = value.Elem()
+	}
+	if !value.IsValid() || value.Kind() != reflect.Struct {
+		return nil
+	}
+	metadata, err := ub.ObjectMetadata(value.Type())
+	if err != nil {
+		return err
+	}
+	if metadata.Remain < 0 {
+		return nil
+	}
+	input := reflect.TypeFor[In]()
+	for input.Kind() == reflect.Pointer {
+		input = input.Elem()
+	}
+	if input.Kind() != reflect.Struct {
+		return nil
+	}
+	inputs, err := ub.ObjectMetadata(input)
+	if err != nil {
+		return err
+	}
+	iter := value.Field(metadata.Remain).MapRange()
+	for iter.Next() {
+		name := iter.Key().String()
+		if _, declared := inputs.Fields[name]; declared {
+			return fmt.Errorf("output remainder key %q conflicts with declared input", name)
+		}
+	}
+	return nil
+}
+
+func (typedResourceReg[T, Out, Config, PT]) inputType() reflect.Type {
+	return reflect.TypeFor[T]()
+}
+
+func (typedActionReg[T, Out, Config, PT]) inputType() reflect.Type {
+	return reflect.TypeFor[T]()
+}
+
+func (typedDataSourceReg[T, Out, Config, PT]) inputType() reflect.Type {
+	return reflect.TypeFor[T]()
 }

@@ -191,7 +191,11 @@ func (r *countingResource) Read(
 ) (*countingResourceOutput, error) {
 	atomic.AddInt64(&r.counters.reads, 1)
 	if r.counters.readFn != nil {
-		value, err := r.counters.readFn(mapify(prior.Outputs))
+		outputs, err := mapify(prior.Outputs)
+		if err != nil {
+			return nil, err
+		}
+		value, err := r.counters.readFn(outputs)
 		if err != nil {
 			return nil, err
 		}
@@ -334,7 +338,11 @@ func (r *migratingCountingResource) Read(
 ) (*migratedCountingOutput, error) {
 	atomic.AddInt64(&r.counters.reads, 1)
 	if r.counters.readFn != nil {
-		value, err := r.counters.readFn(mapify(prior.Outputs))
+		outputs, err := mapify(prior.Outputs)
+		if err != nil {
+			return nil, err
+		}
+		value, err := r.counters.readFn(outputs)
 		if err != nil {
 			return nil, err
 		}
@@ -406,7 +414,11 @@ func (r *inputMigratingResource) Read(
 ) (*migratedCountingOutput, error) {
 	atomic.AddInt64(&r.counters.reads, 1)
 	if r.counters.readFn != nil {
-		value, err := r.counters.readFn(mapify(prior.Outputs))
+		outputs, err := mapify(prior.Outputs)
+		if err != nil {
+			return nil, err
+		}
+		value, err := r.counters.readFn(outputs)
 		if err != nil {
 			return nil, err
 		}
@@ -1250,4 +1262,33 @@ func TestMergeAttrs(t *testing.T) {
 			require.Equal(t, tt.want, mergeAttrs(tt.inputs, tt.outputs))
 		})
 	}
+}
+
+func testMapify(t *testing.T, value any) map[string]any {
+	t.Helper()
+	out, err := mapify(value)
+	require.NoError(t, err)
+	return out
+}
+
+func TestMapifyOpenObjects(t *testing.T) {
+	type Manifest struct {
+		Kind  string         `ub:"kind"`
+		Extra map[string]any `ub:",remain"`
+	}
+	input := Manifest{Kind: "ConfigMap", Extra: map[string]any{
+		"data": map[string]any{"n": int64(9007199254740993)}, "nil": nil,
+	}}
+	got, err := mapify(input)
+	require.NoError(t, err)
+	require.Equal(t, map[string]any{
+		"kind": "ConfigMap", "data": map[string]any{"n": int64(9007199254740993)}, "nil": nil,
+	}, got)
+	got["data"].(map[string]any)["n"] = int64(1)
+	require.Equal(t, int64(9007199254740993), input.Extra["data"].(map[string]any)["n"])
+	input.Extra["kind"] = "collision"
+	_, err = mapify(input)
+	require.ErrorContains(t, err, "kind")
+	_, err = mapify(map[string]any{"large": ^uint64(0)})
+	require.ErrorContains(t, err, "integer range")
 }
