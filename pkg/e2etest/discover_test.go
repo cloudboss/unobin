@@ -31,7 +31,8 @@ func TestDiscoverCases(t *testing.T) {
 				"name": "validate",
 				"args": ["validate", "-c", "stacks/dev.ub"],
 				"stdout": "want/validate.stdout",
-				"stderr": "want/validate.stderr"
+				"stderr": "want/validate.stderr",
+				"waitFiles": ["work/graph.json"]
 			}
 		],
 		"files": [
@@ -80,6 +81,7 @@ func TestDiscoverCases(t *testing.T) {
 	assert.Equal(t, "want/version.stdout", cases[0].Commands[0].Stdout)
 
 	beta := cases[1]
+	assert.Equal(t, []string{"work/graph.json"}, beta.Commands[0].WaitFiles)
 	assert.Equal(t, "example.com/unobin/e2e/beta", beta.LibraryPath)
 	assert.True(t, beta.Build)
 	assert.True(t, beta.Deterministic)
@@ -204,6 +206,17 @@ func TestDiscoverCasesRejectsBadPaths(t *testing.T) {
 				]
 			}`,
 			want: "commands[0].name is required",
+		},
+		{
+			name: "parent wait file",
+			content: `{
+				"name": "bad",
+				"factoryPath": "src",
+				"commands": [
+					{ "name": "apply", "waitFiles": ["../graph.json"] }
+				]
+			}`,
+			want: "commands[0].waitFiles[0] must stay under the case directory",
 		},
 		{
 			name: "empty exclusion path",

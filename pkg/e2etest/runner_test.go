@@ -1,14 +1,60 @@
 package e2etest
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
+
+func TestCommandRunnerWaitsForPublishedFiles(t *testing.T) {
+	workspace := t.TempDir()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- waitForCommandFiles(ctx, workspace, []string{"graph.json"}) }()
+	select {
+	case err := <-done:
+		t.Fatalf("returned before graph publication: %v", err)
+	case <-time.After(20 * time.Millisecond):
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(workspace, "graph.tmp"), []byte("graph"), 0o600))
+	require.NoError(t, os.Rename(
+		filepath.Join(workspace, "graph.tmp"), filepath.Join(workspace, "graph.json"),
+	))
+	require.NoError(t, <-done)
+}
+
+func TestCommandRunnerReportsUnpublishedFiles(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	err := waitForCommandFiles(ctx, t.TempDir(), []string{"graph.json"})
+	require.ErrorIs(t, err, context.Canceled)
+	require.ErrorContains(t, err, "graph.json")
+}
+
+func TestCommandRunnerRejectsInvalidWaitFiles(t *testing.T) {
+	for _, path := range []string{"../graph.json", "."} {
+		t.Run(path, func(t *testing.T) {
+			err := waitForCommandFiles(t.Context(), t.TempDir(), []string{path})
+			require.Error(t, err)
+		})
+	}
+}
+
+func TestCommandRunnerAcceptsPublishedFiles(t *testing.T) {
+	workspace := t.TempDir()
+	writeText(t, filepath.Join(workspace, "graph.json"), "graph")
+	writeText(t, filepath.Join(workspace, "events.json"), "events")
+	require.NoError(t, waitForCommandFiles(t.Context(), workspace, nil))
+	require.NoError(t, waitForCommandFiles(t.Context(), workspace,
+		[]string{"graph.json", "events.json"}))
+}
 
 func TestCommandRunnerCopiesWorkspaceAndCapturesOutput(t *testing.T) {
 	caseDir := t.TempDir()

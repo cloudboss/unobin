@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"sort"
 	"testing"
+	"time"
 )
 
 func copyCaseToWorkspace(t testing.TB, caseDir string) string {
@@ -102,6 +103,9 @@ func runCommand(
 		Stderr: stderr.String(),
 	}
 	if runErr == nil {
+		if err := waitForCommandFiles(ctx, workspace, cmd.WaitFiles); err != nil {
+			return result, fmt.Errorf("run %s: %w", cmd.Name, err)
+		}
 		return result, nil
 	}
 	var exitErr *exec.ExitError
@@ -110,6 +114,39 @@ func runCommand(
 		return result, nil
 	}
 	return result, fmt.Errorf("run %s: %w", cmd.Name, runErr)
+}
+
+func waitForCommandFiles(ctx context.Context, workspace string, files []string) error {
+	if len(files) == 0 {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for _, path := range files {
+		if err := checkRelPath("waitFiles", path); err != nil {
+			return err
+		}
+		for {
+			info, err := os.Stat(filepath.Join(workspace, filepath.FromSlash(path)))
+			if err == nil {
+				if !info.Mode().IsRegular() {
+					return fmt.Errorf("wait for %s: not a regular file", path)
+				}
+				break
+			}
+			if !os.IsNotExist(err) {
+				return err
+			}
+			select {
+			case <-ctx.Done():
+				return fmt.Errorf("wait for %s: %w", path, ctx.Err())
+			case <-ticker.C:
+			}
+		}
+	}
+	return nil
 }
 
 func commandDir(workspace, rel string) (string, error) {

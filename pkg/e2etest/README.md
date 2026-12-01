@@ -227,6 +227,19 @@ Compare complete stdout and stderr. Do not use substring assertions when a whole
 file golden can describe the behavior. Empty output may omit the golden path.
 When `-update` is active, empty goldens are removed.
 
+For commands that start a separate process, set `waitFiles` to workspace-relative
+paths that the process publishes when done. The harness waits up to 30 seconds
+after the command succeeds, or until the test context ends. Publish each file
+with an atomic rename so comparison starts after the contents are complete.
+
+```json
+{
+  "name": "apply-ui",
+  "args": ["apply", "--ui", "plan.ubp"],
+  "waitFiles": ["run-view-graph.json"]
+}
+```
+
 Files are compared through `files`:
 
 ```json

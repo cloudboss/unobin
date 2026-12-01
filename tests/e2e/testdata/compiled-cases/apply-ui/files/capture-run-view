@@ -28,9 +28,11 @@ def main():
     if graph is None:
         raise SystemExit("no graph frame")
     graph["seq"] = "<seq>"
-    with open(out, "w", encoding="utf-8") as f:
+    temporary = out + ".tmp"
+    with open(temporary, "w", encoding="utf-8") as f:
         json.dump(graph, f, indent=2, sort_keys=True)
         f.write("\n")
+    os.replace(temporary, out)
 
 
 if __name__ == "__main__":

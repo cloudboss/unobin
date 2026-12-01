@@ -98,6 +98,7 @@ type Command struct {
 	ExitCode        int               `json:"exitCode"`
 	SkipPin         bool              `json:"skipPin"`
 	TamperPlanFiles []string          `json:"tamperPlanFiles"`
+	WaitFiles       []string          `json:"waitFiles"`
 }
 
 // FileCheck describes a file compared to a golden.
@@ -464,6 +465,11 @@ func validateCommands(commands []Command) error {
 		for j, path := range cmd.TamperPlanFiles {
 			field := fmt.Sprintf("%s.tamperPlanFiles[%d]", prefix, j)
 			if err := checkRelPath(field, path); err != nil {
+				return err
+			}
+		}
+		for j, path := range cmd.WaitFiles {
+			if err := checkRelPath(fmt.Sprintf("%s.waitFiles[%d]", prefix, j), path); err != nil {
 				return err
 			}
 		}
