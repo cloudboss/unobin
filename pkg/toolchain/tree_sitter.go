@@ -4,8 +4,13 @@ import (
 	"compress/gzip"
 	"fmt"
 	"io"
+	"maps"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
 
 	"github.com/cloudboss/cachedeps"
 )
@@ -44,7 +49,7 @@ func EnsureTreeSitter(out io.Writer) (string, error) {
 
 func ensureGzipDependency(cache *cachedeps.Cache, dep cachedeps.Dependency) (string, error) {
 	return ensureDependency(cache, dep, func() (string, error) {
-		archive, err := cache.Ensure(dep)
+		archive, err := ensureDownload(cache, dep)
 		if err != nil {
 			return "", err
 		}
@@ -86,4 +91,25 @@ func ensureGzipDependency(cache *cachedeps.Cache, dep cachedeps.Dependency) (str
 		}
 		return executable, nil
 	})
+}
+
+func ensureDownload(cache *cachedeps.Cache, dep cachedeps.Dependency) (string, error) {
+	dep.URLs = maps.Clone(dep.URLs)
+	for attempt := 0; ; attempt++ {
+		path, err := cache.Ensure(dep)
+		if err == nil || attempt == 2 || !strings.HasSuffix(err.Error(), ": HTTP 618") {
+			return path, err
+		}
+		// Request a fresh redirect when a cached signed download URL has expired.
+		for platform, rawURL := range dep.URLs {
+			parsed, err := url.Parse(rawURL)
+			if err != nil {
+				return "", err
+			}
+			query := parsed.Query()
+			query.Set("unobin-download", strconv.FormatInt(time.Now().UnixNano(), 10))
+			parsed.RawQuery = query.Encode()
+			dep.URLs[platform] = parsed.String()
+		}
+	}
 }

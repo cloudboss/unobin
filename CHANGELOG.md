@@ -4,6 +4,10 @@ This changelog starts with v0.11.1. Earlier releases are listed in the [reposito
 
 ## [Unreleased]
 
+### Fixed
+
+- Refresh expired Tree-sitter download redirects after HTTP 618 failures in CI.
+
 ## [0.14.0] - 2026-11-30
 
 ### Added

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -18,6 +19,49 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestEnsureGzipDependencyRefreshesExpiredRedirect(t *testing.T) {
+	setTestCacheRoot(t)
+	var compressed bytes.Buffer
+	writer := gzip.NewWriter(&compressed)
+	_, err := writer.Write([]byte("standalone executable"))
+	require.NoError(t, err)
+	require.NoError(t, writer.Close())
+	var requests []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests = append(requests, r.URL.String())
+		switch {
+		case r.URL.Path == "/expired":
+			w.WriteHeader(618)
+		case r.URL.Query().Get("unobin-download") == "":
+			http.Redirect(w, r, "/expired", http.StatusFound)
+		default:
+			assert.Equal(t, "1", r.URL.Query().Get("download"))
+			_, err := w.Write(compressed.Bytes())
+			assert.NoError(t, err)
+		}
+	}))
+	defer server.Close()
+	dep := cachedeps.Dependency{
+		Name: "cli.gz", Version: "expired", Format: cachedeps.Binary,
+		URLs: map[cachedeps.Platform]string{
+			{OS: runtime.GOOS, Arch: runtime.GOARCH}: server.URL + "?download=1",
+		},
+	}
+	cache := cachedeps.New("tools")
+	path, err := ensureGzipDependency(cache, dep)
+	require.NoError(t, err)
+	body, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, "standalone executable", string(body))
+	server.Close()
+	require.Len(t, requests, 3)
+	assert.Equal(t, []string{"/?download=1", "/expired"}, requests[:2])
+	assert.True(t, strings.HasPrefix(requests[2], "/?download=1&unobin-download="))
+	assert.Equal(t, server.URL+"?download=1", dep.URLs[cachedeps.Platform{
+		OS: runtime.GOOS, Arch: runtime.GOARCH,
+	}])
+}
 
 func TestEnsureGzipDependency(t *testing.T) {
 	setTestCacheRoot(t)
@@ -50,6 +94,52 @@ func TestEnsureGzipDependency(t *testing.T) {
 	cached, err := ensureGzipDependency(cache, dep)
 	require.NoError(t, err)
 	assert.Equal(t, path, cached)
+}
+
+func TestEnsureDownloadStopsRetrying(t *testing.T) {
+	tests := []struct {
+		name     string
+		status   int
+		checksum string
+		attempts int
+		want     string
+	}{
+		{name: "missing", status: 404, attempts: 1, want: "HTTP 404"},
+		{name: "expired", status: 618, attempts: 3, want: "HTTP 618"},
+		{
+			name: "checksum after refresh", status: 200, checksum: strings.Repeat("0", 64),
+			attempts: 2, want: "checksum mismatch",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			setTestCacheRoot(t)
+			attempts := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				attempts++
+				if tt.checksum != "" && attempts == 1 {
+					w.WriteHeader(618)
+					return
+				}
+				w.WriteHeader(tt.status)
+				_, err := w.Write([]byte("download"))
+				assert.NoError(t, err)
+			}))
+			defer server.Close()
+			platform := cachedeps.Platform{OS: runtime.GOOS, Arch: runtime.GOARCH}
+			dep := cachedeps.Dependency{
+				Name: "cli", Format: cachedeps.Binary,
+				URLs: map[cachedeps.Platform]string{platform: server.URL},
+			}
+			if tt.checksum != "" {
+				dep.SHA256 = map[cachedeps.Platform]string{platform: tt.checksum}
+			}
+			_, err := ensureDownload(cachedeps.New("tools"), dep)
+			require.ErrorContains(t, err, tt.want)
+			server.Close()
+			assert.Equal(t, tt.attempts, attempts)
+		})
+	}
 }
 
 func TestEnsureGzipDependencyRejectsInvalidArchive(t *testing.T) {
