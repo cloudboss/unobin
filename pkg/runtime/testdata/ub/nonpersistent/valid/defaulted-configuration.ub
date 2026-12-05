@@ -1,0 +1,18 @@
+inputs: {
+  clear: { type: boolean }
+}
+
+data-sources: {
+  session: auth.lookup { key: 'k' }
+}
+
+library-configs: {
+  example: {
+    session: if input.clear then { endpoint: null } else {}
+    token:   data-source.session.secret
+  }
+}
+
+resources: {
+  item: example.item { name: 'one' }
+}

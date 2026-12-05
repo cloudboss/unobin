@@ -27,11 +27,16 @@ func evaluateBody(body lang.Expr, scope *EvalContext) (*evaluatedValue, error) {
 	return objectEvaluatedValue(members), nil
 }
 
-func evaluateConfiguration(body lang.Expr, scope *EvalContext) (*evaluatedValue, error) {
+func evaluateConfiguration(
+	body lang.Expr, scope *EvalContext, lib *Library,
+) (*evaluatedValue, error) {
+	var value *evaluatedValue
+	var err error
 	if _, ok := body.(*lang.ObjectLit); ok {
-		return evaluateBody(body, scope)
+		value, err = evaluateBody(body, scope)
+	} else {
+		value, err = evaluate(body, scope)
 	}
-	value, err := evaluate(body, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -39,7 +44,7 @@ func evaluateConfiguration(body lang.Expr, scope *EvalContext) (*evaluatedValue,
 		return nil, fmt.Errorf("configuration body must evaluate to an object, got %s",
 			evaluatedTypeMessage(value))
 	}
-	return value, nil
+	return configurationWithDefaults(lib, value)
 }
 
 func seedScopeValue(

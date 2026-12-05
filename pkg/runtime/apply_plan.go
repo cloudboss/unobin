@@ -236,12 +236,12 @@ func (e *Executor) applyConfigNode(rs *runState, step *PlanStep, node *Node) err
 		rs.mu.Unlock()
 		return diagnostic.Context(step.Address, err)
 	}
-	value, err := evaluateConfiguration(node.Body, scope)
+	lib, ok := e.librariesFor(node)[node.Alias]
+	value, err := evaluateConfiguration(node.Body, scope, lib)
 	rs.mu.Unlock()
 	if err != nil {
 		return diagnostic.Context(step.Address, err)
 	}
-	lib, ok := e.librariesFor(node)[node.Alias]
 	if !ok || lib.Configuration == nil {
 		return fmt.Errorf("%s: library %q declares no configuration",
 			step.Address, node.Alias)

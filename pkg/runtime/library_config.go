@@ -15,12 +15,24 @@ import (
 )
 
 func decodeLibraryConfig(lib *Library, raw map[string]any) (any, error) {
-	return decodeLibraryConfigWith(lib, raw, nil, nil)
+	value, err := newEvaluatedValue(raw)
+	if err != nil {
+		return nil, err
+	}
+	value, err = configurationWithDefaults(lib, value)
+	if err != nil {
+		return nil, err
+	}
+	values, err := value.ordinaryMap()
+	if err != nil {
+		return nil, err
+	}
+	return decodeLibraryConfigWith(lib, values, nil, nil)
 }
 
 func decodeLibraryConfigWith(
 	lib *Library,
-	raw map[string]any,
+	values map[string]any,
 	resolve func(map[string]any) (map[string]any, error),
 	assetCache *asset.Cache,
 ) (any, error) {
@@ -30,11 +42,7 @@ func decodeLibraryConfigWith(
 	if err := validateNonpersistentConfigurationAPI(lib); err != nil {
 		return nil, err
 	}
-	values := cloneConfigMap(raw)
 	if schema := lib.Schema; schema != nil && schema.HasConfiguration {
-		if err := applyConfigDefaults(values, schema.ConfigurationDefaults); err != nil {
-			return nil, err
-		}
 		if len(schema.ConfigurationFields) > 0 {
 			if err := checkConfigObject(schema.ConfigurationFields, values, schema); err != nil {
 				return nil, err
@@ -58,52 +66,55 @@ func decodeLibraryConfigWith(
 	return decoded, nil
 }
 
-func applyConfigDefaults(values map[string]any, specs []lang.DefaultSpec) error {
-	for _, spec := range specs {
-		if spec.Optional {
-			continue
-		}
+func configurationWithDefaults(lib *Library, value *evaluatedValue) (*evaluatedValue, error) {
+	if lib == nil || lib.Schema == nil || !lib.Schema.HasConfiguration {
+		return value, nil
+	}
+	for _, spec := range lib.Schema.ConfigurationDefaults {
 		path, ok := strings.CutPrefix(spec.Field, "input.")
-		if !ok || path == "" {
+		if spec.Optional || !ok || path == "" {
 			continue
 		}
 		expr, err := lang.ParseExpr("default", []byte(spec.Value))
 		if err != nil {
-			return fmt.Errorf("field %q: invalid default: %v", path, err)
+			return nil, fmt.Errorf("field %q: invalid default: %w", path, err)
 		}
-		value, err := Eval(expr, &EvalContext{})
+		def, err := evaluate(expr, &EvalContext{})
 		if err != nil {
-			return fmt.Errorf("field %q: invalid default: %v", path, err)
+			return nil, fmt.Errorf("field %q: invalid default: %w", path, err)
 		}
-		setConfigDefault(values, strings.Split(path, "."), value)
+		value = withConfigDefault(value, strings.Split(path, "."), def)
 	}
-	return nil
+	return value, nil
 }
 
-func setConfigDefault(values map[string]any, path []string, value any) {
-	if len(path) == 0 {
-		return
+func withConfigDefault(object *evaluatedValue, path []string, def *evaluatedValue) *evaluatedValue {
+	if object.kind != valueObject || object.pendingDomain {
+		return object
 	}
-	target := values
-	for _, parent := range path[:len(path)-1] {
-		child, ok := target[parent]
-		if !ok {
-			next := map[string]any{}
-			target[parent] = next
-			target = next
-			continue
+	key := path[0]
+	child, exists := object.members[key]
+	if len(path) == 1 {
+		if exists {
+			return object
 		}
-		next, ok := child.(map[string]any)
-		if !ok {
-			return
+		child = def
+	} else {
+		if !exists {
+			child = objectEvaluatedValue(nil)
 		}
-		target = next
+		updated := withConfigDefault(child, path[1:], def)
+		if updated == child {
+			return object
+		}
+		child = updated
 	}
-	leaf := path[len(path)-1]
-	if _, ok := target[leaf]; ok {
-		return
-	}
-	target[leaf] = value
+
+	result := *object
+	result.members = make(map[string]*evaluatedValue, len(object.members)+1)
+	maps.Copy(result.members, object.members)
+	result.members[key] = child
+	return &result
 }
 
 func checkConfigObject(
@@ -269,26 +280,4 @@ func checkConfigConstraints(
 		return errs.Err()
 	}
 	return nil
-}
-
-func cloneConfigMap(in map[string]any) map[string]any {
-	out := make(map[string]any, len(in))
-	for key, value := range in {
-		out[key] = cloneConfigValue(value)
-	}
-	return out
-}
-
-func cloneConfigValue(value any) any {
-	switch v := value.(type) {
-	case map[string]any:
-		return cloneConfigMap(v)
-	case []any:
-		out := make([]any, len(v))
-		for i, item := range v {
-			out[i] = cloneConfigValue(item)
-		}
-		return out
-	}
-	return value
 }

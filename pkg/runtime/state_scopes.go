@@ -220,11 +220,11 @@ func (e *Executor) scopeConfigurationNodes(owner string, boundary *Node) []*Node
 
 func (e *Executor) seedPriorConfigNode(rs *runState, node *Node, scope *EvalContext) error {
 	rs.operation.markPriorConfigurationBinding(node.Address)
-	value, err := evaluateConfiguration(node.Body, scope)
+	library := scope.Libraries[node.Alias]
+	value, err := evaluateConfiguration(node.Body, scope, library)
 	if err != nil {
 		return diagnostic.Context(node.Address, err)
 	}
-	library := scope.Libraries[node.Alias]
 	if library != nil {
 		if err := validateConfigurationNonpersistence(node.Address, library, value); err != nil {
 			return err

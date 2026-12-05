@@ -896,11 +896,11 @@ func (e *Executor) planConfigNode(rs *runState, n *Node, address string) (*PlanS
 	if err != nil {
 		return nil, err
 	}
-	value, err := evaluateConfiguration(n.Body, scope)
+	lib, ok := e.librariesFor(n)[n.Alias]
+	value, err := evaluateConfiguration(n.Body, scope, lib)
 	if err != nil {
 		return nil, diagnostic.Context(address, err)
 	}
-	lib, ok := e.librariesFor(n)[n.Alias]
 	if ok && lib != nil {
 		if err := validateConfigurationNonpersistence(address, lib, value); err != nil {
 			return nil, err

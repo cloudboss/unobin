@@ -10,13 +10,15 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/cloudboss/unobin/internal/ubtest"
+	"github.com/cloudboss/unobin/pkg/lang"
 	"github.com/cloudboss/unobin/pkg/sdk/cfg"
 	"github.com/cloudboss/unobin/pkg/sdk/state"
 )
 
 type npSessionConfig struct {
-	Name  string `ub:"name"`
-	Token string `ub:"token,allow-nonpersistent"`
+	Endpoint *string
+	Name     string `ub:"name"`
+	Token    string `ub:"token,allow-nonpersistent"`
 }
 
 type npLibraryConfig struct {
@@ -310,6 +312,61 @@ func attachNPComposite(
 			"plain":   libs["plain"],
 		},
 	}
+}
+
+func TestReplacementUsesSavedConfigurationDefaults(t *testing.T) {
+	h := &npHarness{}
+	libs := newNPLibraries(h, "1.2")
+	lib := libs["example"]
+	lib.Schema = &LibrarySchema{
+		HasConfiguration: true,
+		ConfigurationDefaults: []lang.DefaultSpec{
+			{Field: "input.session.endpoint", Value: "'cluster-a'"},
+		},
+	}
+	def := testResourceDefinition[npItem, *npItemOutput, *npLibraryConfig]()
+	def.Replace.ConfigurationFields = []AnyConfigurationField[*npLibraryConfig]{
+		ConfigurationField(func(c *npLibraryConfig) **string { return &c.Session.Endpoint }),
+	}
+	lib.Resources["item"] = MakeResourceWith(def, func() *npItem { return &npItem{state: h} })
+	store := newStateStore(t)
+	executor := func(clear bool) *Executor {
+		return buildNPExecutor(t, "defaulted-configuration", libs, store,
+			map[string]any{"clear": clear}, "data-source.session")
+	}
+	ctx := context.Background()
+	want := map[string]any{"session": map[string]any{"endpoint": "cluster-a"}}
+	initial := executor(false)
+	plan, err := initial.Plan(ctx)
+	require.NoError(t, err)
+	config := findStep(t, plan, "resource.item").Configuration
+	public, err := config.PublicMap()
+	require.NoError(t, err)
+	require.Equal(t, want, public)
+	require.Equal(t, state.ProjectionTemporary, config.Members["token"].Kind)
+	encoded, err := EncodePlan(plan)
+	require.NoError(t, err)
+	require.NotContains(t, string(encoded), "secret-")
+	_, err = planAndApplyExisting(initial, plan)
+	require.NoError(t, err)
+	require.Equal(t, new("cluster-a"), h.resourceConfigs[0].Session.Endpoint)
+	require.Contains(t, h.resourceConfigs[0].Token, "secret-")
+	snap, err := store.Current()
+	require.NoError(t, err)
+	require.Equal(t, config, snap.Find("resource.item").Configuration)
+
+	plan, err = executor(false).Plan(ctx)
+	require.NoError(t, err)
+	require.Equal(t, DecisionNoOp, findStep(t, plan, "resource.item").Decision)
+	next := executor(true)
+	plan, err = next.Plan(ctx)
+	require.NoError(t, err)
+	step := findStep(t, plan, "resource.item")
+	require.Equal(t, DecisionReplace, step.Decision)
+	require.Equal(t, []string{"session.endpoint"}, step.ReplacementReasons)
+	_, err = planAndApplyExisting(next, plan)
+	require.NoError(t, err)
+	require.Nil(t, h.resourceConfigs[1].Session.Endpoint)
 }
 
 func TestNonpersistentConsumersExcludeSecretsAndCheckPublicConfigDrift(t *testing.T) {

@@ -8,6 +8,7 @@ This changelog starts with v0.11.1. Earlier releases are listed in the [reposito
 
 - Refresh expired Tree-sitter download redirects after HTTP 618 failures in CI.
 - Wait for complete browser capture files before checking compiled UI test results.
+- Save library configuration defaults in plans and state so later plans compare against the values resources received.
 
 ## [0.14.0] - 2026-11-30
 
