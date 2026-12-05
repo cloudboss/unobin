@@ -4,6 +4,7 @@ factory: {
       type: library-config('example.com/unobin/e2elib')
       default: {
         base-dir: '.'
+        nested: {}
       }
     }
   }

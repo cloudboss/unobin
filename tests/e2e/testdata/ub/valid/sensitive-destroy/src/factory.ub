@@ -4,7 +4,7 @@ factory: {
   inputs: {
     e2e-config: {
       type: library-config('example.com/unobin/e2elib')
-      default: { base-dir: '.', event-log-path: 'events.ndjson' }
+      default: { base-dir: '.', event-log-path: 'events.ndjson', nested: {} }
     }
     values: { type: map(string) }
   }

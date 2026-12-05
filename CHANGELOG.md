@@ -4,6 +4,10 @@ This changelog starts with v0.11.1. Earlier releases are listed in the [reposito
 
 ## [Unreleased]
 
+### Changed
+
+- A default on a nested library configuration field now applies only when its parent object exists. Set the parent to `{}` to use its child defaults. An omitted optional parent stays absent, and an omitted required parent without its own default produces an error.
+
 ### Fixed
 
 - Refresh expired Tree-sitter download redirects after HTTP 618 failures in CI.

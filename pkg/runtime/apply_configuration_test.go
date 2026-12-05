@@ -369,6 +369,45 @@ func TestDecodeLibraryConfigKeepsReferenceValues(t *testing.T) {
 	require.Equal(t, []string{"x"}, got.Items)
 }
 
+func TestNestedConfigDefaultRequiresParent(t *testing.T) {
+	type configuration struct {
+		Identity *runtimeNullableConfiguration
+	}
+	ct := &cfg.ConfigurationType[*configuration]{New: func() *configuration {
+		return &configuration{}
+	}}
+	view, err := cfg.View(ct)
+	require.NoError(t, err)
+	lib := &Library{
+		Configuration: ct,
+		Schema: &LibrarySchema{
+			HasConfiguration:    true,
+			ConfigurationFields: view.Fields,
+			ConfigurationDefaults: []lang.DefaultSpec{
+				{Field: "input.identity.profile", Value: "'dev'"},
+			},
+		},
+	}
+	for _, tc := range []struct {
+		name  string
+		input map[string]any
+		want  *runtimeNullableConfiguration
+	}{
+		{"omitted parent", map[string]any{}, nil},
+		{"null parent", map[string]any{"identity": nil}, nil},
+		{"empty parent", map[string]any{"identity": map[string]any{}},
+			&runtimeNullableConfiguration{Profile: new("dev")}},
+		{"null field", map[string]any{"identity": map[string]any{"profile": nil}},
+			&runtimeNullableConfiguration{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := decodeLibraryConfig(lib, tc.input)
+			require.NoError(t, err)
+			require.Equal(t, &configuration{Identity: tc.want}, got)
+		})
+	}
+}
+
 func TestDecodeLibraryConfigAppliesNullableDefault(t *testing.T) {
 	lib := nullableConfigLibrary(nullableConfigSchema(true, nil))
 

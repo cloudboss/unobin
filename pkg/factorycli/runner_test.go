@@ -755,6 +755,42 @@ func TestBuildInputsAppliesLibraryConfigReferenceDefaults(t *testing.T) {
 	}, got)
 }
 
+func TestBuildInputsRequiresParentForNestedConfigDefault(t *testing.T) {
+	factory := ubtest.ReadValidFixture(t,
+		"testdata/ub/runtime-split", "library-config-default-factory")
+	info := testInfo(t, factory)
+	identity := typecheck.TObject([]typecheck.ObjectField{
+		{Name: "profile", Type: typecheck.TString(), Optional: true, Defaulted: true},
+	})
+	info.Libraries["core"].Schema = &runtime.LibrarySchema{
+		HasConfiguration: true,
+		ConfigurationFields: []typecheck.ObjectField{
+			{Name: "identity", Type: identity, Optional: true},
+		},
+		ConfigurationDefaults: []lang.DefaultSpec{
+			{Field: "input.identity.profile", Value: "'dev'"},
+		},
+	}
+	parsed, err := parseFactory(info)
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		input string
+		want  any
+	}{
+		{`{}`, nil},
+		{`{"identity":null}`, nil},
+		{`{"identity":{}}`, map[string]any{"profile": "dev"}},
+		{`{"identity":{"profile":null}}`, map[string]any{"profile": nil}},
+	} {
+		t.Run(tc.input, func(t *testing.T) {
+			t.Setenv("UB_INPUT_core_config", tc.input)
+			got, err := buildInputs(nil, "", parsed, info.Libraries, nil)
+			require.NoError(t, err)
+			require.Equal(t, map[string]any{"identity": tc.want}, got["core-config"])
+		})
+	}
+}
+
 func TestBuildInputsAppliesNullableLibraryConfigDefault(t *testing.T) {
 	factory := ubtest.ReadValidFixture(t,
 		"testdata/ub/runtime-split", "library-config-default-factory")

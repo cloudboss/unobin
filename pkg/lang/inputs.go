@@ -283,14 +283,7 @@ func applyDefaultValue(values map[string]any, path []string, value any) {
 	}
 	target := values
 	for _, parent := range path[:len(path)-1] {
-		child, ok := target[parent]
-		if !ok {
-			next := map[string]any{}
-			target[parent] = next
-			target = next
-			continue
-		}
-		next, ok := child.(map[string]any)
+		next, ok := target[parent].(map[string]any)
 		if !ok {
 			return
 		}

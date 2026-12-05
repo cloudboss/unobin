@@ -101,7 +101,7 @@ func withConfigDefault(object *evaluatedValue, path []string, def *evaluatedValu
 		child = def
 	} else {
 		if !exists {
-			child = objectEvaluatedValue(nil)
+			return object
 		}
 		updated := withConfigDefault(child, path[1:], def)
 		if updated == child {
