@@ -90,8 +90,7 @@ func TestHoverAssetCacheSurvivesUnrelatedEdits(t *testing.T) {
 	require.NotNil(t, before)
 	require.Len(t, cache.assetSets, 1)
 
-	edited := strings.Replace(source, "locals: {", "locals: {  ", 1)
-	require.NotEqual(t, source, edited)
+	edited := "\n\n" + source
 	after, rpcErr := HoverForText(path, edited, positionInText(edited, "asset.file", "file"), cache)
 	require.Nil(t, rpcErr)
 	require.NotNil(t, after)
