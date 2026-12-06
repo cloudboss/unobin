@@ -165,7 +165,7 @@ func (s *Store) Write(snap *sdkstate.Snapshot) (string, error) {
 		if attempt > 0 {
 			rev = fmt.Sprintf("%s_%d", base, attempt)
 		}
-		err := s.putObject(context.Background(), s.snapshotKey(rev), sealed, true)
+		_, err := s.putObject(context.Background(), s.snapshotKey(rev), sealed, true)
 		if err == nil {
 			return rev, nil
 		}
@@ -189,7 +189,9 @@ func (s *Store) SetCurrent(rev string) error {
 	if err != nil {
 		return fmt.Errorf("set-current %s: %w", rev, err)
 	}
-	if err := s.putObject(context.Background(), s.key("current"), []byte(rev+"\n"), false); err != nil {
+	if _, err := s.putObject(
+		context.Background(), s.key("current"), []byte(rev+"\n"), false,
+	); err != nil {
 		return fmt.Errorf("set-current %s: %w", rev, err)
 	}
 	return nil
@@ -256,9 +258,9 @@ func (s *Store) Lock(ctx context.Context) (sdkstate.Lock, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		err := s.putObject(ctx, key, body, true)
+		etag, err := s.putObject(ctx, key, body, true)
 		if err == nil {
-			return &s3Lock{store: s, key: key}, nil
+			return &s3Lock{store: s, key: key, etag: etag}, nil
 		}
 		if !errCodeIs(err, "PreconditionFailed", "ConditionalRequestConflict") {
 			return nil, fmt.Errorf("s3 store: lock: %w", err)
@@ -307,13 +309,18 @@ func (s *Store) ForceUnlock() error {
 type s3Lock struct {
 	store *Store
 	key   string
+	etag  string
 }
 
 func (l *s3Lock) Unlock() error {
-	_, err := l.store.client.DeleteObject(context.Background(), &s3.DeleteObjectInput{
+	in := &s3.DeleteObjectInput{
 		Bucket: aws.String(l.store.Bucket),
 		Key:    aws.String(l.key),
-	})
+	}
+	if l.etag != "" {
+		in.IfMatch = aws.String(l.etag)
+	}
+	_, err := l.store.client.DeleteObject(context.Background(), in)
 	return err
 }
 
@@ -340,7 +347,9 @@ func (s *Store) getObject(ctx context.Context, key string) ([]byte, error) {
 // putObject writes one object, with If-None-Match when create is
 // true so an existing object wins, and with SSE-KMS headers when the
 // store has a key configured.
-func (s *Store) putObject(ctx context.Context, key string, body []byte, create bool) error {
+func (s *Store) putObject(
+	ctx context.Context, key string, body []byte, create bool,
+) (string, error) {
 	in := &s3.PutObjectInput{
 		Bucket: aws.String(s.Bucket),
 		Key:    aws.String(key),
@@ -353,8 +362,11 @@ func (s *Store) putObject(ctx context.Context, key string, body []byte, create b
 		in.ServerSideEncryption = s3types.ServerSideEncryptionAwsKms
 		in.SSEKMSKeyId = aws.String(s.KMSKeyID)
 	}
-	_, err := s.client.PutObject(ctx, in)
-	return err
+	out, err := s.client.PutObject(ctx, in)
+	if err != nil {
+		return "", err
+	}
+	return aws.ToString(out.ETag), nil
 }
 
 func (s *Store) currentRev() (string, error) {

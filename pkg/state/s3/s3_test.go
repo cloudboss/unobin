@@ -363,6 +363,23 @@ func TestStoreForceUnlockClearsLock(t *testing.T) {
 	require.NoError(t, lock.Unlock())
 }
 
+func TestStoreUnlockDoesNotDeleteNewHoldersLock(t *testing.T) {
+	store, fake := testStore(t)
+	first, err := store.Lock(context.Background())
+	require.NoError(t, err)
+
+	require.NoError(t, store.ForceUnlock())
+	second, err := store.Lock(context.Background())
+	require.NoError(t, err)
+
+	err = first.Unlock()
+	require.Error(t, err)
+
+	_, exists := fake.object(testBucket, stackDir+"/lock")
+	assert.True(t, exists, "stale Unlock must not delete the new holder's lock")
+	require.NoError(t, second.Unlock())
+}
+
 func TestStoreForceUnlockNoLockIsOK(t *testing.T) {
 	store, _ := testStore(t)
 	require.NoError(t, store.ForceUnlock())

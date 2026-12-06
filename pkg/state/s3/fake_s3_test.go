@@ -53,7 +53,7 @@ func (f *fakeS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodPut:
 		f.put(w, r, bucket, key)
 	case r.Method == http.MethodDelete:
-		f.del(w, bucket, key)
+		f.del(w, r, bucket, key)
 	default:
 		w.WriteHeader(http.StatusNotImplemented)
 	}
@@ -113,10 +113,23 @@ func (f *fakeS3) head(w http.ResponseWriter, bucket, key string) {
 	w.WriteHeader(http.StatusOK)
 }
 
-func (f *fakeS3) del(w http.ResponseWriter, bucket, key string) {
+func (f *fakeS3) del(w http.ResponseWriter, r *http.Request, bucket, key string) {
 	f.mu.Lock()
-	delete(f.objects, bucket+"/"+key)
-	f.mu.Unlock()
+	defer f.mu.Unlock()
+	full := bucket + "/" + key
+	if ifMatch := r.Header.Get("If-Match"); ifMatch != "" {
+		obj, exists := f.objects[full]
+		if !exists {
+			writeS3Error(w, http.StatusNotFound, "NoSuchKey", "no such key")
+			return
+		}
+		if strings.Trim(ifMatch, `"`) != obj.etag {
+			writeS3Error(w, http.StatusPreconditionFailed,
+				"PreconditionFailed", "etag mismatch")
+			return
+		}
+	}
+	delete(f.objects, full)
 	w.WriteHeader(http.StatusNoContent)
 }
 
