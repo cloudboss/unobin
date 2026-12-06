@@ -24,7 +24,7 @@
     },
     {
       "name": "apply-create",
-      "args": ["apply", "--format", "json", "create.ubp"],
+      "args": ["apply", "--allow-unencrypted-plan", "--format", "json", "create.ubp"],
       "stdout": "want/apply-create.stdout",
       "normalize": "json"
     },
@@ -54,7 +54,7 @@
     },
     {
       "name": "apply-update",
-      "args": ["apply", "--format", "json", "update.ubp"],
+      "args": ["apply", "--allow-unencrypted-plan", "--format", "json", "update.ubp"],
       "stdout": "want/apply-update.stdout",
       "normalize": "json"
     },
@@ -72,7 +72,7 @@
     },
     {
       "name": "apply-replace",
-      "args": ["apply", "--format", "json", "replace.ubp"],
+      "args": ["apply", "--allow-unencrypted-plan", "--format", "json", "replace.ubp"],
       "stdout": "want/apply-replace.stdout",
       "normalize": "json"
     },
@@ -93,7 +93,7 @@
     },
     {
       "name": "apply-destroy",
-      "args": ["apply", "--format", "json", "destroy.ubp"],
+      "args": ["apply", "--allow-unencrypted-plan", "--format", "json", "destroy.ubp"],
       "stdout": "want/apply-destroy.stdout",
       "normalize": "json"
     }

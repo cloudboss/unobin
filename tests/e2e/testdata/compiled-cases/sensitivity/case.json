@@ -18,7 +18,7 @@
     },
     {
       "name": "apply",
-      "args": ["apply", "--format", "json", "sensitive.ubp"],
+      "args": ["apply", "--allow-unencrypted-plan", "--format", "json", "sensitive.ubp"],
       "stdout": "want/apply.stdout",
       "normalize": "json"
     },

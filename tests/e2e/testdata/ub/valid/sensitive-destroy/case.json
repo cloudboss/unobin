@@ -20,7 +20,7 @@
     {
       "name": "apply-create",
       "args": [
-        "apply",
+        "apply", "--allow-unencrypted-plan",
         "--format",
         "json",
         "create.ubp"
@@ -44,7 +44,7 @@
     {
       "name": "apply-orphan",
       "args": [
-        "apply",
+        "apply", "--allow-unencrypted-plan",
         "--format",
         "json",
         "orphan.ubp"
@@ -69,7 +69,7 @@
     {
       "name": "apply-destroy",
       "args": [
-        "apply",
+        "apply", "--allow-unencrypted-plan",
         "--format",
         "json",
         "destroy.ubp"

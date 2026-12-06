@@ -62,6 +62,7 @@ func runApplyCommand(
 	parallelism int,
 	outputValue string,
 	withUI bool,
+	allowUnencryptedPlan bool,
 ) error {
 	format, deprecated, conflict, err := resolveApplyCommandFormat(command, outputValue)
 	if err != nil {
@@ -71,12 +72,12 @@ func runApplyCommand(
 	startup, startupErr := linkedUnobinDiagnostic(info.UnobinVersion)
 	if format == cmdout.FormatText {
 		return runApplyTextCommand(
-			command, info, planPath, parallelism, withUI,
+			command, info, planPath, parallelism, withUI, allowUnencryptedPlan,
 			deprecated, conflict, startup, startupErr, controller,
 		)
 	}
 	return runApplyMachineCommand(
-		command, info, planPath, parallelism, withUI,
+		command, info, planPath, parallelism, withUI, allowUnencryptedPlan,
 		format, deprecated, conflict, startup, startupErr, controller,
 		applyMachineOptions{},
 	)
@@ -126,6 +127,7 @@ func prepareApplyCommand(
 	info Info,
 	planPath string,
 	parallelismOverride int,
+	allowUnencryptedPlan bool,
 ) (*preparedApplyCommand, *runtime.ApplyFailure) {
 	registered, err := info.registered()
 	if err != nil {
@@ -142,6 +144,11 @@ func prepareApplyCommand(
 			resolved, err := registered.resolveEncrypter(fromRuntimeStateRef(ref))
 			if err != nil {
 				return nil, err
+			}
+			if !allowUnencryptedPlan && resolved.Describe().KeySource == "noop" {
+				return nil, errors.New(
+					"refusing to apply unencrypted plan; pass --allow-unencrypted-plan to allow noop plans",
+				)
 			}
 			encrypter = resolved
 			return resolved, nil
@@ -179,6 +186,7 @@ func runApplyTextCommand(
 	planPath string,
 	parallelism int,
 	withUI bool,
+	allowUnencryptedPlan bool,
 	deprecated bool,
 	conflict error,
 	startup diagnostic.Diagnostic,
@@ -209,7 +217,7 @@ func runApplyTextCommand(
 	if conflict != nil {
 		return conflict
 	}
-	prepared, failure := prepareApplyCommand(info, planPath, parallelism)
+	prepared, failure := prepareApplyCommand(info, planPath, parallelism, allowUnencryptedPlan)
 	if failure != nil {
 		return failure
 	}
@@ -291,6 +299,7 @@ func runApplyMachineCommand(
 	planPath string,
 	parallelism int,
 	withUI bool,
+	allowUnencryptedPlan bool,
 	format cmdout.Format,
 	deprecated bool,
 	conflict error,
@@ -343,7 +352,7 @@ func runApplyMachineCommand(
 			runtime.NewApplyFailure(runtime.ApplyFailureSetup, conflict),
 		)
 	}
-	prepared, failure := prepareApplyCommand(info, planPath, parallelism)
+	prepared, failure := prepareApplyCommand(info, planPath, parallelism, allowUnencryptedPlan)
 	if failure != nil {
 		return finishApplyMachineSetup(stream, controller, nil, failure)
 	}

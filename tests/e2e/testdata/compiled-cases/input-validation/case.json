@@ -12,7 +12,7 @@
     },
     {
       "name": "apply-defaults",
-      "args": ["apply", "--format", "json", "defaults.ubp"],
+      "args": ["apply", "--allow-unencrypted-plan", "--format", "json", "defaults.ubp"],
       "stdout": "want/apply-defaults.stdout",
       "normalize": "json"
     },
@@ -30,7 +30,7 @@
     },
     {
       "name": "apply-nulls",
-      "args": ["apply", "--format", "json", "nulls.ubp"],
+      "args": ["apply", "--allow-unencrypted-plan", "--format", "json", "nulls.ubp"],
       "stdout": "want/apply-nulls.stdout",
       "normalize": "json"
     },

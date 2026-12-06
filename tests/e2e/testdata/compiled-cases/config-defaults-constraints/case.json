@@ -18,7 +18,7 @@
     },
     {
       "name": "apply-valid",
-      "args": ["apply", "--format", "json", "valid.ubp"],
+      "args": ["apply", "--allow-unencrypted-plan", "--format", "json", "valid.ubp"],
       "stdout": "want/apply-valid.stdout",
       "normalize": "json"
     },

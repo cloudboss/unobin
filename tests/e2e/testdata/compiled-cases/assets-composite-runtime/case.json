@@ -38,7 +38,7 @@
       "name": "apply",
       "args": [
         "--asset-cache-dir", "cache/apply",
-        "apply", "--format", "json", "plan.ubp"
+        "apply", "--allow-unencrypted-plan", "--format", "json", "plan.ubp"
       ],
       "stdout": "want/apply.stdout",
       "normalize": "json"

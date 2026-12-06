@@ -12,7 +12,7 @@
     },
     {
       "name": "apply-ui",
-      "args": ["apply", "--ui", "plan.ubp"],
+      "args": ["apply", "--allow-unencrypted-plan", "--ui", "plan.ubp"],
       "waitFiles": ["run-view-graph.json"],
       "env": {
         "BROWSER": "$WORKSPACE/files/capture-run-view",
@@ -29,7 +29,7 @@
     },
     {
       "name": "apply-ui-json",
-      "args": ["apply", "--ui", "--format", "json", "plan-json.ubp"],
+      "args": ["apply", "--allow-unencrypted-plan", "--ui", "--format", "json", "plan-json.ubp"],
       "waitFiles": ["run-view-graph-json.json"],
       "env": {
         "BROWSER": "$WORKSPACE/files/capture-run-view",

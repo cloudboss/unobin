@@ -26,7 +26,7 @@
     },
     {
       "name": "apply-env",
-      "args": ["apply", "--format", "json", "env.ubp"],
+      "args": ["apply", "--allow-unencrypted-plan", "--format", "json", "env.ubp"],
       "stdout": "want/apply-env.stdout",
       "normalize": "json"
     },

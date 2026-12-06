@@ -147,7 +147,7 @@ func TestPersistenceCompiledLifecycles(t *testing.T) {
 		require.Contains(t, planJSON, `"temporary"`)
 
 		// Apply in a separate fresh process; lookup rotates secret and succeeds.
-		mustRunFactoryCLI(t, workDir, basicBin, "apply", "create.ubp")
+		mustRunFactoryCLI(t, workDir, basicBin, "apply", "--allow-unencrypted-plan", "create.ubp")
 		snap, snapJSON := pullStateSnapshot(t, workDir, basicBin, createStack)
 		require.Equal(t, state.CurrentFormatVersion, snap.FormatVersion)
 		require.NotContains(t, snapJSON, "secret-")
@@ -172,12 +172,12 @@ func TestPersistenceCompiledLifecycles(t *testing.T) {
 		mustRunFactoryCLI(t, workDir, basicBin, "pin", "-c", updateStack)
 		mustRunFactoryCLI(t, workDir, basicBin,
 			"plan", "--parallelism", "1", "-c", updateStack, "-o", "update.ubp")
-		mustRunFactoryCLI(t, workDir, basicBin, "apply", "update.ubp")
+		mustRunFactoryCLI(t, workDir, basicBin, "apply", "--allow-unencrypted-plan", "update.ubp")
 
 		// Destroy in fresh processes.
 		mustRunFactoryCLI(t, workDir, basicBin,
 			"plan", "--destroy", "--parallelism", "1", "-c", updateStack, "-o", "destroy.ubp")
-		mustRunFactoryCLI(t, workDir, basicBin, "apply", "destroy.ubp")
+		mustRunFactoryCLI(t, workDir, basicBin, "apply", "--allow-unencrypted-plan", "destroy.ubp")
 		finalSnap, finalJSON := pullStateSnapshot(t, workDir, basicBin, updateStack)
 		require.NotContains(t, finalJSON, "secret-")
 		require.Empty(t, finalSnap.Entries)
@@ -211,7 +211,9 @@ func TestPersistenceCompiledLifecycles(t *testing.T) {
 			sealed, err := state.Seal(body, state.PayloadTypePlan, encrypters.Noop{})
 			require.NoError(t, err)
 			require.NoError(t, os.WriteFile(filepath.Join(workDir, "drifted.ubp"), sealed, 0o600))
-			_, stderr, err := runFactoryCLI(t, workDir, basicBin, "apply", "drifted.ubp")
+			_, stderr, err := runFactoryCLI(
+				t, workDir, basicBin, "apply", "--allow-unencrypted-plan", "drifted.ubp",
+			)
 			require.Error(t, err)
 			require.Contains(t, stderr, "configuration changed since the plan was computed")
 
@@ -221,7 +223,9 @@ func TestPersistenceCompiledLifecycles(t *testing.T) {
 			mustRunFactoryCLI(t, workDir, basicBin,
 				"plan", "--parallelism", "1", "-c", stackPath, "-o", "persisted-drift.ubp")
 			require.NoError(t, os.WriteFile(notePath, []byte("after\n"), 0o600))
-			_, stderr, err = runFactoryCLI(t, workDir, basicBin, "apply", "persisted-drift.ubp")
+			_, stderr, err = runFactoryCLI(
+				t, workDir, basicBin, "apply", "--allow-unencrypted-plan", "persisted-drift.ubp",
+			)
 			require.Error(t, err)
 			require.Contains(t, stderr, "data source data-source.persisted changed since the plan")
 		})
@@ -319,7 +323,7 @@ func TestPersistenceCompiledLifecycles(t *testing.T) {
 		mustRunFactoryCLI(t, workDir, v1Bin, "pin", "-c", stackPath)
 		mustRunFactoryCLI(t, workDir, v1Bin,
 			"plan", "--parallelism", "1", "-c", stackPath, "-o", "create.ubp")
-		mustRunFactoryCLI(t, workDir, v1Bin, "apply", "create.ubp")
+		mustRunFactoryCLI(t, workDir, v1Bin, "apply", "--allow-unencrypted-plan", "create.ubp")
 
 		// Switch to v2 (@persist: false) and run refresh without applying first.
 		mustRunFactoryCLI(t, workDir, v2Bin, "pin", "-c", stackPath)
@@ -337,7 +341,7 @@ func TestPersistenceCompiledLifecycles(t *testing.T) {
 		require.NoError(t, os.Remove(filepath.Join(workDir, "events.ndjson")))
 		mustRunFactoryCLI(t, workDir, v2Bin,
 			"plan", "--destroy", "--parallelism", "1", "-c", stackPath, "-o", "destroy.ubp")
-		mustRunFactoryCLI(t, workDir, v2Bin, "apply", "destroy.ubp")
+		mustRunFactoryCLI(t, workDir, v2Bin, "apply", "--allow-unencrypted-plan", "destroy.ubp")
 
 		events := readPersistedEvents(t, workDir)
 		deleteConsumer, deletePrereq := -1, -1
@@ -374,13 +378,13 @@ func TestPersistenceCompiledLifecycles(t *testing.T) {
 			mustRunFactoryCLI(t, workDir, v1Bin, "pin", "-c", stackPath)
 			mustRunFactoryCLI(t, workDir, v1Bin,
 				"plan", "--parallelism", "1", "-c", stackPath, "-o", "v1.ubp")
-			mustRunFactoryCLI(t, workDir, v1Bin, "apply", "v1.ubp")
+			mustRunFactoryCLI(t, workDir, v1Bin, "apply", "--allow-unencrypted-plan", "v1.ubp")
 
 			// Move composite to resource.moved while keeping nonpersistent local lookup out of state.
 			mustRunFactoryCLI(t, workDir, v2Bin, "pin", "-c", stackPath)
 			mustRunFactoryCLI(t, workDir, v2Bin,
 				"plan", "--parallelism", "1", "-c", stackPath, "-o", "v2.ubp")
-			mustRunFactoryCLI(t, workDir, v2Bin, "apply", "v2.ubp")
+			mustRunFactoryCLI(t, workDir, v2Bin, "apply", "--allow-unencrypted-plan", "v2.ubp")
 
 			movedSnap, movedJSON := pullStateSnapshot(t, workDir, v2Bin, stackPath)
 			require.NotContains(t, movedJSON, "secret-")
@@ -393,7 +397,7 @@ func TestPersistenceCompiledLifecycles(t *testing.T) {
 			mustRunFactoryCLI(t, workDir, v3Bin, "refresh", "-c", stackPath)
 			mustRunFactoryCLI(t, workDir, v3Bin,
 				"plan", "--destroy", "--parallelism", "1", "-c", stackPath, "-o", "destroy.ubp")
-			mustRunFactoryCLI(t, workDir, v3Bin, "apply", "destroy.ubp")
+			mustRunFactoryCLI(t, workDir, v3Bin, "apply", "--allow-unencrypted-plan", "destroy.ubp")
 
 			finalSnap, _ := pullStateSnapshot(t, workDir, v3Bin, stackPath)
 			require.Empty(t, finalSnap.Entries)
@@ -417,7 +421,7 @@ func TestPersistenceCompiledLifecycles(t *testing.T) {
 			mustRunFactoryCLI(t, workDir, v1Bin, "pin", "-c", stackPath)
 			mustRunFactoryCLI(t, workDir, v1Bin,
 				"plan", "--parallelism", "1", "-c", stackPath, "-o", "v1.ubp")
-			mustRunFactoryCLI(t, workDir, v1Bin, "apply", "v1.ubp")
+			mustRunFactoryCLI(t, workDir, v1Bin, "apply", "--allow-unencrypted-plan", "v1.ubp")
 
 			mustRunFactoryCLI(t, workDir, v2Bin, "pin", "-c", stackPath)
 			_, stderr, err := runFactoryCLI(t, workDir, v2Bin, "refresh", "-c", stackPath)
@@ -430,7 +434,7 @@ func TestPersistenceCompiledLifecycles(t *testing.T) {
 			mustRunFactoryCLI(t, workDir, v1Bin, "pin", "-c", stackPath)
 			mustRunFactoryCLI(t, workDir, v1Bin,
 				"plan", "--destroy", "--parallelism", "1", "-c", stackPath, "-o", "destroy.ubp")
-			mustRunFactoryCLI(t, workDir, v1Bin, "apply", "destroy.ubp")
+			mustRunFactoryCLI(t, workDir, v1Bin, "apply", "--allow-unencrypted-plan", "destroy.ubp")
 			finalSnap, _ := pullStateSnapshot(t, workDir, v1Bin, stackPath)
 			require.Empty(t, finalSnap.Entries)
 			require.Empty(t, finalSnap.Scopes)

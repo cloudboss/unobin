@@ -27,7 +27,7 @@
     },
     {
       "name": "apply",
-      "args": ["apply", "--format", "json", "move.ubp"],
+      "args": ["apply", "--allow-unencrypted-plan", "--format", "json", "move.ubp"],
       "stdout": "want/apply.stdout",
       "normalize": "json",
       "exitCode": 1

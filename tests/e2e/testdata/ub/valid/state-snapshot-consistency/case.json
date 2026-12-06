@@ -13,7 +13,7 @@
     },
     {
       "name": "reject-stale-plan",
-      "args": ["apply", "plan.ubp"],
+      "args": ["apply", "--allow-unencrypted-plan", "plan.ubp"],
       "exitCode": 1,
       "stdout": "want/apply.stdout",
       "stderr": "want/apply.stderr"

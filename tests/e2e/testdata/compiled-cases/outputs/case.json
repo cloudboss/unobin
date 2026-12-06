@@ -18,7 +18,7 @@
     },
     {
       "name": "apply-prod",
-      "args": ["apply", "--format", "json", "prod.ubp"],
+      "args": ["apply", "--allow-unencrypted-plan", "--format", "json", "prod.ubp"],
       "stdout": "want/apply-prod.stdout",
       "normalize": "json"
     },
@@ -75,7 +75,7 @@
     },
     {
       "name": "apply-staging",
-      "args": ["apply", "--format", "json", "staging.ubp"],
+      "args": ["apply", "--allow-unencrypted-plan", "--format", "json", "staging.ubp"],
       "stdout": "want/apply-staging.stdout",
       "normalize": "json"
     },

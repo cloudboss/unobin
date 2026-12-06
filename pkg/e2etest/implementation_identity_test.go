@@ -45,7 +45,7 @@ func TestLocalImplementationChangesRejectSavedPlan(t *testing.T) {
 				filepath.Join(workspace, ".e2e", "rebuild"), true)
 			require.NoError(t, err)
 			got, err := runCommand(t.Context(), workspace, rebuilt, cfg.command(Command{
-				Name: "apply", Args: []string{"apply", "saved.ubp"},
+				Name: "apply", Args: []string{"apply", "--allow-unencrypted-plan", "saved.ubp"},
 			}))
 			require.NoError(t, err)
 			require.Equal(t, 1, got.ExitCode, got.Stdout+got.Stderr)
@@ -59,7 +59,7 @@ func TestLocalImplementationChangesRejectSavedPlan(t *testing.T) {
 		filepath.Join(workspace, ".e2e", "unchanged"), true)
 	require.NoError(t, err)
 	got, err = runCommand(t.Context(), workspace, binary, cfg.command(Command{
-		Name: "apply", Args: []string{"apply", "saved.ubp"},
+		Name: "apply", Args: []string{"apply", "--allow-unencrypted-plan", "saved.ubp"},
 	}))
 	require.NoError(t, err)
 	require.Zero(t, got.ExitCode, got.Stderr)

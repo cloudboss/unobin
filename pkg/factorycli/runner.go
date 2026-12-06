@@ -366,9 +366,10 @@ func newPlanCmd(info Info) *cobra.Command {
 
 func newApplyCmd(info Info) *cobra.Command {
 	var (
-		parallelism int
-		outputStr   string
-		withUI      bool
+		parallelism          int
+		outputStr            string
+		withUI               bool
+		allowUnencryptedPlan bool
 	)
 	cmd := &cobra.Command{
 		Use:   "apply <plan-file>",
@@ -376,7 +377,7 @@ func newApplyCmd(info Info) *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runApplyCommand(
-				cmd, info, args[0], parallelism, outputStr, withUI,
+				cmd, info, args[0], parallelism, outputStr, withUI, allowUnencryptedPlan,
 			)
 		},
 	}
@@ -389,6 +390,8 @@ func newApplyCmd(info Info) *cobra.Command {
 		"Output format: text (human), json (NDJSON envelopes), unobin (one UB literal per line).")
 	cmd.Flags().BoolVar(&withUI, "ui", false,
 		"Serve a live view of the run and open it in a browser.")
+	cmd.Flags().BoolVar(&allowUnencryptedPlan, "allow-unencrypted-plan", false,
+		"Allow applying an unencrypted plan sealed with the noop encrypter.")
 	return cmd
 }
 

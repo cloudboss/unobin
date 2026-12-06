@@ -26,7 +26,7 @@
     },
     {
       "name": "apply-create",
-      "args": ["apply", "--format", "json", "plan.ubp"],
+      "args": ["apply", "--allow-unencrypted-plan", "--format", "json", "plan.ubp"],
       "stdout": "want/apply-create.stdout",
       "stderr": "want/apply-create.stderr",
       "normalize": "json"

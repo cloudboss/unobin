@@ -12,7 +12,7 @@
     },
     {
       "name": "apply-create",
-      "args": ["apply", "--format", "json", "create.ubp"],
+      "args": ["apply", "--allow-unencrypted-plan", "--format", "json", "create.ubp"],
       "stdout": "want/apply-create.stdout",
       "normalize": "json"
     },

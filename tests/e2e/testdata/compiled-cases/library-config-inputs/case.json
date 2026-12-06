@@ -12,7 +12,7 @@
     },
     {
       "name": "apply-default",
-      "args": ["apply", "--format", "json", "default.ubp"],
+      "args": ["apply", "--allow-unencrypted-plan", "--format", "json", "default.ubp"],
       "stdout": "want/apply-default.stdout",
       "normalize": "json"
     },
@@ -33,7 +33,7 @@
     },
     {
       "name": "apply-env-override",
-      "args": ["apply", "--format", "json", "env.ubp"],
+      "args": ["apply", "--allow-unencrypted-plan", "--format", "json", "env.ubp"],
       "stdout": "want/apply-env-override.stdout",
       "normalize": "json"
     },

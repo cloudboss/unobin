@@ -20,7 +20,7 @@
     {
       "name": "apply",
       "args": [
-        "apply",
+        "apply", "--allow-unencrypted-plan",
         "--format",
         "json",
         "initial.ubp"
@@ -68,7 +68,7 @@
     {
       "name": "apply-unchanged",
       "args": [
-        "apply",
+        "apply", "--allow-unencrypted-plan",
         "--format",
         "json",
         "unchanged.ubp"
@@ -95,7 +95,7 @@
     {
       "name": "apply-reduced",
       "args": [
-        "apply",
+        "apply", "--allow-unencrypted-plan",
         "--format",
         "json",
         "reduced.ubp"
@@ -132,7 +132,7 @@
     {
       "name": "apply-destroy",
       "args": [
-        "apply",
+        "apply", "--allow-unencrypted-plan",
         "--format",
         "json",
         "destroy.ubp"

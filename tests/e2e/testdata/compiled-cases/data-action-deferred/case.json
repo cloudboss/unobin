@@ -18,7 +18,7 @@
     },
     {
       "name": "apply-create",
-      "args": ["apply", "--format", "json", "create.ubp"],
+      "args": ["apply", "--allow-unencrypted-plan", "--format", "json", "create.ubp"],
       "stdout": "want/apply-create.stdout",
       "normalize": "json"
     },
@@ -42,7 +42,7 @@
     },
     {
       "name": "apply-update",
-      "args": ["apply", "--format", "json", "update.ubp"],
+      "args": ["apply", "--allow-unencrypted-plan", "--format", "json", "update.ubp"],
       "stdout": "want/apply-update.stdout",
       "normalize": "json"
     },
