@@ -96,6 +96,19 @@ func TestParseImportRefRejects(t *testing.T) {
 		{"github.com/owner/repo!", "invalid character"},
 		{"github.com/owner/repo?x", "invalid character"},
 		{"github.com/owner/re|po", "invalid character"},
+		{"github.com/owner/repo//..", "invalid path segment"},
+		{"github.com/owner/repo//../../etc", "invalid path segment"},
+		{"github.com/owner/repo//a/../b", "invalid path segment"},
+		{"github.com/owner/repo//.", "invalid path segment"},
+		{"github.com/owner/repo//a/./b", "invalid path segment"},
+		{"github.com/owner/../evil", "invalid path segment"},
+		{"github.com/./owner/repo", "invalid path segment"},
+		{"github.com/owner/repo/..//sub", "invalid path segment"},
+		{"github.com/owner/repo//", "empty subdir"},
+		{"github.com/owner/repo///sub", "empty"},
+		{"github.com/owner/repo//a//b", "multiple"},
+		{"github.com/owner/repo//a/", "empty"},
+		{"github.com/owner/repo/", "empty"},
 	}
 	for _, c := range cases {
 		t.Run(c.in, func(t *testing.T) {

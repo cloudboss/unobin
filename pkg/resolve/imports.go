@@ -99,14 +99,42 @@ func validImportRune(r rune) bool {
 // `//` separator. Without `//`, the whole input is the URL and there is
 // no subdir.
 func SplitRepoSubdir(s string) (url, subdir string, err error) {
+	if s == "" {
+		return "", "", ErrEmptyImportRef
+	}
 	left, right, ok := strings.Cut(s, "//")
 	if !ok {
+		if err := validateRemoteSegments(s, s, "repo URL"); err != nil {
+			return "", "", err
+		}
 		return s, "", nil
 	}
-	left = strings.TrimSuffix(left, "/")
-	right = strings.TrimPrefix(right, "/")
 	if left == "" {
 		return "", "", fmt.Errorf("import %q: empty repo URL before `//`", s)
 	}
+	if right == "" {
+		return "", "", fmt.Errorf("import %q: empty subdir after `//`", s)
+	}
+	if strings.Contains(right, "//") {
+		return "", "", fmt.Errorf("import %q: multiple `//` separators", s)
+	}
+	if err := validateRemoteSegments(s, left, "repo URL"); err != nil {
+		return "", "", err
+	}
+	if err := validateRemoteSegments(s, right, "subdir"); err != nil {
+		return "", "", err
+	}
 	return left, right, nil
+}
+
+func validateRemoteSegments(raw, path, label string) error {
+	for seg := range strings.SplitSeq(path, "/") {
+		switch seg {
+		case "":
+			return fmt.Errorf("import %q: empty path segment in %s", raw, label)
+		case ".", "..":
+			return fmt.Errorf("import %q: invalid path segment %q in %s", raw, seg, label)
+		}
+	}
+	return nil
 }

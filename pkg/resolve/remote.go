@@ -102,11 +102,17 @@ func (r *RemoteResolver) Resolve(ref ImportRef) (*Source, error) {
 	if !ok {
 		return nil, fmt.Errorf("remote resolver cannot handle %T", ref)
 	}
+	if err := validateRemoteImportPaths(ri); err != nil {
+		return nil, err
+	}
 	ctx := context.Background()
 
 	cloneURL := WithDefaultScheme(ri.URL)
 	gitRef, commit, err := resolveRemoteRef(ctx, cloneURL, gitRefs(ri))
 	if err != nil {
+		return nil, err
+	}
+	if err := validateRemoteCacheKey(ri.URL, commit); err != nil {
 		return nil, err
 	}
 
@@ -122,6 +128,15 @@ func (r *RemoteResolver) Resolve(ref ImportRef) (*Source, error) {
 
 // CachedSource returns source data for an existing cached commit without contacting git.
 func (r *RemoteResolver) CachedSource(ref *RemoteImport, commit string) (*Source, bool, error) {
+	if ref == nil {
+		return nil, false, fmt.Errorf("remote import is nil")
+	}
+	if err := validateRemoteImportPaths(ref); err != nil {
+		return nil, false, err
+	}
+	if err := validateRemoteCacheKey(ref.URL, commit); err != nil {
+		return nil, false, err
+	}
 	dir := r.cacheDir(ref.URL, commit)
 	if !dirExists(dir) {
 		return nil, false, nil
@@ -133,7 +148,57 @@ func (r *RemoteResolver) CachedSource(ref *RemoteImport, commit string) (*Source
 	return src, true, nil
 }
 
+func validateRemoteImportPaths(ref *RemoteImport) error {
+	if err := validateRemoteURLPath(ref.URL); err != nil {
+		return err
+	}
+	if err := validateRemoteSubdir(ref.URL, remoteProjectSubdir(ref), "project subdir"); err != nil {
+		return err
+	}
+	return validateRemoteSubdir(ref.URL, remotePackageSubdir(ref), "package subdir")
+}
+
+func validateRemoteURLPath(url string) error {
+	norm := normalizeURL(url)
+	if norm == "" {
+		return fmt.Errorf("remote import: empty repo URL")
+	}
+	if strings.ContainsRune(norm, '\\') {
+		return fmt.Errorf("remote import %q: invalid repo URL", url)
+	}
+	for seg := range strings.SplitSeq(norm, "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return fmt.Errorf("remote import %q: invalid path segment %q in repo URL", url, seg)
+		}
+	}
+	return nil
+}
+
+func validateRemoteCacheKey(url, commit string) error {
+	if err := validateRemoteURLPath(url); err != nil {
+		return err
+	}
+	if commit == "" || commit == "." || commit == ".." ||
+		strings.ContainsAny(commit, `/\`) {
+		return fmt.Errorf("remote import %q: invalid commit %q", url, commit)
+	}
+	return nil
+}
+
+func validateRemoteSubdir(raw, subdir, label string) error {
+	if subdir == "" {
+		return nil
+	}
+	if strings.ContainsRune(subdir, '\\') {
+		return fmt.Errorf("remote import %q: invalid %s %q", raw, label, subdir)
+	}
+	return validateRemoteSegments(raw, subdir, label)
+}
+
 func sourceFromRemoteCache(ref *RemoteImport, commit, dir string) (*Source, error) {
+	if err := validateRemoteImportPaths(ref); err != nil {
+		return nil, err
+	}
 	projectSubdir := remoteProjectSubdir(ref)
 	packageSubdir := remotePackageSubdir(ref)
 

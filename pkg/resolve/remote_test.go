@@ -368,3 +368,65 @@ func TestRemoteResolverNormalizesURL(t *testing.T) {
 		require.Equal(t, c.want, got, "normalizeURL(%q)", c.in)
 	}
 }
+
+func TestRemoteResolverRejectsPathTraversal(t *testing.T) {
+	cacheRoot := t.TempDir()
+	r := &RemoteResolver{CacheRoot: cacheRoot}
+	cached := filepath.Join(cacheRoot, "imports", "github.com", "org", "repo", "abc123")
+	require.NoError(t, os.MkdirAll(cached, 0o755))
+
+	cases := []struct {
+		name   string
+		ref    *RemoteImport
+		commit string
+	}{
+		{
+			name:   "subdir traversal to existing parent",
+			ref:    &RemoteImport{URL: "github.com/org/repo", Subdir: ".."},
+			commit: "abc123",
+		},
+		{
+			name:   "subdir traversal",
+			ref:    &RemoteImport{URL: "github.com/org/repo", Subdir: "../../etc"},
+			commit: "abc123",
+		},
+		{
+			name: "project subdir traversal",
+			ref: &RemoteImport{
+				URL:           "github.com/org/repo",
+				ProjectSubdir: "..",
+			},
+			commit: "abc123",
+		},
+		{
+			name: "package subdir traversal",
+			ref: &RemoteImport{
+				URL:           "github.com/org/repo",
+				PackageSubdir: "a/../../etc",
+			},
+			commit: "abc123",
+		},
+		{
+			name:   "url traversal",
+			ref:    &RemoteImport{URL: "github.com/org/../../etc"},
+			commit: "abc123",
+		},
+		{
+			name:   "commit traversal",
+			ref:    &RemoteImport{URL: "github.com/org/repo"},
+			commit: "../../etc",
+		},
+		{
+			name:   "commit slash",
+			ref:    &RemoteImport{URL: "github.com/org/repo"},
+			commit: "abc/def",
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, _, err := r.CachedSource(c.ref, c.commit)
+			require.Error(t, err)
+			require.Contains(t, err.Error(), "invalid")
+		})
+	}
+}
