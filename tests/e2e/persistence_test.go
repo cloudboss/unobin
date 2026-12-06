@@ -13,6 +13,7 @@ import (
 
 	"github.com/cloudboss/unobin/pkg/compile"
 	"github.com/cloudboss/unobin/pkg/encrypters"
+	"github.com/cloudboss/unobin/pkg/program"
 	"github.com/cloudboss/unobin/pkg/runtime"
 	"github.com/cloudboss/unobin/pkg/sdk/encrypt"
 	"github.com/cloudboss/unobin/pkg/sdk/state"
@@ -46,6 +47,7 @@ func buildPersistenceFactory(t *testing.T, name, factoryDir string) string {
 		CLIVersion:       "dev",
 		ReplaceUnobin:    repoRoot,
 		ReplaceGoModules: map[string]string{"example.com/unobin/persistlib": persistMod},
+		BuildProfile:     program.BuildProfileLocal,
 		Build:            true,
 		Stdout:           &stdout,
 		Stderr:           &stderr,

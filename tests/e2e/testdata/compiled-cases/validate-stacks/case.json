@@ -2,6 +2,7 @@
   "name": "validate-stacks",
   "factoryPath": "src",
   "libraryPath": "example.com/unobin/e2e/validate-stacks",
+  "buildProfile": "full",
   "build": true,
   "commands": [
     {

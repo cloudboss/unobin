@@ -10,11 +10,13 @@ import (
 	"github.com/cloudboss/unobin/pkg/e2etest"
 	"github.com/cloudboss/unobin/pkg/golibrary"
 	"github.com/cloudboss/unobin/pkg/libraryapi"
+	"github.com/cloudboss/unobin/pkg/program"
 )
 
 func TestCompiledCases(t *testing.T) {
 	e2etest.RunCompiledCases(t, "testdata/compiled-cases",
 		e2etest.WithUnobinDir(filepath.Join("..", "..")),
+		e2etest.WithBuildProfile(program.BuildProfileLocal),
 		e2etest.WithGoModule("example.com/unobin/e2elib", "testdata/modules/e2elib"),
 	)
 }
@@ -45,6 +47,7 @@ func TestLifecycleLibraryAPIBaseline(t *testing.T) {
 func TestConditionalCompiledPlan(t *testing.T) {
 	e2etest.RunCompiledCases(t, "testdata/ub/valid/conditional-plan",
 		e2etest.WithUnobinDir(filepath.Join("..", "..")),
+		e2etest.WithBuildProfile(program.BuildProfileLocal),
 		e2etest.WithGoModule("example.com/unobin/e2elib", "testdata/modules/e2elib"),
 	)
 }
@@ -52,6 +55,7 @@ func TestConditionalCompiledPlan(t *testing.T) {
 func TestSensitiveDestroyPlan(t *testing.T) {
 	e2etest.RunCompiledCases(t, "testdata/ub/valid/sensitive-destroy",
 		e2etest.WithUnobinDir(filepath.Join("..", "..")),
+		e2etest.WithBuildProfile(program.BuildProfileLocal),
 		e2etest.WithGoModule("example.com/unobin/e2elib", "testdata/modules/e2elib"),
 	)
 }
