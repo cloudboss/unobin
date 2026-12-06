@@ -78,7 +78,9 @@ func directRequirementsForImports(
 		owner, ok := deps.MostSpecificProject(projects, pkg)
 		if ok {
 			dep := owner.Project.Dependency()
-			direct[dep] = m.Requires[dep].Version
+			if _, exists := direct[dep]; !exists {
+				direct[dep] = m.Requires[dep].Version
+			}
 			continue
 		}
 		owner, ok = deps.MostSpecificProject(projectLockProjects, pkg)
