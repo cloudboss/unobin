@@ -1484,3 +1484,131 @@ func Library() *runtime.Library {
 	require.NotContains(t, analysis.Index.ConfigFields, "cached")
 	require.NotContains(t, analysis.Index.ConfigFields, "helper")
 }
+
+func TestReadHandlesCyclicDefinitions(t *testing.T) {
+	cases := []struct {
+		name    string
+		src     string
+		wantErr string
+		check   func(t *testing.T, schema *runtime.LibrarySchema)
+	}{
+		{
+			name: "cyclic type aliases in fields defaults and constraints",
+			src: `package cyclic
+
+import (
+	"github.com/cloudboss/unobin/pkg/cfg"
+	"github.com/cloudboss/unobin/pkg/runtime"
+)
+
+type AliasA = AliasB
+type AliasB = AliasA
+
+type Item struct {
+	Loop AliasA
+	Name string
+}
+
+type Out struct {
+	ID string
+}
+
+func Library() *runtime.Library {
+	return &runtime.Library{
+		Compatibility: runtime.LibraryCompatibility{RequiredAPI: "1.0"},
+		Configuration: &cfg.ConfigurationType[AliasA]{
+			New: func() AliasA { return AliasA{} },
+		},
+		Resources: map[string]runtime.ResourceRegistration{
+			"item": runtime.MakeResource[Item, *Out, any](),
+			"loop": runtime.MakeResource[AliasA, *Out, any](),
+		},
+	}
+}
+`,
+			check: func(t *testing.T, schema *runtime.LibrarySchema) {
+				item := schema.Resources["item"]
+				require.NotNil(t, item)
+				require.True(t, item.Inputs["name"].Equal(typecheck.TString()))
+				require.True(t, item.Inputs["loop"].Equal(typecheck.TUnknown()))
+			},
+		},
+		{
+			name: "cyclic non-struct defined types",
+			src: `package cyclic
+
+import "github.com/cloudboss/unobin/pkg/runtime"
+
+type Tree []Tree
+type NodeMap map[string]NodeMap
+
+type Item struct {
+	Tree  Tree
+	Nodes NodeMap
+	Name  string
+}
+
+type Out struct {
+	ID string
+}
+
+func Library() *runtime.Library {
+	return &runtime.Library{
+		Compatibility: runtime.LibraryCompatibility{RequiredAPI: "1.0"},
+		Resources: map[string]runtime.ResourceRegistration{
+			"item": runtime.MakeResource[Item, *Out, any](),
+		},
+	}
+}
+`,
+			check: func(t *testing.T, schema *runtime.LibrarySchema) {
+				item := schema.Resources["item"]
+				require.NotNil(t, item)
+				require.True(t, item.Inputs["name"].Equal(typecheck.TString()))
+				require.True(t, item.Inputs["tree"].Equal(typecheck.TList(typecheck.TUnknown())))
+				require.True(t, item.Inputs["nodes"].Equal(typecheck.TMap(typecheck.TUnknown())))
+			},
+		},
+		{
+			name: "cyclic LibraryConfiguration call",
+			src: `package cyclic
+
+import (
+	"github.com/cloudboss/unobin/pkg/cfg"
+	"github.com/cloudboss/unobin/pkg/runtime"
+)
+
+func LibraryConfiguration() *cfg.ConfigurationType[any] {
+	return LibraryConfiguration()
+}
+
+func Library() *runtime.Library {
+	return &runtime.Library{
+		Compatibility: runtime.LibraryCompatibility{RequiredAPI: "1.0"},
+		Configuration: LibraryConfiguration(),
+	}
+}
+`,
+			wantErr: "Configuration is missing or unreadable",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			require.NoError(
+				t, os.WriteFile(filepath.Join(dir, "library.go"), []byte(tc.src), 0o600),
+			)
+			schema, _, err := Read(dir)
+			if tc.wantErr != "" {
+				require.ErrorContains(t, err, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			require.NotNil(t, schema)
+			if tc.check != nil {
+				tc.check(t, schema)
+			}
+		})
+	}
+}

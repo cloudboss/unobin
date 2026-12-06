@@ -893,6 +893,8 @@ func (w *walker) namedTypeFromIdent(name string) typecheck.Type {
 	if spec == nil {
 		return typecheck.TUnknown()
 	}
+	w.visiting[key] = true
+	defer delete(w.visiting, key)
 	if spec.Assign != token.NoPos {
 		return w.typeFromAST(spec.Type)
 	}
@@ -900,8 +902,6 @@ func (w *walker) namedTypeFromIdent(name string) typecheck.Type {
 	if !ok {
 		return w.typeFromAST(spec.Type)
 	}
-	w.visiting[key] = true
-	defer delete(w.visiting, key)
 	var out []typecheck.ObjectField
 	w.eachStructField(st, func(kebab string, fld *ast.Field, _ bool) {
 		out = append(out, objectField(kebab, w.operationFieldType(kebab, fld)))
@@ -1037,7 +1037,7 @@ func extractConfigurationRef(
 			}
 			ctLit := unwrapModuleLiteral(kv.Value)
 			if ctLit == nil {
-				return configurationCallRef(kv.Value, pkg, load)
+				return configurationCallRef(kv.Value, pkg, load, map[*ast.FuncDecl]bool{})
 			}
 			return configurationTypeRef(ctLit)
 		}
@@ -1049,6 +1049,7 @@ func configurationCallRef(
 	e ast.Expr,
 	pkg *indexedPackage,
 	load importedPackageLoader,
+	visiting map[*ast.FuncDecl]bool,
 ) (ref typeRef, init *ast.CompositeLit, found, ok bool) {
 	call, callOk := e.(*ast.CallExpr)
 	if !callOk || len(call.Args) != 0 {
@@ -1062,7 +1063,7 @@ func configurationCallRef(
 		if fn == nil {
 			return typeRef{}, nil, true, false
 		}
-		return extractLibraryConfigurationRef(fn, pkg, load)
+		return extractLibraryConfigurationRefSeen(fn, pkg, load, visiting)
 	}
 	selector, selectorOk := call.Fun.(*ast.SelectorExpr)
 	if !selectorOk || selector.Sel.Name != "LibraryConfiguration" {
@@ -1080,7 +1081,7 @@ func configurationCallRef(
 	if fn == nil {
 		return typeRef{}, nil, true, false
 	}
-	ref, init, found, ok = extractLibraryConfigurationRef(fn, targetPkg, load)
+	ref, init, found, ok = extractLibraryConfigurationRefSeen(fn, targetPkg, load, visiting)
 	return qualifyTypeRef(ref, targetPkg), init, found, ok
 }
 
@@ -1089,9 +1090,23 @@ func extractLibraryConfigurationRef(
 	pkg *indexedPackage,
 	load importedPackageLoader,
 ) (ref typeRef, init *ast.CompositeLit, found, ok bool) {
+	return extractLibraryConfigurationRefSeen(fn, pkg, load, map[*ast.FuncDecl]bool{})
+}
+
+func extractLibraryConfigurationRefSeen(
+	fn *ast.FuncDecl,
+	pkg *indexedPackage,
+	load importedPackageLoader,
+	visiting map[*ast.FuncDecl]bool,
+) (ref typeRef, init *ast.CompositeLit, found, ok bool) {
 	if fn.Body == nil {
 		return typeRef{}, nil, false, false
 	}
+	if visiting[fn] {
+		return typeRef{}, nil, true, false
+	}
+	visiting[fn] = true
+	defer delete(visiting, fn)
 	for _, stmt := range fn.Body.List {
 		ret, retOk := stmt.(*ast.ReturnStmt)
 		if !retOk || len(ret.Results) != 1 {
@@ -1099,7 +1114,7 @@ func extractLibraryConfigurationRef(
 		}
 		ctLit := unwrapModuleLiteral(ret.Results[0])
 		if ctLit == nil {
-			return configurationCallRef(ret.Results[0], pkg, load)
+			return configurationCallRef(ret.Results[0], pkg, load, visiting)
 		}
 		ref, init, found, ok = configurationTypeRef(ctLit)
 		return qualifyTypeRef(ref, pkg), init, found, ok

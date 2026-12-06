@@ -45,6 +45,15 @@ func (w *walker) configDefaultsFromPackage(
 	init *ast.CompositeLit,
 	path []string,
 ) []lang.DefaultSpec {
+	return w.configDefaultsFromPackageSeen(typeName, init, path, map[string]bool{})
+}
+
+func (w *walker) configDefaultsFromPackageSeen(
+	typeName string,
+	init *ast.CompositeLit,
+	path []string,
+	seen map[string]bool,
+) []lang.DefaultSpec {
 	if init == nil {
 		return nil
 	}
@@ -53,9 +62,14 @@ func (w *walker) configDefaultsFromPackage(
 		return nil
 	}
 	if spec.Assign != token.NoPos {
+		key := w.importPath + "." + typeName
+		if seen[key] {
+			return nil
+		}
+		seen[key] = true
 		switch t := spec.Type.(type) {
 		case *ast.Ident:
-			return w.configDefaultsFromPackage(t.Name, init, path)
+			return w.configDefaultsFromPackageSeen(t.Name, init, path, seen)
 		case *ast.SelectorExpr:
 			pkg, ok := identName(t.X)
 			if !ok {
@@ -69,7 +83,7 @@ func (w *walker) configDefaultsFromPackage(
 			if sub == nil {
 				return nil
 			}
-			return sub.configDefaultsFromPackage(t.Sel.Name, init, path)
+			return sub.configDefaultsFromPackageSeen(t.Sel.Name, init, path, seen)
 		default:
 			return nil
 		}

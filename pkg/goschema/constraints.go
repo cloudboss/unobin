@@ -46,8 +46,19 @@ func (w *walker) lookupConstraints(ref typeRef) []lang.ConstraintSpec {
 }
 
 func (w *walker) constraintsFromType(typeName string) []lang.ConstraintSpec {
+	return w.constraintsFromTypeSeen(typeName, map[string]bool{})
+}
+
+func (w *walker) constraintsFromTypeSeen(
+	typeName string, seen map[string]bool,
+) []lang.ConstraintSpec {
 	method := findMethod(w.files, typeName, "Constraints")
 	if method == nil {
+		key := w.importPath + "." + typeName
+		if seen[key] {
+			return nil
+		}
+		seen[key] = true
 		spec := findTypeSpec(w.files, typeName)
 		if spec == nil || spec.Assign == token.NoPos {
 			return nil
@@ -56,7 +67,11 @@ func (w *walker) constraintsFromType(typeName string) []lang.ConstraintSpec {
 		if !ok {
 			return nil
 		}
-		return w.lookupConstraints(ref)
+		cw := w.walkerForRef(ref)
+		if cw == nil {
+			return nil
+		}
+		return cw.constraintsFromTypeSeen(ref.TypeName, seen)
 	}
 	source := sourceTypeRef{w: w, expr: ast.NewIdent(typeName)}
 	structWalker, structName, resolved := source.structType()
@@ -1308,17 +1323,27 @@ func (ref sourceTypeRef) listElementType() (sourceTypeRef, bool, bool) {
 }
 
 func (ref sourceTypeRef) mapEntryValueType() (sourceTypeRef, bool) {
+	return ref.mapEntryValueTypeSeen(map[string]bool{})
+}
+
+func (ref sourceTypeRef) mapEntryValueTypeSeen(seen map[string]bool) (sourceTypeRef, bool) {
 	switch t := ref.expr.(type) {
 	case *ast.ParenExpr:
-		return (sourceTypeRef{w: ref.w, expr: t.X}).mapEntryValueType()
+		return (sourceTypeRef{w: ref.w, expr: t.X}).mapEntryValueTypeSeen(seen)
 	case *ast.Ident:
+		key := ref.w.importPath + "." + t.Name
+		if seen[key] {
+			return sourceTypeRef{}, false
+		}
+		seen[key] = true
 		spec := findTypeSpec(ref.w.files, t.Name)
 		if spec != nil && spec.Assign != token.NoPos {
-			return (sourceTypeRef{w: ref.w, expr: spec.Type}).mapEntryValueType()
+			return (sourceTypeRef{w: ref.w, expr: spec.Type}).mapEntryValueTypeSeen(seen)
 		}
 	case *ast.SelectorExpr:
 		if sub, ok := ref.selectorWalker(t); ok {
-			return (sourceTypeRef{w: sub, expr: ast.NewIdent(t.Sel.Name)}).mapEntryValueType()
+			return (sourceTypeRef{w: sub, expr: ast.NewIdent(t.Sel.Name)}).
+				mapEntryValueTypeSeen(seen)
 		}
 	case *ast.IndexExpr:
 		sel, ok := t.X.(*ast.SelectorExpr)
@@ -1381,11 +1406,17 @@ func mapEntryFieldRoot(root scopeRoot, hop selectorHop) (scopeRoot, bool) {
 }
 
 func (ref sourceTypeRef) mapElementType(nullable bool) (sourceTypeRef, bool, bool) {
+	return ref.mapElementTypeSeen(nullable, map[string]bool{})
+}
+
+func (ref sourceTypeRef) mapElementTypeSeen(
+	nullable bool, seen map[string]bool,
+) (sourceTypeRef, bool, bool) {
 	switch t := ref.expr.(type) {
 	case *ast.ParenExpr:
-		return (sourceTypeRef{w: ref.w, expr: t.X}).mapElementType(nullable)
+		return (sourceTypeRef{w: ref.w, expr: t.X}).mapElementTypeSeen(nullable, seen)
 	case *ast.StarExpr:
-		return (sourceTypeRef{w: ref.w, expr: t.X}).mapElementType(true)
+		return (sourceTypeRef{w: ref.w, expr: t.X}).mapElementTypeSeen(true, seen)
 	case *ast.MapType:
 		keyType := ref.w.typeFromAST(t.Key)
 		if keyType.Kind != typecheck.String {
@@ -1393,14 +1424,19 @@ func (ref sourceTypeRef) mapElementType(nullable bool) (sourceTypeRef, bool, boo
 		}
 		return sourceTypeRef{w: ref.w, expr: t.Value}, nullable, true
 	case *ast.Ident:
+		key := ref.w.importPath + "." + t.Name
+		if seen[key] {
+			return sourceTypeRef{}, false, false
+		}
+		seen[key] = true
 		spec := findTypeSpec(ref.w.files, t.Name)
 		if spec != nil {
-			return (sourceTypeRef{w: ref.w, expr: spec.Type}).mapElementType(nullable)
+			return (sourceTypeRef{w: ref.w, expr: spec.Type}).mapElementTypeSeen(nullable, seen)
 		}
 	case *ast.SelectorExpr:
 		if sub, ok := ref.selectorWalker(t); ok {
 			return (sourceTypeRef{w: sub, expr: ast.NewIdent(t.Sel.Name)}).
-				mapElementType(nullable)
+				mapElementTypeSeen(nullable, seen)
 		}
 	}
 	return sourceTypeRef{}, false, false
@@ -1409,47 +1445,67 @@ func (ref sourceTypeRef) mapElementType(nullable bool) (sourceTypeRef, bool, boo
 func (ref sourceTypeRef) listElementTypeWithNullable(
 	nullable bool,
 ) (sourceTypeRef, bool, bool) {
+	return ref.listElementTypeSeen(nullable, map[string]bool{})
+}
+
+func (ref sourceTypeRef) listElementTypeSeen(
+	nullable bool, seen map[string]bool,
+) (sourceTypeRef, bool, bool) {
 	switch t := ref.expr.(type) {
 	case *ast.ParenExpr:
-		return sourceTypeRef{w: ref.w, expr: t.X}.listElementTypeWithNullable(nullable)
+		return sourceTypeRef{w: ref.w, expr: t.X}.listElementTypeSeen(nullable, seen)
 	case *ast.StarExpr:
-		return sourceTypeRef{w: ref.w, expr: t.X}.listElementTypeWithNullable(true)
+		return sourceTypeRef{w: ref.w, expr: t.X}.listElementTypeSeen(true, seen)
 	case *ast.ArrayType:
 		return sourceTypeRef{w: ref.w, expr: t.Elt}, nullable, true
 	case *ast.Ident:
+		key := ref.w.importPath + "." + t.Name
+		if seen[key] {
+			return sourceTypeRef{}, false, false
+		}
+		seen[key] = true
 		spec := findTypeSpec(ref.w.files, t.Name)
 		if spec == nil {
 			return sourceTypeRef{}, false, false
 		}
 		return sourceTypeRef{w: ref.w, expr: spec.Type}.
-			listElementTypeWithNullable(nullable)
+			listElementTypeSeen(nullable, seen)
 	case *ast.SelectorExpr:
 		sub, ok := ref.selectorWalker(t)
 		if !ok {
 			return sourceTypeRef{}, false, false
 		}
 		return sourceTypeRef{w: sub, expr: ast.NewIdent(t.Sel.Name)}.
-			listElementTypeWithNullable(nullable)
+			listElementTypeSeen(nullable, seen)
 	}
 	return sourceTypeRef{}, false, false
 }
 
 func (ref sourceTypeRef) structType() (*walker, string, bool) {
+	return ref.structTypeSeen(map[string]bool{})
+}
+
+func (ref sourceTypeRef) structTypeSeen(seen map[string]bool) (*walker, string, bool) {
 	switch t := ref.expr.(type) {
 	case *ast.ParenExpr:
-		return sourceTypeRef{w: ref.w, expr: t.X}.structType()
+		return sourceTypeRef{w: ref.w, expr: t.X}.structTypeSeen(seen)
 	case *ast.StarExpr:
-		return sourceTypeRef{w: ref.w, expr: t.X}.structType()
+		return sourceTypeRef{w: ref.w, expr: t.X}.structTypeSeen(seen)
 	case *ast.Ident:
 		if _, ok := primitiveFromName(t.Name); ok {
 			return nil, "", false
 		}
+		key := ref.w.importPath + "." + t.Name
+		if seen[key] {
+			return nil, "", false
+		}
+		seen[key] = true
 		spec := findTypeSpec(ref.w.files, t.Name)
 		if spec == nil {
 			return nil, "", false
 		}
 		if spec.Assign != token.NoPos {
-			return sourceTypeRef{w: ref.w, expr: spec.Type}.structType()
+			return sourceTypeRef{w: ref.w, expr: spec.Type}.structTypeSeen(seen)
 		}
 		if _, ok := spec.Type.(*ast.StructType); ok {
 			return ref.w, t.Name, true
@@ -1459,7 +1515,7 @@ func (ref sourceTypeRef) structType() (*walker, string, bool) {
 		if !ok {
 			return nil, "", false
 		}
-		return sourceTypeRef{w: sub, expr: ast.NewIdent(t.Sel.Name)}.structType()
+		return sourceTypeRef{w: sub, expr: ast.NewIdent(t.Sel.Name)}.structTypeSeen(seen)
 	}
 	return nil, "", false
 }
@@ -1481,21 +1537,30 @@ func (ref sourceTypeRef) selectorWalker(sel *ast.SelectorExpr) (*walker, bool) {
 }
 
 func isSourceScalar(ref sourceTypeRef) bool {
+	return isSourceScalarSeen(ref, map[string]bool{})
+}
+
+func isSourceScalarSeen(ref sourceTypeRef, seen map[string]bool) bool {
 	switch t := ref.expr.(type) {
 	case *ast.ParenExpr:
-		return isSourceScalar(sourceTypeRef{w: ref.w, expr: t.X})
+		return isSourceScalarSeen(sourceTypeRef{w: ref.w, expr: t.X}, seen)
 	case *ast.StarExpr:
-		return isSourceScalar(sourceTypeRef{w: ref.w, expr: t.X})
+		return isSourceScalarSeen(sourceTypeRef{w: ref.w, expr: t.X}, seen)
 	case *ast.Ident:
 		if _, ok := primitiveFromName(t.Name); ok {
 			return true
 		}
+		key := ref.w.importPath + "." + t.Name
+		if seen[key] {
+			return false
+		}
+		seen[key] = true
 		spec := findTypeSpec(ref.w.files, t.Name)
 		return spec != nil && spec.Assign != token.NoPos &&
-			isSourceScalar(sourceTypeRef{w: ref.w, expr: spec.Type})
+			isSourceScalarSeen(sourceTypeRef{w: ref.w, expr: spec.Type}, seen)
 	case *ast.SelectorExpr:
 		sub, ok := ref.selectorWalker(t)
-		return ok && isSourceScalar(sourceTypeRef{w: sub, expr: ast.NewIdent(t.Sel.Name)})
+		return ok && isSourceScalarSeen(sourceTypeRef{w: sub, expr: ast.NewIdent(t.Sel.Name)}, seen)
 	}
 	return false
 }
@@ -1507,18 +1572,22 @@ func sameSourceType(a, b sourceTypeRef) bool {
 }
 
 func sourceTypeKey(ref sourceTypeRef) (string, bool) {
+	return sourceTypeKeySeen(ref, map[string]bool{})
+}
+
+func sourceTypeKeySeen(ref sourceTypeRef, seen map[string]bool) (string, bool) {
 	switch t := ref.expr.(type) {
 	case *ast.ParenExpr:
-		return sourceTypeKey(sourceTypeRef{w: ref.w, expr: t.X})
+		return sourceTypeKeySeen(sourceTypeRef{w: ref.w, expr: t.X}, seen)
 	case *ast.StarExpr:
-		key, ok := sourceTypeKey(sourceTypeRef{w: ref.w, expr: t.X})
+		key, ok := sourceTypeKeySeen(sourceTypeRef{w: ref.w, expr: t.X}, seen)
 		return "*" + key, ok
 	case *ast.ArrayType:
-		key, ok := sourceTypeKey(sourceTypeRef{w: ref.w, expr: t.Elt})
+		key, ok := sourceTypeKeySeen(sourceTypeRef{w: ref.w, expr: t.Elt}, seen)
 		return "[]" + key, ok
 	case *ast.MapType:
-		key, keyOK := sourceTypeKey(sourceTypeRef{w: ref.w, expr: t.Key})
-		val, valOK := sourceTypeKey(sourceTypeRef{w: ref.w, expr: t.Value})
+		key, keyOK := sourceTypeKeySeen(sourceTypeRef{w: ref.w, expr: t.Key}, seen)
+		val, valOK := sourceTypeKeySeen(sourceTypeRef{w: ref.w, expr: t.Value}, seen)
 		return "map[" + key + "]" + val, keyOK && valOK
 	case *ast.InterfaceType:
 		if t.Methods == nil || len(t.Methods.List) == 0 {
@@ -1533,7 +1602,12 @@ func sourceTypeKey(ref sourceTypeRef) (string, bool) {
 			return "", false
 		}
 		if spec.Assign != token.NoPos {
-			return sourceTypeKey(sourceTypeRef{w: ref.w, expr: spec.Type})
+			key := ref.w.importPath + "." + t.Name
+			if seen[key] {
+				return "", false
+			}
+			seen[key] = true
+			return sourceTypeKeySeen(sourceTypeRef{w: ref.w, expr: spec.Type}, seen)
 		}
 		return "named:" + ref.w.importPath + ":" + t.Name, true
 	case *ast.SelectorExpr:
@@ -1549,7 +1623,12 @@ func sourceTypeKey(ref sourceTypeRef) (string, bool) {
 		if sub != nil {
 			spec := findTypeSpec(sub.files, t.Sel.Name)
 			if spec != nil && spec.Assign != token.NoPos {
-				return sourceTypeKey(sourceTypeRef{w: sub, expr: spec.Type})
+				key := sub.importPath + "." + t.Sel.Name
+				if seen[key] {
+					return "", false
+				}
+				seen[key] = true
+				return sourceTypeKeySeen(sourceTypeRef{w: sub, expr: spec.Type}, seen)
 			}
 		}
 		return "named:" + importPath + ":" + t.Sel.Name, true
