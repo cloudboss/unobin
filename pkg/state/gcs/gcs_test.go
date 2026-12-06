@@ -293,6 +293,45 @@ func TestUnlockUsesRecordedGeneration(t *testing.T) {
 	require.ErrorIs(t, err, errPrecondition)
 }
 
+func TestStoreLockHonorsPreCanceledContext(t *testing.T) {
+	store, fake := testStore(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	_, err := store.Lock(ctx)
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Empty(t, fake.recordedPuts())
+}
+
+type deadlineCheckingClient struct {
+	client
+	sawDeadline bool
+}
+
+func (c *deadlineCheckingClient) getObject(ctx context.Context, key string) ([]byte, error) {
+	_, c.sawDeadline = ctx.Deadline()
+	return c.client.getObject(ctx, key)
+}
+
+func TestStoreLockHolderDescriptionUsesTimeout(t *testing.T) {
+	fake := newFakeGCS()
+	wrapped := &deadlineCheckingClient{client: fake}
+	store, err := NewStore(
+		wrapped, testBucket, testPrefix, "", testFactory, testStack, encrypters.Noop{},
+	)
+	require.NoError(t, err)
+
+	lock, err := store.Lock(context.Background())
+	require.NoError(t, err)
+	defer func() { _ = lock.Unlock() }()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
+	defer cancel()
+	_, err = store.Lock(ctx)
+	require.Error(t, err)
+	assert.True(t, wrapped.sawDeadline)
+}
+
 func TestKMSKeyNameOnEveryPut(t *testing.T) {
 	keyName := "projects/p/locations/us/keyRings/r/cryptoKeys/k"
 	store, fake := testStoreKMS(t, keyName)

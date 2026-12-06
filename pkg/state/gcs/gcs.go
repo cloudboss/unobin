@@ -19,9 +19,10 @@ import (
 )
 
 const (
-	maxRevAttempts = 100
-	lockPollEvery  = 500 * time.Millisecond
-	snapshotSuffix = ".json.enc"
+	maxRevAttempts  = 100
+	lockPollEvery   = 500 * time.Millisecond
+	lockInfoTimeout = time.Second
+	snapshotSuffix  = ".json.enc"
 )
 
 var now = time.Now
@@ -211,6 +212,9 @@ func (s *Store) Lock(ctx context.Context) (sdkstate.Lock, error) {
 	}
 	key := s.key("lock")
 	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		obj, err := s.client.putObject(ctx, key, body, s.putOptions(true))
 		if err == nil {
 			return &gcsLock{store: s, key: key, generation: obj.generation}, nil
@@ -276,7 +280,9 @@ func (s *Store) currentRev() (string, error) {
 }
 
 func (s *Store) holderDescription() string {
-	body, err := s.client.getObject(context.Background(), s.key("lock"))
+	ctx, cancel := context.WithTimeout(context.Background(), lockInfoTimeout)
+	defer cancel()
+	body, err := s.client.getObject(ctx, s.key("lock"))
 	if err != nil {
 		return ""
 	}
