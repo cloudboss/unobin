@@ -1264,6 +1264,38 @@ func TestReplacementCreateFailurePersistsDeletion(t *testing.T) {
 	require.Nil(t, currentEntry(t, store, "resource.one"))
 }
 
+func TestApplyPlanSkipsIncrementalPersistForNoOpResources(t *testing.T) {
+	store := newStateStore(t)
+	var counters resourceCounters
+	src := applyPlanFixture(t, "apply-persists-depends-on")
+	libs := resourceModules(&counters)
+	info := state.FactoryInfo{Name: "test-stack", Version: "v0", ContentRevision: "c0"}
+
+	exec := applyPlanTestExecutor(t, src, libs, store, info)
+	plan, err := exec.Plan(context.Background())
+	require.NoError(t, err)
+	_, err = planAndApplyExisting(exec, plan)
+	require.NoError(t, err)
+
+	beforeRevs, err := store.List()
+	require.NoError(t, err)
+
+	noopExec := applyPlanTestExecutor(t, src, libs, store, info)
+	noopPlan, err := noopExec.Plan(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, DecisionNoOp, findStep(t, noopPlan, "resource.base").Decision)
+	require.Equal(t, DecisionNoOp, findStep(t, noopPlan, "resource.dependent").Decision)
+
+	_, err = planAndApplyExisting(noopExec, noopPlan)
+	require.NoError(t, err)
+
+	afterRevs, err := store.List()
+	require.NoError(t, err)
+	require.Equal(t, len(beforeRevs)+1, len(afterRevs))
+	require.NotNil(t, currentEntry(t, store, "resource.base"))
+	require.NotNil(t, currentEntry(t, store, "resource.dependent"))
+}
+
 func currentEntry(t *testing.T, store *local.Store, address string) *state.Entry {
 	t.Helper()
 	snap, err := store.Current()

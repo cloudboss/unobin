@@ -613,7 +613,7 @@ func (e *Executor) applyResource(
 		DependsOn:        rs.dependsOn[step.Address],
 	})
 	switch step.Decision {
-	case DecisionCreate, DecisionUpdate, DecisionReplace, DecisionNoOp:
+	case DecisionCreate, DecisionUpdate, DecisionReplace:
 		_, err := e.persist(rs)
 		return err
 	}
