@@ -777,10 +777,12 @@ func (r *projectLockResolver) Resolve(ref resolve.ImportRef) (*resolve.Source, e
 	return src, nil
 }
 
+type cachedSourceResolver interface {
+	CachedSource(*resolve.RemoteImport, string) (*resolve.Source, bool, error)
+}
+
 func resolveLockedSource(resolver resolve.Resolver, ref *resolve.RemoteImport) (*resolve.Source, error) {
-	if cache, ok := resolver.(interface {
-		CachedSource(*resolve.RemoteImport, string) (*resolve.Source, bool, error)
-	}); ok {
+	if cache, ok := resolver.(cachedSourceResolver); ok {
 		source, found, err := cache.CachedSource(ref, ref.Version)
 		if found || err != nil {
 			return source, err
@@ -903,6 +905,21 @@ func (r *replaceResolver) Resolve(ref resolve.ImportRef) (*resolve.Source, error
 	return src, nil
 }
 
+func (r *replaceResolver) CachedSource(
+	ref *resolve.RemoteImport, commit string,
+) (*resolve.Source, bool, error) {
+	if ref != nil {
+		if _, ok := r.match(ref); ok {
+			src, err := r.Resolve(ref)
+			return src, err == nil, err
+		}
+	}
+	if cache, ok := r.wrapped.(cachedSourceResolver); ok {
+		return cache.CachedSource(ref, commit)
+	}
+	return nil, false, nil
+}
+
 func addReplacementModuleMetadata(src *resolve.Source) error {
 	marker, err := projectmarker.ClassifyRoot(src.ProjectFS)
 	if err != nil {
@@ -970,13 +987,29 @@ type unobinImportGuard struct {
 
 func (g *unobinImportGuard) Resolve(ref resolve.ImportRef) (*resolve.Source, error) {
 	if ri, ok := ref.(*resolve.RemoteImport); ok && ri.URL == toolchain.UnobinModulePath {
-		return nil, fmt.Errorf(
-			"the unobin repository is toolchain-versioned and cannot be imported at a"+
-				" dependency version; replace it locally for development:\n"+
-				"  in project.ub: project: { replace: { '%s': '<path-to-unobin>' } }",
-			toolchain.UnobinModulePath)
+		return nil, unobinImportGuardError()
 	}
 	return g.wrapped.Resolve(ref)
+}
+
+func (g *unobinImportGuard) CachedSource(
+	ref *resolve.RemoteImport, commit string,
+) (*resolve.Source, bool, error) {
+	if ref != nil && ref.URL == toolchain.UnobinModulePath {
+		return nil, false, unobinImportGuardError()
+	}
+	if cache, ok := g.wrapped.(cachedSourceResolver); ok {
+		return cache.CachedSource(ref, commit)
+	}
+	return nil, false, nil
+}
+
+func unobinImportGuardError() error {
+	return fmt.Errorf(
+		"the unobin repository is toolchain-versioned and cannot be imported at a"+
+			" dependency version; replace it locally for development:\n"+
+			"  in project.ub: project: { replace: { '%s': '<path-to-unobin>' } }",
+		toolchain.UnobinModulePath)
 }
 
 // WrapReplaces wraps resolver so that a replaced unobin and each

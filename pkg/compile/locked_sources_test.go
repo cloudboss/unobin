@@ -2,6 +2,8 @@ package compile
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 	"testing/fstest"
 
@@ -11,6 +13,7 @@ import (
 	"github.com/cloudboss/unobin/internal/ubtest"
 	"github.com/cloudboss/unobin/pkg/deps"
 	"github.com/cloudboss/unobin/pkg/resolve"
+	"github.com/cloudboss/unobin/pkg/toolchain"
 )
 
 func TestProjectLockUBSourcesUseCacheAndVerifyHash(t *testing.T) {
@@ -116,4 +119,128 @@ func (r *lockedSourceResolver) CachedSource(
 ) (*resolve.Source, bool, error) {
 	r.cacheCommits = append(r.cacheCommits, commit)
 	return r.source, r.cached, r.cacheErr
+}
+
+func TestUnobinImportGuardPreservesCachedSource(t *testing.T) {
+	fsys := fstest.MapFS{
+		deps.ProjectFileName: &fstest.MapFile{Data: []byte(ubtest.ReadValidFixture(
+			t, "testdata/ub/wrap-replaces", "empty-project"))},
+	}
+	hash, err := deps.HashUBProject(fsys)
+	require.NoError(t, err)
+	backend := &lockedSourceResolver{
+		source: &resolve.Source{FS: fsys, Commit: "locked"},
+		cached: true,
+		err:    errors.New("network disabled"),
+	}
+	lock := deps.NewProjectLock()
+	lock.Deps["example.com/repo"] = &deps.ProjectLockDep{
+		Kind: deps.ProjectLockKindUB, Version: "v1.0.0", Commit: "locked", Hash: hash,
+	}
+
+	guard := &unobinImportGuard{wrapped: backend}
+	resolver := WrapProjectLockSources(guard, lock)
+	_, err = resolver.Resolve(&resolve.RemoteImport{URL: "example.com/repo", Version: "v1.0.0"})
+	require.NoError(t, err)
+	assert.Empty(t, backend.calls)
+	assert.Equal(t, []string{"locked", "locked"}, backend.cacheCommits)
+
+	cache, ok := any(guard).(cachedSourceResolver)
+	require.True(t, ok, "unobinImportGuard should implement CachedSource")
+	_, found, err := cache.CachedSource(
+		&resolve.RemoteImport{URL: toolchain.UnobinModulePath}, "locked",
+	)
+	require.ErrorContains(t, err, toolchain.UnobinModulePath)
+	assert.False(t, found)
+	assert.Len(t, backend.cacheCommits, 2)
+}
+
+func TestReplaceResolverPreservesCachedSource(t *testing.T) {
+	localDir := t.TempDir()
+	require.NoError(t, os.WriteFile(
+		filepath.Join(localDir, deps.ProjectFileName),
+		[]byte(ubtest.ReadValidFixture(t, "testdata/ub/wrap-replaces", "empty-project")),
+		0o644,
+	))
+
+	otherSource := &resolve.Source{Commit: "locked"}
+	backend := &lockedSourceResolver{
+		source: otherSource,
+		cached: true,
+		err:    errors.New("network disabled"),
+	}
+	wrapped, err := WrapReplaces(backend, t.TempDir(), "", map[deps.Dependency]string{
+		{URL: "example.com/replaced"}: localDir,
+	})
+	require.NoError(t, err)
+
+	cache, ok := wrapped.(cachedSourceResolver)
+	require.True(t, ok, "replaceResolver should implement CachedSource")
+
+	got, found, err := cache.CachedSource(&resolve.RemoteImport{URL: "example.com/other"}, "locked")
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Same(t, otherSource, got)
+	assert.Equal(t, []string{"locked"}, backend.cacheCommits)
+	assert.Empty(t, backend.calls)
+
+	repl, found, err := cache.CachedSource(
+		&resolve.RemoteImport{URL: "example.com/replaced"}, "locked",
+	)
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Equal(t, "replace", repl.Commit)
+	assert.Equal(t, localDir, repl.Path)
+	assert.Len(t, backend.cacheCommits, 1)
+}
+
+func TestCompileRunUsesCachedLockedSourceOffline(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.WriteFile(
+		filepath.Join(root, "factory.ub"),
+		[]byte(ubtest.ReadValidFixture(t, "testdata/ub/locked-sources", "factory")),
+		0o644,
+	))
+	emptyProject := ubtest.ReadValidFixture(t, "testdata/ub/wrap-replaces", "empty-project")
+	require.NoError(t, os.WriteFile(
+		filepath.Join(root, deps.ProjectFileName),
+		[]byte(emptyProject),
+		0o644,
+	))
+
+	libFS := fstest.MapFS{
+		deps.ProjectFileName: &fstest.MapFile{Data: []byte(emptyProject)},
+		"library.ub": &fstest.MapFile{Data: []byte(ubtest.ReadFixture(
+			t, "testdata/ub/build-profiles/valid/shared/library.ub"))},
+	}
+	hash, err := deps.HashUBProject(libFS)
+	require.NoError(t, err)
+
+	lock := deps.NewProjectLock()
+	lock.ToolchainVersion = "v0.1.0"
+	lock.Deps["example.com/shared"] = &deps.ProjectLockDep{
+		Kind: deps.ProjectLockKindUB, Version: "v1.0.0", Commit: "locked123", Hash: hash,
+	}
+	lockData, err := deps.EncodeProjectLock(lock)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(root, deps.ProjectLockFileName), lockData, 0o644))
+
+	backend := &lockedSourceResolver{
+		source: &resolve.Source{FS: libFS, ProjectFS: libFS, Commit: "locked123"},
+		cached: true,
+		err:    errors.New("network disabled"),
+	}
+	err = Run(Options{
+		FactoryPath: filepath.Join(root, "factory.ub"),
+		OutDir:      filepath.Join(root, "build"),
+		StackName:   "demo",
+		LibraryPath: "example.com/demo",
+		GoVersion:   "1.26",
+		Version:     "v1.2.3",
+		CLIVersion:  "v0.1.0",
+		NewResolver: func(string) (resolve.Resolver, error) { return backend, nil },
+	})
+	require.NoError(t, err)
+	assert.Empty(t, backend.calls)
+	assert.NotEmpty(t, backend.cacheCommits)
 }
