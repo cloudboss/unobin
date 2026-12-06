@@ -381,3 +381,35 @@ func TestStoreWrongKeyCantDecrypt(t *testing.T) {
 	require.Contains(t, err.Error(), "sealed with env-key env-var UB_TEST_KEY_A",
 		"the error should say which key sealed the snapshot")
 }
+
+func TestStoreRejectsPathTraversal(t *testing.T) {
+	root := t.TempDir()
+	prod, err := NewStore(root, "stack", "prod", encrypters.Noop{})
+	require.NoError(t, err)
+	prodRev, err := prod.Write(sampleSnapshot())
+	require.NoError(t, err)
+
+	staging, err := NewStore(root, "stack", "staging", encrypters.Noop{})
+	require.NoError(t, err)
+
+	traversal := "../../prod/snapshots/" + prodRev
+	for _, rev := range []string{"", ".", "..", "a/b", `a\b`, traversal} {
+		t.Run("rev/"+rev, func(t *testing.T) {
+			_, err := staging.Get(rev)
+			require.Error(t, err)
+			require.Error(t, staging.SetCurrent(rev))
+			require.Error(t, staging.Delete(rev))
+		})
+	}
+
+	got, err := prod.Get(prodRev)
+	require.NoError(t, err)
+	require.NotNil(t, got)
+
+	for _, bad := range []string{".", "..", "a/b", `a\b`} {
+		_, err := NewStore(root, bad, "staging", encrypters.Noop{})
+		require.Error(t, err, "bad factory %q", bad)
+		_, err = NewStore(root, "stack", bad, encrypters.Noop{})
+		require.Error(t, err, "bad stack %q", bad)
+	}
+}

@@ -87,8 +87,14 @@ func NewStore(
 	if factory == "" {
 		return nil, errors.New("s3 store: factory is required")
 	}
+	if err := sdkstate.ValidatePathSegment("factory", factory); err != nil {
+		return nil, fmt.Errorf("s3 store: %w", err)
+	}
 	if stack == "" {
 		return nil, errors.New("s3 store: stack is required")
+	}
+	if err := sdkstate.ValidatePathSegment("stack", stack); err != nil {
+		return nil, fmt.Errorf("s3 store: %w", err)
 	}
 	if enc == nil {
 		return nil, errors.New("s3 store: encrypter is required")
@@ -126,6 +132,9 @@ func (s *Store) CurrentRev() (string, error) {
 
 // Get returns the snapshot with the given rev.
 func (s *Store) Get(rev string) (*sdkstate.Snapshot, error) {
+	if err := sdkstate.ValidateRevision(rev); err != nil {
+		return nil, fmt.Errorf("s3 store: get %s: %w", rev, err)
+	}
 	sealed, err := s.getObject(context.Background(), s.snapshotKey(rev))
 	if err != nil {
 		return nil, fmt.Errorf("s3 store: get %s: %w", rev, err)
@@ -181,6 +190,9 @@ func (s *Store) Write(snap *sdkstate.Snapshot) (string, error) {
 // SetCurrent atomically points "current" at the named rev. The
 // snapshot must already exist.
 func (s *Store) SetCurrent(rev string) error {
+	if err := sdkstate.ValidateRevision(rev); err != nil {
+		return fmt.Errorf("set-current %s: %w", rev, err)
+	}
 	key := s.snapshotKey(rev)
 	_, err := s.client.HeadObject(context.Background(), &s3.HeadObjectInput{
 		Bucket: aws.String(s.Bucket),
@@ -225,6 +237,9 @@ func (s *Store) List() ([]string, error) {
 // Delete removes the snapshot with the given rev. Removing a rev that
 // does not exist is not an error.
 func (s *Store) Delete(rev string) error {
+	if err := sdkstate.ValidateRevision(rev); err != nil {
+		return fmt.Errorf("s3 store: delete %s: %w", rev, err)
+	}
 	_, err := s.client.DeleteObject(context.Background(), &s3.DeleteObjectInput{
 		Bucket: aws.String(s.Bucket),
 		Key:    aws.String(s.snapshotKey(rev)),

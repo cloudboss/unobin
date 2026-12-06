@@ -58,8 +58,14 @@ func NewStore(
 	if factory == "" {
 		return nil, errors.New("local store: factory is required")
 	}
+	if err := sdkstate.ValidatePathSegment("factory", factory); err != nil {
+		return nil, fmt.Errorf("local store: %w", err)
+	}
 	if stack == "" {
 		return nil, errors.New("local store: stack is required")
+	}
+	if err := sdkstate.ValidatePathSegment("stack", stack); err != nil {
+		return nil, fmt.Errorf("local store: %w", err)
 	}
 	if enc == nil {
 		return nil, errors.New("local store: encrypter is required")
@@ -241,6 +247,9 @@ func (l *fileLock) Unlock() error {
 // SetCurrent atomically points "current" at the named rev. The snapshot
 // must already exist.
 func (s *Store) SetCurrent(rev string) error {
+	if err := sdkstate.ValidateRevision(rev); err != nil {
+		return fmt.Errorf("set-current %s: %w", rev, err)
+	}
 	if _, err := os.Stat(s.snapshotPath(rev)); err != nil {
 		return fmt.Errorf("set-current %s: %w", rev, err)
 	}
@@ -249,6 +258,9 @@ func (s *Store) SetCurrent(rev string) error {
 
 // Get returns the snapshot with the given rev.
 func (s *Store) Get(rev string) (*sdkstate.Snapshot, error) {
+	if err := sdkstate.ValidateRevision(rev); err != nil {
+		return nil, fmt.Errorf("local store: get %s: %w", rev, err)
+	}
 	sealed, err := os.ReadFile(s.snapshotPath(rev))
 	if err != nil {
 		return nil, err
@@ -289,6 +301,9 @@ func (s *Store) List() ([]string, error) {
 // Delete removes the snapshot with the given rev. Removing a rev that
 // does not exist is not an error.
 func (s *Store) Delete(rev string) error {
+	if err := sdkstate.ValidateRevision(rev); err != nil {
+		return fmt.Errorf("local store: delete %s: %w", rev, err)
+	}
 	err := os.Remove(s.snapshotPath(rev))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err

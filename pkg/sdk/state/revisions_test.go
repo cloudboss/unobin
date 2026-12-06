@@ -40,3 +40,14 @@ func TestSortRevisionsGolden(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, string(want), string(got))
 }
+
+func TestValidatePathSegmentAndRevision(t *testing.T) {
+	for _, valid := range []string{"prod", "prod-east", "prod.foo", "2026-07-10T12:00:00Z_1"} {
+		require.NoError(t, ValidatePathSegment("stack", valid))
+		require.NoError(t, ValidateRevision(valid))
+	}
+	for _, invalid := range []string{"", ".", "..", "a/b", `a\b`, "../prod", "a\x00b"} {
+		require.Error(t, ValidatePathSegment("stack", invalid), "value %q", invalid)
+		require.Error(t, ValidateRevision(invalid), "rev %q", invalid)
+	}
+}

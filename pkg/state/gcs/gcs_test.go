@@ -376,3 +376,39 @@ func TestStoreWithEnvKeyEncrypter(t *testing.T) {
 	assert.Equal(t, "env-key", env.Encrypter.Name)
 	assert.Equal(t, "TEST_GCS_STATE_KEY", env.Encrypter.Body["env-var"])
 }
+
+func TestStoreRejectsPathTraversal(t *testing.T) {
+	fake := newFakeGCS()
+	prod, err := NewStore(
+		fake, testBucket, testPrefix, "", testFactory, "prod", encrypters.Noop{},
+	)
+	require.NoError(t, err)
+	prodRev, err := prod.Write(sampleSnapshot())
+	require.NoError(t, err)
+
+	staging, err := NewStore(
+		fake, testBucket, testPrefix, "", testFactory, "staging", encrypters.Noop{},
+	)
+	require.NoError(t, err)
+
+	traversal := "../../prod/snapshots/" + prodRev
+	for _, rev := range []string{"", ".", "..", "a/b", `a\b`, traversal} {
+		t.Run("rev/"+rev, func(t *testing.T) {
+			_, err := staging.Get(rev)
+			require.Error(t, err)
+			require.Error(t, staging.SetCurrent(rev))
+			require.Error(t, staging.Delete(rev))
+		})
+	}
+
+	got, err := prod.Get(prodRev)
+	require.NoError(t, err)
+	require.NotNil(t, got)
+
+	for _, bad := range []string{".", "..", "a/b", `a\b`} {
+		_, err := NewStore(fake, testBucket, testPrefix, "", bad, "staging", encrypters.Noop{})
+		require.Error(t, err, "bad factory %q", bad)
+		_, err = NewStore(fake, testBucket, testPrefix, "", testFactory, bad, encrypters.Noop{})
+		require.Error(t, err, "bad stack %q", bad)
+	}
+}

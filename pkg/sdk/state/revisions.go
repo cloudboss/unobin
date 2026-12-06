@@ -2,11 +2,27 @@ package state
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 )
+
+// ValidatePathSegment verifies that value is a single safe path segment
+// with no directory separators, dot traversal, or NUL bytes.
+func ValidatePathSegment(label, value string) error {
+	if value == "" || value == "." || value == ".." ||
+		strings.ContainsAny(value, `/\`+"\x00") {
+		return fmt.Errorf("invalid %s %q", label, value)
+	}
+	return nil
+}
+
+// ValidateRevision verifies that rev is a safe snapshot revision name.
+func ValidateRevision(rev string) error {
+	return ValidatePathSegment("revision", rev)
+}
 
 func SortRevisions(revisions []string) []string {
 	result := slices.Clone(revisions)

@@ -421,3 +421,43 @@ func TestStoreSnapshotsCreatedConditionally(t *testing.T) {
 	require.Len(t, puts, 1)
 	assert.Equal(t, "*", puts[0].ifNoneMatch)
 }
+
+func TestStoreRejectsPathTraversal(t *testing.T) {
+	fake := newFakeS3()
+	srv := httptest.NewServer(fake)
+	t.Cleanup(srv.Close)
+	client := testClient(t, srv.URL)
+
+	prod, err := NewStore(
+		client, testBucket, testPrefix, "", testFactory, "prod", encrypters.Noop{},
+	)
+	require.NoError(t, err)
+	prodRev, err := prod.Write(sampleSnapshot())
+	require.NoError(t, err)
+
+	staging, err := NewStore(
+		client, testBucket, testPrefix, "", testFactory, "staging", encrypters.Noop{},
+	)
+	require.NoError(t, err)
+
+	traversal := "../../prod/snapshots/" + prodRev
+	for _, rev := range []string{"", ".", "..", "a/b", `a\b`, traversal} {
+		t.Run("rev/"+rev, func(t *testing.T) {
+			_, err := staging.Get(rev)
+			require.Error(t, err)
+			require.Error(t, staging.SetCurrent(rev))
+			require.Error(t, staging.Delete(rev))
+		})
+	}
+
+	got, err := prod.Get(prodRev)
+	require.NoError(t, err)
+	require.NotNil(t, got)
+
+	for _, bad := range []string{".", "..", "a/b", `a\b`} {
+		_, err := NewStore(client, testBucket, testPrefix, "", bad, "staging", encrypters.Noop{})
+		require.Error(t, err, "bad factory %q", bad)
+		_, err = NewStore(client, testBucket, testPrefix, "", testFactory, bad, encrypters.Noop{})
+		require.Error(t, err, "bad stack %q", bad)
+	}
+}

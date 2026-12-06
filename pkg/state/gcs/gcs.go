@@ -82,8 +82,14 @@ func NewStore(
 	if factory == "" {
 		return nil, errors.New("gcs store: factory is required")
 	}
+	if err := sdkstate.ValidatePathSegment("factory", factory); err != nil {
+		return nil, fmt.Errorf("gcs store: %w", err)
+	}
 	if stack == "" {
 		return nil, errors.New("gcs store: stack is required")
+	}
+	if err := sdkstate.ValidatePathSegment("stack", stack); err != nil {
+		return nil, fmt.Errorf("gcs store: %w", err)
 	}
 	if enc == nil {
 		return nil, errors.New("gcs store: encrypter is required")
@@ -114,6 +120,9 @@ func (s *Store) CurrentRev() (string, error) {
 }
 
 func (s *Store) Get(rev string) (*sdkstate.Snapshot, error) {
+	if err := sdkstate.ValidateRevision(rev); err != nil {
+		return nil, fmt.Errorf("gcs store: get %s: %w", rev, err)
+	}
 	sealed, err := s.client.getObject(context.Background(), s.snapshotKey(rev))
 	if err != nil {
 		return nil, fmt.Errorf("gcs store: get %s: %w", rev, err)
@@ -163,6 +172,9 @@ func (s *Store) Write(snap *sdkstate.Snapshot) (string, error) {
 }
 
 func (s *Store) SetCurrent(rev string) error {
+	if err := sdkstate.ValidateRevision(rev); err != nil {
+		return fmt.Errorf("set-current %s: %w", rev, err)
+	}
 	if _, err := s.client.getObject(context.Background(), s.snapshotKey(rev)); err != nil {
 		return fmt.Errorf("set-current %s: %w", rev, err)
 	}
@@ -191,6 +203,9 @@ func (s *Store) List() ([]string, error) {
 }
 
 func (s *Store) Delete(rev string) error {
+	if err := sdkstate.ValidateRevision(rev); err != nil {
+		return fmt.Errorf("gcs store: delete %s: %w", rev, err)
+	}
 	err := s.client.deleteObject(context.Background(), s.snapshotKey(rev), deleteOptions{})
 	if err != nil && !errors.Is(err, errNotFound) {
 		return fmt.Errorf("gcs store: delete %s: %w", rev, err)
