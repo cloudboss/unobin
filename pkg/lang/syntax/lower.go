@@ -604,7 +604,7 @@ func lowerInputType(
 			if errors.As(err, &perr) {
 				errs.Add(perr)
 			} else {
-				errs.Addf(parse.ErrType, fld.Value.Span().Start,
+				errs.Addf(parse.ErrType, fld.ValueSpan().Start,
 					"input %q: %v", name, err)
 			}
 			continue
@@ -630,10 +630,14 @@ func parseInputTypeValue(
 	if t, ok := fld.Value.(parse.TypeExpr); ok {
 		return t, nil
 	}
+	if fld.Decl != nil {
+		return nil, parse.Errorf(parse.ErrType, fld.ValueSpan().Start,
+			"input %q: type must be a type expression", name)
+	}
 	if src, ok := fieldValueSource(block, idx, mode.source); ok {
-		t, err := parse.ParseTypeAt(mode.path, src, fld.Value.Span().Start)
+		t, err := parse.ParseTypeAt(mode.path, src, fld.ValueSpan().Start)
 		if err != nil {
-			return nil, parse.Errorf(parse.ErrType, fld.Value.Span().Start,
+			return nil, parse.Errorf(parse.ErrType, fld.ValueSpan().Start,
 				"input %q: %s", name, typeParseMessage(err))
 		}
 		return t, nil
@@ -669,7 +673,7 @@ func fieldValueSource(
 	if fld.Value == nil {
 		return nil, false
 	}
-	start := fld.Value.Span().Start.Offset
+	start := fld.ValueSpan().Start.Offset
 	end := block.S.End.Offset - 1
 	if idx+1 < len(block.Fields) {
 		end = block.Fields[idx+1].S.Start.Offset
@@ -871,13 +875,13 @@ func stateMoveRefValue(
 		return nil
 	}
 	if infix, ok := fld.Value.(*parse.Infix); ok && infix.Op == "/" {
-		errs.Addf(parse.ErrSchema, fld.Value.Span().Start,
+		errs.Addf(parse.ErrSchema, fld.ValueSpan().Start,
 			"%s must not contain /", what)
 		return nil
 	}
 	dp, ok := fld.Value.(*parse.DotPath)
 	if !ok {
-		errs.Addf(parse.ErrSchema, fld.Value.Span().Start,
+		errs.Addf(parse.ErrSchema, fld.ValueSpan().Start,
 			"%s must be an unquoted state ref", what)
 		return nil
 	}
@@ -1037,7 +1041,7 @@ func lowerProjectRequires(
 		if !ok {
 			pos := fld.S.Start
 			if fld.Value != nil {
-				pos = fld.Value.Span().Start
+				pos = fld.ValueSpan().Start
 			}
 			errs.Addf(parse.ErrSchema, pos,
 				"requires: dependency %q: value must be an object", id.Value)
@@ -1235,7 +1239,7 @@ func identValue(fld *parse.Field, what string, errs *parse.ErrorList) Ident {
 	}
 	value, ok := fld.Value.(*parse.Ident)
 	if !ok {
-		errs.Addf(parse.ErrSchema, fld.Value.Span().Start,
+		errs.Addf(parse.ErrSchema, fld.ValueSpan().Start,
 			"%s must be a bare identifier", what)
 		return Ident{}
 	}
@@ -1250,7 +1254,7 @@ func stringValue(fld *parse.Field, what string, errs *parse.ErrorList) *parse.St
 	}
 	value, ok := fld.Value.(*parse.StringLit)
 	if !ok {
-		errs.Addf(parse.ErrSchema, fld.Value.Span().Start,
+		errs.Addf(parse.ErrSchema, fld.ValueSpan().Start,
 			"%s must be a string literal", what)
 		return nil
 	}
@@ -1265,7 +1269,7 @@ func numberValue(fld *parse.Field, what string, errs *parse.ErrorList) *parse.Nu
 	}
 	value, ok := fld.Value.(*parse.NumberLit)
 	if !ok || value.IsFloat {
-		errs.Addf(parse.ErrSchema, fld.Value.Span().Start,
+		errs.Addf(parse.ErrSchema, fld.ValueSpan().Start,
 			"%s must be an integer", what)
 		return nil
 	}
@@ -1280,7 +1284,7 @@ func boolValue(fld *parse.Field, what string, errs *parse.ErrorList) *parse.Bool
 	}
 	value, ok := fld.Value.(*parse.BoolLit)
 	if !ok {
-		errs.Addf(parse.ErrSchema, fld.Value.Span().Start,
+		errs.Addf(parse.ErrSchema, fld.ValueSpan().Start,
 			"%s must be a boolean literal", what)
 		return nil
 	}
@@ -1295,7 +1299,7 @@ func objectValue(fld *parse.Field, what string, errs *parse.ErrorList) *parse.Ob
 	}
 	value, ok := fld.Value.(*parse.ObjectLit)
 	if !ok {
-		errs.Addf(parse.ErrSchema, fld.Value.Span().Start,
+		errs.Addf(parse.ErrSchema, fld.ValueSpan().Start,
 			"%s must be an object", what)
 		return nil
 	}
@@ -1310,7 +1314,7 @@ func arrayValue(fld *parse.Field, what string, errs *parse.ErrorList) *parse.Arr
 	}
 	value, ok := fld.Value.(*parse.ArrayLit)
 	if !ok {
-		errs.Addf(parse.ErrSchema, fld.Value.Span().Start,
+		errs.Addf(parse.ErrSchema, fld.ValueSpan().Start,
 			"%s must be an array", what)
 		return nil
 	}

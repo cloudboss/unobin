@@ -1,0 +1,7 @@
+factory: {
+  inputs: {
+    foo: {
+      type: object { a: string }
+    }
+  }
+}

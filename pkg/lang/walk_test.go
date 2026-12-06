@@ -32,6 +32,11 @@ func TestWalkNilIsSafe(t *testing.T) {
 	called := false
 	Walk(nil, func(Expr) { called = true })
 	require.False(t, called)
+
+	obj := &ObjectLit{Fields: []*Field{{Decl: &SelectorBody{}}}}
+	visited := 0
+	Walk(obj, func(Expr) { visited++ })
+	require.Equal(t, 1, visited)
 }
 
 func TestWalkVisitsParsedTypeDeclarations(t *testing.T) {

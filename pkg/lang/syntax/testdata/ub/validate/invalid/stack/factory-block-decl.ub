@@ -1,0 +1,3 @@
+stack: {
+  factory: foo { a: 1 }
+}

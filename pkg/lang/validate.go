@@ -63,7 +63,7 @@ func ValidateInputDeclarations(block *ObjectLit) *ErrorList {
 func validateInputDecl(name string, fld *Field, errs *ErrorList) {
 	decl, ok := fld.Value.(*ObjectLit)
 	if !ok {
-		errs.Addf(ErrSchema, fld.Value.Span().Start,
+		errs.Addf(ErrSchema, fld.ValueSpan().Start,
 			"input %q must be an object declaration with a `type:` key", name)
 		return
 	}
@@ -121,11 +121,11 @@ func validateDeclObject(name string, decl *ObjectLit, topLevel bool, errs *Error
 			hasType = true
 			t, err := parseInputTypeValue(decl, i)
 			if err != nil {
-				df.Value = &TypeAtomic{S: df.Value.Span(), Name: "invalid"}
+				df.Value = &TypeAtomic{S: df.ValueSpan(), Name: "invalid"}
 				if pe, ok := errors.AsType[*Error](err); ok {
 					errs.Add(pe)
 				} else {
-					errs.Addf(ErrType, df.Value.Span().Start, "input %q: %v", name, err)
+					errs.Addf(ErrType, df.ValueSpan().Start, "input %q: %v", name, err)
 				}
 				continue
 			}
@@ -136,7 +136,7 @@ func validateDeclObject(name string, decl *ObjectLit, topLevel bool, errs *Error
 			checkDeclaredDefault(name, decl, t, errs)
 			validateNestedDecls(name, t, errs)
 		case "enum":
-			checkEnumMembers(name, df.Value, errs)
+			checkEnumMembers(name, df, errs)
 		}
 	}
 	if !hasType {
@@ -149,10 +149,13 @@ func parseInputTypeValue(decl *ObjectLit, idx int) (TypeExpr, error) {
 	if t, ok := fld.Value.(TypeExpr); ok {
 		return t, nil
 	}
+	if fld.Decl != nil {
+		return nil, Errorf(ErrType, fld.ValueSpan().Start, "type must be a type expression")
+	}
 	if src, ok := inputTypeFieldSource(decl, idx); ok {
-		t, err := ParseTypeAt(fld.Value.Span().Start.File, src, fld.Value.Span().Start)
+		t, err := ParseTypeAt(fld.ValueSpan().Start.File, src, fld.ValueSpan().Start)
 		if err != nil {
-			return nil, Errorf(ErrType, fld.Value.Span().Start, typeParseMessage(err))
+			return nil, Errorf(ErrType, fld.ValueSpan().Start, typeParseMessage(err))
 		}
 		return t, nil
 	}
@@ -167,7 +170,7 @@ func inputTypeFieldSource(decl *ObjectLit, idx int) ([]byte, bool) {
 	if fld.Value == nil {
 		return nil, false
 	}
-	start := fld.Value.Span().Start.Offset
+	start := fld.ValueSpan().Start.Offset
 	end := decl.S.End.Offset - 1
 	if idx+1 < len(decl.Fields) {
 		end = decl.Fields[idx+1].S.Start.Offset
@@ -280,10 +283,10 @@ func staticDefaultEval(e Expr) (any, error) {
 // checkEnumMembers requires every enum member to be a quoted string,
 // number, boolean, or null. Enum members are user data, so a bare
 // identifier is the unknown-name mistake, not vocabulary.
-func checkEnumMembers(name string, e Expr, errs *ErrorList) {
-	arr, ok := e.(*ArrayLit)
+func checkEnumMembers(name string, fld *Field, errs *ErrorList) {
+	arr, ok := fld.Value.(*ArrayLit)
 	if !ok {
-		errs.Addf(ErrSchema, e.Span().Start,
+		errs.Addf(ErrSchema, fld.ValueSpan().Start,
 			"input %q: enum: must be an array of allowed values", name)
 		return
 	}
@@ -438,7 +441,7 @@ func validateConstraint(idx int, e Expr, errs *ErrorList) {
 	}
 	kindIdent, ok := kindField.Value.(*Ident)
 	if !ok {
-		errs.Addf(ErrSchema, kindField.Value.Span().Start,
+		errs.Addf(ErrSchema, kindField.ValueSpan().Start,
 			"constraints[%d]: `kind:` must be an identifier", idx)
 		return
 	}
@@ -486,7 +489,7 @@ func validateFieldsConstraint(idx int, kind string, obj *ObjectLit, errs *ErrorL
 	}
 	arr, ok := fieldsField.Value.(*ArrayLit)
 	if !ok {
-		errs.Addf(ErrSchema, fieldsField.Value.Span().Start,
+		errs.Addf(ErrSchema, fieldsField.ValueSpan().Start,
 			"constraints[%d]: `fields:` must be an array of input references", idx)
 		return
 	}
@@ -670,7 +673,7 @@ func ValidateOutputs(block *ObjectLit) *ErrorList {
 			continue
 		}
 		seen[name] = fld.Key.S.Start
-		validateOutputEntry(name, fld.Value, errs)
+		validateOutputEntry(name, fld, errs)
 	}
 	return errs
 }
@@ -679,10 +682,10 @@ func ValidateOutputs(block *ObjectLit) *ErrorList {
 // entry's value. The value must be an object literal carrying a
 // `value:` key plus, optionally, a string-literal `description:`
 // and `@sensitive: true`.
-func validateOutputEntry(name string, value Expr, errs *ErrorList) {
-	obj, ok := value.(*ObjectLit)
+func validateOutputEntry(name string, fld *Field, errs *ErrorList) {
+	obj, ok := fld.Value.(*ObjectLit)
 	if !ok {
-		errs.Addf(ErrSchema, value.Span().Start,
+		errs.Addf(ErrSchema, fld.ValueSpan().Start,
 			"output %q: value must be a wrapper object of the form { value: <expr> }", name)
 		return
 	}
@@ -703,7 +706,7 @@ func validateOutputEntry(name string, value Expr, errs *ErrorList) {
 			}
 			innerSeen[keyName] = df.Key.S.Start
 			if _, ok := df.Value.(*BoolLit); !ok {
-				errs.Addf(ErrType, df.Value.Span().Start,
+				errs.Addf(ErrType, df.ValueSpan().Start,
 					"output %q: %s must be a boolean literal", name, keyName)
 			}
 			continue
@@ -727,7 +730,7 @@ func validateOutputEntry(name string, value Expr, errs *ErrorList) {
 		innerSeen[keyName] = df.Key.S.Start
 		if keyName == "description" {
 			if _, ok := df.Value.(*StringLit); !ok {
-				errs.Addf(ErrType, df.Value.Span().Start,
+				errs.Addf(ErrType, df.ValueSpan().Start,
 					"output %q: description must be a string literal", name)
 			}
 			continue
@@ -987,7 +990,7 @@ func ValidateStackFactory(block *ObjectLit, locals map[string]bool) *ErrorList {
 		seen[name] = fld.Key.S.Start
 		obj, ok := fld.Value.(*ObjectLit)
 		if !ok {
-			errs.Addf(ErrSchema, fld.Value.Span().Start,
+			errs.Addf(ErrSchema, fld.ValueSpan().Start,
 				"`factory.%s:` must be an object, got %s", name, exprKind(fld.Value))
 			continue
 		}
@@ -1035,14 +1038,14 @@ func validateFactoryPin(block *ObjectLit, errs *ErrorList) {
 		switch name {
 		case "library-path":
 			if _, ok := fld.Value.(*StringLit); !ok {
-				errs.Addf(ErrSchema, fld.Value.Span().Start,
+				errs.Addf(ErrSchema, fld.ValueSpan().Start,
 					"`factory.pin.library-path:` must be a string literal, got %s",
 					exprKind(fld.Value))
 			}
 		case "supported-versions":
 			arr, ok := fld.Value.(*ArrayLit)
 			if !ok {
-				errs.Addf(ErrSchema, fld.Value.Span().Start,
+				errs.Addf(ErrSchema, fld.ValueSpan().Start,
 					"`factory.pin.supported-versions:` must be an array, got %s",
 					exprKind(fld.Value))
 				continue
@@ -1074,7 +1077,7 @@ func validatePinEntry(el Expr, errs *ErrorList) {
 		}
 		found[fld.Key.Name] = true
 		if _, ok := fld.Value.(*StringLit); !ok {
-			errs.Addf(ErrSchema, fld.Value.Span().Start,
+			errs.Addf(ErrSchema, fld.ValueSpan().Start,
 				"%s in a supported-versions entry must be a string literal, got %s",
 				fld.Key.Name, exprKind(fld.Value))
 		}
@@ -1404,7 +1407,7 @@ func ValidateProjectRequires(block *ObjectLit) *ErrorList {
 		if !ok {
 			pos := fld.S.Start
 			if fld.Value != nil {
-				pos = fld.Value.Span().Start
+				pos = fld.ValueSpan().Start
 			}
 			errs.Addf(ErrSchema, pos,
 				"requires: dependency %q: value must be an object", id)
@@ -1436,13 +1439,13 @@ func validateProjectRequireBody(errs *ErrorList, id string, body *ObjectLit) {
 		case "version":
 			hasVersion = true
 			if _, ok := fld.Value.(*StringLit); !ok {
-				errs.Addf(ErrSchema, fld.Value.Span().Start,
+				errs.Addf(ErrSchema, fld.ValueSpan().Start,
 					"requires: dependency %q: version must be a quoted string, got %s",
 					id, exprKind(fld.Value))
 			}
 		case "indirect":
 			if _, ok := fld.Value.(*BoolLit); !ok {
-				errs.Addf(ErrSchema, fld.Value.Span().Start,
+				errs.Addf(ErrSchema, fld.ValueSpan().Start,
 					"requires: dependency %q: indirect must be a boolean, got %s",
 					id, exprKind(fld.Value))
 			}
@@ -1486,7 +1489,7 @@ func validateProjectEntries(block *ObjectLit, blockName, valueDesc string) *Erro
 		}
 		seen[id] = fld.Key.S.Start
 		if _, ok := fld.Value.(*StringLit); !ok {
-			errs.Addf(ErrSchema, fld.Value.Span().Start,
+			errs.Addf(ErrSchema, fld.ValueSpan().Start,
 				"%s: dependency %q: %s must be a quoted string, got %s",
 				blockName, id, valueDesc, exprKind(fld.Value))
 		}
@@ -1517,7 +1520,7 @@ func validateAliasToString(block *ObjectLit, what, valueDesc string) *ErrorList 
 		}
 		seen[name] = fld.Key.S.Start
 		if _, ok := fld.Value.(*StringLit); !ok {
-			errs.Addf(ErrSchema, fld.Value.Span().Start,
+			errs.Addf(ErrSchema, fld.ValueSpan().Start,
 				"%s %q: value must be a quoted-string %s, got %s",
 				what, name, valueDesc, exprKind(fld.Value))
 		}

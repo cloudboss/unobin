@@ -90,6 +90,13 @@ type Field struct {
 
 func (n *Field) Span() Span { return n.S }
 
+func (n *Field) ValueSpan() Span {
+	if n.Value != nil {
+		return n.Value.Span()
+	}
+	return n.S
+}
+
 // SelectorBody is a declaration whose body is classified by a selector.
 // Default is true for selector defaults such as `greet { ... }`, where the
 // selector itself is the declaration head.

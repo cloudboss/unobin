@@ -23,7 +23,9 @@ func walkExpr(e Expr, visit func(Expr), scanner *exprScanner) {
 	case *ObjectLit:
 		for _, fld := range v.Fields {
 			if fld.Decl != nil {
-				walkExpr(fld.Decl.Body, visit, scanner)
+				if fld.Decl.Body != nil {
+					walkExpr(fld.Decl.Body, visit, scanner)
+				}
 				continue
 			}
 			walkExpr(fld.Value, visit, scanner)

@@ -459,7 +459,7 @@ func validatePersist(
 	if _, ok := fld.Value.(*parse.BoolLit); ok {
 		return
 	}
-	errs.Addf(parse.ErrSchema, fld.Value.Span().Start,
+	errs.Addf(parse.ErrSchema, fld.ValueSpan().Start,
 		"%s %s: @persist must be a boolean literal", what, name)
 }
 
@@ -472,7 +472,7 @@ func validateLock(
 	if _, ok := fld.Value.(*parse.StringLit); ok {
 		return
 	}
-	errs.Addf(parse.ErrSchema, fld.Value.Span().Start,
+	errs.Addf(parse.ErrSchema, fld.ValueSpan().Start,
 		"%s %s: @lock must be a string literal", what, name)
 }
 
@@ -484,7 +484,7 @@ func validateDependsOn(
 ) {
 	arr, ok := fld.Value.(*parse.ArrayLit)
 	if !ok {
-		errs.Addf(parse.ErrSchema, fld.Value.Span().Start,
+		errs.Addf(parse.ErrSchema, fld.ValueSpan().Start,
 			"%s %s: @depends-on must be an array of resource, data-source, or action refs",
 			what, name)
 		return
@@ -525,12 +525,12 @@ func validateTimeout(
 ) {
 	s, ok := fld.Value.(*parse.StringLit)
 	if !ok {
-		errs.Addf(parse.ErrSchema, fld.Value.Span().Start,
+		errs.Addf(parse.ErrSchema, fld.ValueSpan().Start,
 			"%s %s: @timeout must be a duration string like '30s'", what, name)
 		return
 	}
 	if _, err := time.ParseDuration(s.Value); err != nil {
-		errs.Addf(parse.ErrSchema, fld.Value.Span().Start,
+		errs.Addf(parse.ErrSchema, fld.ValueSpan().Start,
 			"%s %s: @timeout %q is not a valid duration", what, name, s.Value)
 	}
 }

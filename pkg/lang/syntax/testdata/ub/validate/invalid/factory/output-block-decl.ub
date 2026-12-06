@@ -1,0 +1,5 @@
+factory: {
+  outputs: {
+    out: foo { a: 1 }
+  }
+}
