@@ -1267,14 +1267,14 @@ NumberLitNode <- ( "-"? [0-9]+ ( "." [0-9]+ )? ) {
 	if strings.ContainsRune(raw, '.') {
 		f, err := strconv.ParseFloat(raw, 64)
 		if err != nil {
-			return nil, err
+			return n, err
 		}
 		n.IsFloat = true
 		n.ParsedFloat = f
 	} else {
 		i, err := strconv.ParseInt(raw, 10, 64)
 		if err != nil {
-			return nil, err
+			return n, err
 		}
 		n.ParsedInt = i
 	}
