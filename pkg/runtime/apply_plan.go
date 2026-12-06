@@ -566,6 +566,14 @@ func (e *Executor) applyResource(
 				return diagnostic.Context("replace: delete prior", err)
 			}
 		}
+		rs.mu.Lock()
+		rs.removeNext(step.Address)
+		pruneUnusedScopes(rs.next)
+		_, persistErr := e.persist(rs)
+		rs.mu.Unlock()
+		if persistErr != nil {
+			return diagnostic.Context("replace: persist delete", persistErr)
+		}
 		result, err := rt.Create(ctx, receiver, cfg)
 		if err != nil {
 			return diagnostic.Context("replace: create", err)

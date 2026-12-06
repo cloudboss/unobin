@@ -1249,7 +1249,7 @@ func TestReplacementDeleteFailurePreventsCreate(t *testing.T) {
 	requireIncrementalOutputs(t, currentEntry(t, store, "resource.one"), "fail-delete", 1)
 }
 
-func TestReplacementCreateFailurePreservesPriorState(t *testing.T) {
+func TestReplacementCreateFailurePersistsDeletion(t *testing.T) {
 	store := newStateStore(t)
 	seedIncrementalState(t, store, incrementalEntry("resource.one", "old", 1))
 	var counters incrementalResourceCounters
@@ -1261,7 +1261,7 @@ func TestReplacementCreateFailurePreservesPriorState(t *testing.T) {
 	)
 	require.ErrorIs(t, err, errIncrementalResource)
 	require.Equal(t, int64(1), atomic.LoadInt64(&counters.deletes))
-	requireIncrementalOutputs(t, currentEntry(t, store, "resource.one"), "old", 1)
+	require.Nil(t, currentEntry(t, store, "resource.one"))
 }
 
 func currentEntry(t *testing.T, store *local.Store, address string) *state.Entry {
