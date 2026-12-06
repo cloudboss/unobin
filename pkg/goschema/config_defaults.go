@@ -97,6 +97,9 @@ func (w *walker) configDefaultsFromStruct(
 			continue
 		}
 		for _, fieldName := range fld.Names {
+			if !fieldName.IsExported() {
+				continue
+			}
 			kebab := name
 			if kebab == "" {
 				kebab = lang.PascalToKebab(fieldName.Name)

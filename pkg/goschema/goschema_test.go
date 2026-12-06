@@ -1401,3 +1401,86 @@ func TestReadRemainderTypeDeclarations(t *testing.T) {
 		})
 	}
 }
+
+func TestAnalyzeSkipsUnexportedStructFields(t *testing.T) {
+	dir := t.TempDir()
+	src := `package sample
+
+import (
+	"net/http"
+	"sync"
+
+	"github.com/cloudboss/unobin/pkg/runtime"
+	"github.com/cloudboss/unobin/pkg/sdk/cfg"
+)
+
+type Config struct {
+	Region *cfg.String
+	cached bool
+	helper *cfg.String
+}
+
+type Item struct {
+	Name   string
+	name   string
+	client *http.Client
+	mu     sync.Mutex
+	Extra  map[string]any ` + "`ub:\",remain\"`" + `
+}
+
+type ItemOutput struct {
+	ID       string
+	internal int
+}
+
+func Library() *runtime.Library {
+	return &runtime.Library{
+		Name:          "sample",
+		Compatibility: runtime.LibraryCompatibility{RequiredAPI: "1.2"},
+		Configuration: &cfg.ConfigurationType[any]{
+			New: func() any {
+				return &Config{
+					Region: &cfg.String{Default: "us-east-1"},
+					helper: &cfg.String{Default: "private"},
+				}
+			},
+		},
+		Resources: map[string]runtime.ResourceRegistration{
+			"item": runtime.MakeResource[Item, *ItemOutput, any](),
+		},
+	}
+}
+`
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "library.go"), []byte(src), 0o600))
+	analysis, err := Analyze(dir)
+	require.NoError(t, err)
+	require.Empty(t, analysis.Warnings)
+
+	res := analysis.Schema.Resources["item"]
+	require.NotNil(t, res)
+	require.Equal(t, map[string]typecheck.Type{"name": typecheck.TString()}, res.Inputs)
+	require.Equal(t, map[string]typecheck.Type{"id": typecheck.TString()}, res.Outputs)
+	require.True(t, res.InputsOpen)
+
+	require.Equal(
+		t,
+		map[string]typecheck.Type{"region": typecheck.TOptional(typecheck.TString())},
+		analysis.Schema.Configuration,
+	)
+	require.Equal(
+		t,
+		[]lang.DefaultSpec{{Field: "input.region", Value: "'us-east-1'"}},
+		analysis.Schema.ConfigurationDefaults,
+	)
+
+	inFields := analysis.Index.InputFields["resource"]["item"]
+	require.Contains(t, inFields, "name")
+	require.NotContains(t, inFields, "client")
+	require.NotContains(t, inFields, "mu")
+	outFields := analysis.Index.OutputFields["resource"]["item"]
+	require.Contains(t, outFields, "id")
+	require.NotContains(t, outFields, "internal")
+	require.Contains(t, analysis.Index.ConfigFields, "region")
+	require.NotContains(t, analysis.Index.ConfigFields, "cached")
+	require.NotContains(t, analysis.Index.ConfigFields, "helper")
+}

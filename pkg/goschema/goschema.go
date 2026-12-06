@@ -710,6 +710,9 @@ func (w *walker) eachStructField(
 	}
 	w.structOpen(st)
 	for _, fld := range st.Fields.List {
+		if !hasExportedName(fld) {
+			continue
+		}
 		name, skip, isSensitive, unknown := parseUBFieldTag(fld.Tag)
 		if skip {
 			continue
@@ -725,6 +728,9 @@ func (w *walker) eachStructField(
 			}
 		}
 		for _, fieldName := range fld.Names {
+			if !fieldName.IsExported() {
+				continue
+			}
 			kebab := name
 			if kebab == "" {
 				kebab = lang.PascalToKebab(fieldName.Name)
@@ -732,6 +738,15 @@ func (w *walker) eachStructField(
 			fn(kebab, fld, isSensitive)
 		}
 	}
+}
+
+func hasExportedName(fld *ast.Field) bool {
+	for _, fieldName := range fld.Names {
+		if fieldName.IsExported() {
+			return true
+		}
+	}
+	return false
 }
 
 // typeFromAST converts a Go AST type expression to a typecheck.Type.
@@ -1756,6 +1771,9 @@ func (w *walker) structOpen(st *ast.StructType) bool {
 		if !tag.Remain {
 			if !tag.Skip {
 				for _, n := range f.Names {
+					if !n.IsExported() {
+						continue
+					}
 					name := tag.FieldName(n.Name)
 					if isOpen && names[name] && w.errs != nil {
 						*w.errs = append(*w.errs, fmt.Errorf("ambiguous declared name %q", name))

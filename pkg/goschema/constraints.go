@@ -171,6 +171,9 @@ func (w *walker) fieldKebabByGoName(typeName string) map[string]string {
 			continue
 		}
 		for _, goName := range fld.Names {
+			if !goName.IsExported() {
+				continue
+			}
 			kebab := name
 			if kebab == "" {
 				kebab = lang.PascalToKebab(goName.Name)

@@ -468,6 +468,9 @@ func (i *sourceIndexer) collectStructFields(
 			continue
 		}
 		for _, fieldName := range field.Names {
+			if !fieldName.IsExported() {
+				continue
+			}
 			kebab := name
 			if kebab == "" {
 				kebab = lang.PascalToKebab(fieldName.Name)
