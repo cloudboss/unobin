@@ -338,6 +338,10 @@ func (e *Executor) applyAction(ctx context.Context, rs *runState, step *PlanStep
 		SensitiveOutputs: step.SensitiveOutputs,
 		DependsOn:        rs.dependsOn[step.Address],
 	})
+	if step.Decision == DecisionRerun {
+		_, err := e.persist(rs)
+		return err
+	}
 	return nil
 }
 

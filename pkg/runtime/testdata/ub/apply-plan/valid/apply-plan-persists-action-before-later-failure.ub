@@ -1,0 +1,7 @@
+actions: {
+  first: core.echo { @trigger: 'v1', echo: 'ran' }
+}
+
+resources: {
+  second: core.inc { @depends-on: [action.first], name: 'fail-create', size: 1 }
+}

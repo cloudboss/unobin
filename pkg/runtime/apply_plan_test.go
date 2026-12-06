@@ -1870,3 +1870,41 @@ func TestDecodePlanRejectsBadFormatVersion(t *testing.T) {
 	require.Contains(t, err.Error(), "unsupported format-version")
 	require.Contains(t, err.Error(), "recreate the plan")
 }
+
+func TestActionRerunPersistsBeforeLaterStepFails(t *testing.T) {
+	store := newStateStore(t)
+	stack := state.FactoryInfo{Name: "test-stack", Version: "v0", ContentRevision: "c0"}
+	var actionRuns int64
+	var resCounters incrementalResourceCounters
+	libs := map[string]*Library{
+		"core": {
+			Name: "core",
+			Resources: map[string]ResourceRegistration{
+				"inc": MakeResourceWith[incrementalResource, *incrementalResourceOutput, any](
+					incrementalResourceDefinition(),
+					func() *incrementalResource {
+						return &incrementalResource{counters: &resCounters}
+					},
+				),
+			},
+			Actions: map[string]ActionRegistration{
+				"echo": MakeActionWith[countingAction, any, any](
+					func() *countingAction {
+						return &countingAction{runs: &actionRuns}
+					},
+				),
+			},
+		},
+	}
+	src := applyPlanFixture(t, "apply-plan-persists-action-before-later-failure")
+	exec := applyPlanTestExecutor(t, src, libs, store, stack)
+	_, err := planAndApply(exec)
+	require.ErrorIs(t, err, errIncrementalResource)
+	require.Equal(t, int64(1), atomic.LoadInt64(&actionRuns))
+
+	ent := currentEntry(t, store, "action.first")
+	require.NotNil(t, ent)
+	require.NotEmpty(t, ent.TriggerHash)
+	require.Equal(t, map[string]any{"echo": "ran"}, ent.Inputs)
+	require.Equal(t, map[string]any{"echo": "ran"}, ent.Outputs)
+}
