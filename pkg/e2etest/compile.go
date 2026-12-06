@@ -31,6 +31,10 @@ func compileCaseTo(
 	build bool,
 ) (string, error) {
 	factoryPath := filepath.Join(workspace, filepath.FromSlash(c.FactoryPath))
+	profile := cfg.buildProfile
+	if c.BuildProfile != "" {
+		profile = c.BuildProfile
+	}
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
 	err := compile.Run(compile.Options{
@@ -43,6 +47,7 @@ func compileCaseTo(
 		CLIVersion:       "dev",
 		ReplaceUnobin:    cfg.repoRoot,
 		ReplaceGoModules: cfg.goModules,
+		BuildProfile:     profile,
 		Build:            build,
 		Stdout:           &stdout,
 		Stderr:           &stderr,

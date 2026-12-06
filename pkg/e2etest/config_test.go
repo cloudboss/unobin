@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/cloudboss/unobin/pkg/program"
 )
 
 func TestLibraryModuleConfiguration(t *testing.T) {
@@ -68,4 +70,20 @@ func TestCommandEnvironmentDoesNotChangeCallerMaps(t *testing.T) {
 	got.Env["URL"] = "changed again"
 	require.Equal(t, map[string]string{"URL": "http://localhost", "INPUT": "default"}, cfg.env)
 	require.Equal(t, map[string]string{"INPUT": "override"}, cmd.Env)
+}
+
+func TestConfigBuildProfile(t *testing.T) {
+	cfg, err := newConfig(t.Context(), []Option{
+		WithUnobinDir(e2eRepoRoot(t)),
+		WithBuildProfile(program.BuildProfileLocal),
+	})
+	require.NoError(t, err)
+	require.Equal(t, program.BuildProfileLocal, cfg.buildProfile)
+
+	_, err = newConfig(t.Context(), []Option{
+		WithUnobinDir(e2eRepoRoot(t)),
+		WithBuildProfile("custom"),
+	})
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "unknown build profile")
 }

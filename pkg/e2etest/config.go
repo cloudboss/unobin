@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/cloudboss/unobin/pkg/program"
 )
 
 // WithUnobinDir selects a local Unobin checkout or module directory.
@@ -36,6 +38,12 @@ func WithUnobinExecutable(path string) Option {
 	return func(c *config) { c.unobinExecutable = path }
 }
 
+// WithBuildProfile sets the default factory build profile for compiled cases.
+// A case's own buildProfile field takes precedence.
+func WithBuildProfile(profile program.BuildProfile) Option {
+	return func(c *config) { c.buildProfile = profile }
+}
+
 func newConfig(ctx context.Context, opts []Option) (config, error) {
 	cfg := config{
 		goModules:         map[string]string{},
@@ -44,6 +52,13 @@ func newConfig(ctx context.Context, opts []Option) (config, error) {
 	}
 	for _, opt := range opts {
 		opt(&cfg)
+	}
+	if cfg.buildProfile != "" {
+		profile, err := program.ParseBuildProfile(string(cfg.buildProfile))
+		if err != nil {
+			return config{}, err
+		}
+		cfg.buildProfile = profile
 	}
 	if cfg.repoRoot == "" {
 		cmd := exec.CommandContext(ctx, "go", "list", "-m", "-f", "{{.Dir}}",

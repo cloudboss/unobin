@@ -309,6 +309,15 @@ func TestDiscoverCasesRejectsBadPaths(t *testing.T) {
 			}`,
 			want: "assetCache.referenceCount must be positive",
 		},
+		{
+			name: "invalid build profile",
+			content: `{
+				"name": "bad",
+				"factoryPath": "src",
+				"buildProfile": "custom"
+			}`,
+			want: "unknown build profile",
+		},
 	}
 
 	for _, tt := range tests {

@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/cloudboss/unobin/pkg/program"
 )
 
 // Option configures e2e case execution.
@@ -17,6 +19,7 @@ type Option func(*config)
 type config struct {
 	repoRoot          string
 	unobinExecutable  string
+	buildProfile      program.BuildProfile
 	goModules         map[string]string
 	sourceDirectories map[string]string
 	env               map[string]string
@@ -28,6 +31,7 @@ type CompiledCase struct {
 	Dir                 string               `json:"-"`
 	FactoryPath         string               `json:"factoryPath"`
 	LibraryPath         string               `json:"libraryPath"`
+	BuildProfile        program.BuildProfile `json:"buildProfile,omitempty"`
 	Build               bool                 `json:"build"`
 	EmptyDirectories    []string             `json:"emptyDirectories"`
 	RemoveAfterCompile  []string             `json:"removeAfterCompile"`
@@ -294,6 +298,11 @@ func validateCompiledCase(c CompiledCase) error {
 	}
 	if err := checkRelPath("factoryPath", c.FactoryPath); err != nil {
 		return err
+	}
+	if c.BuildProfile != "" {
+		if _, err := program.ParseBuildProfile(string(c.BuildProfile)); err != nil {
+			return err
+		}
 	}
 	if err := validateRequiredPaths("emptyDirectories", c.EmptyDirectories); err != nil {
 		return err

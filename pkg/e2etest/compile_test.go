@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/cloudboss/unobin/pkg/program"
 )
 
 func TestCompileCaseBuildsBinary(t *testing.T) {
@@ -20,6 +22,7 @@ func TestCompileCaseBuildsBinary(t *testing.T) {
 	workspace := copyCaseToWorkspace(t, c.Dir)
 	cfg, err := newConfig(t.Context(), []Option{
 		WithUnobinDir(repoRoot),
+		WithBuildProfile(program.BuildProfileLocal),
 		WithGoModule("example.com/unobin/e2elib", e2eLibraryDir(t)),
 	})
 	require.NoError(t, err)

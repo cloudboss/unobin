@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/cloudboss/unobin/pkg/program"
 )
 
 func TestLocalImplementationChangesRejectSavedPlan(t *testing.T) {
@@ -20,6 +22,7 @@ func TestLocalImplementationChangesRejectSavedPlan(t *testing.T) {
 	workspace := copyCaseToWorkspace(t, "testdata/ub/valid/implementation-identity")
 	cfg, err := newConfig(t.Context(), []Option{
 		WithUnobinDir(e2eRepoRoot(t)),
+		WithBuildProfile(program.BuildProfileLocal),
 		WithGoModule("example.com/identity/helper", filepath.Join(workspace, "src/modules/helper")),
 	})
 	require.NoError(t, err)

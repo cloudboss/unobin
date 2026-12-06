@@ -44,6 +44,8 @@ Additional options:
   and automatic pinning. Command-specific variables take precedence. Use this for
   dynamically allocated local server URLs without changing the process environment.
 - `WithUnobinExecutable(path)` supplies the CLI for source cases that run a process.
+- `WithBuildProfile(profile)` sets the default build profile (`full` or `local`)
+  for compiled cases. A case's `buildProfile` field overrides this default.
 
 Directory options are resolved relative to the caller's working directory.
 
