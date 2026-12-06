@@ -115,3 +115,29 @@ func filechangeErrorString(err error) string {
 	}
 	return err.Error()
 }
+
+func TestObserveDetectsSameSizeContentAndSymlinkChanges(t *testing.T) {
+	dir := t.TempDir()
+	sameSizePath := filepath.Join(dir, "same-size.bin")
+	require.NoError(t, os.WriteFile(sameSizePath, []byte("aaaa"), 0o644))
+	linkPath := filepath.Join(dir, "link")
+	require.NoError(t, os.Symlink("target-a", linkPath))
+	unchangedLink := filepath.Join(dir, "unchanged-link")
+	require.NoError(t, os.Symlink("same-target", unchangedLink))
+
+	changes, err := Observe([]string{sameSizePath, linkPath, unchangedLink}, func() error {
+		if err := os.WriteFile(sameSizePath, []byte("aaab"), 0o644); err != nil {
+			return err
+		}
+		if err := os.Remove(linkPath); err != nil {
+			return err
+		}
+		return os.Symlink("target-b", linkPath)
+	})
+	require.NoError(t, err)
+	require.Equal(t, []Change{
+		{Path: linkPath, Action: ActionUpdated},
+		{Path: sameSizePath, Action: ActionUpdated},
+		{Path: unchangedLink, Action: ActionUnchanged},
+	}, changes)
+}

@@ -1,9 +1,10 @@
 package filechange
 
 import (
-	"bytes"
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 
@@ -16,7 +17,8 @@ func WriteFile(path string, content []byte, mode fs.FileMode) (Change, error) {
 	if err != nil {
 		return Change{}, err
 	}
-	if before.exists && before.kind.IsRegular() && bytes.Equal(before.content, content) {
+	if before.exists && before.kind.IsRegular() &&
+		before.size == int64(len(content)) && before.digest == sha256.Sum256(content) {
 		return Change{Path: path, Action: ActionUnchanged}, nil
 	}
 	writeErr := ufs.WriteFileAtomic(path, content, mode)
@@ -65,9 +67,10 @@ func Observe(paths []string, mutate func() error) ([]Change, error) {
 }
 
 type fileSnapshot struct {
-	exists  bool
-	kind    fs.FileMode
-	content []byte
+	exists bool
+	kind   fs.FileMode
+	size   int64
+	digest [sha256.Size]byte
 }
 
 func snapshotFile(path string) (fileSnapshot, error) {
@@ -81,13 +84,32 @@ func snapshotFile(path string) (fileSnapshot, error) {
 	snapshot := fileSnapshot{exists: true, kind: info.Mode().Type()}
 	switch {
 	case info.Mode().IsRegular():
-		snapshot.content, err = os.ReadFile(path)
+		snapshot.size, snapshot.digest, err = hashFile(path)
 	case info.Mode()&os.ModeSymlink != 0:
 		var target string
 		target, err = os.Readlink(path)
-		snapshot.content = []byte(target)
+		if err == nil {
+			snapshot.size = int64(len(target))
+			snapshot.digest = sha256.Sum256([]byte(target))
+		}
 	}
 	return snapshot, err
+}
+
+func hashFile(path string) (int64, [sha256.Size]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return 0, [sha256.Size]byte{}, err
+	}
+	defer func() { _ = f.Close() }()
+	h := sha256.New()
+	n, err := io.Copy(h, f)
+	if err != nil {
+		return 0, [sha256.Size]byte{}, err
+	}
+	var sum [sha256.Size]byte
+	copy(sum[:], h.Sum(nil))
+	return n, sum, nil
 }
 
 func observedChange(path string, before, after fileSnapshot) Change {
@@ -98,7 +120,8 @@ func observedChange(path string, before, after fileSnapshot) Change {
 		return Change{Path: path, Action: ActionRemoved}
 	case before.exists && after.exists:
 		action := ActionUpdated
-		if before.kind == after.kind && bytes.Equal(before.content, after.content) {
+		if before.kind == after.kind && before.size == after.size &&
+			before.digest == after.digest {
 			action = ActionUnchanged
 		}
 		return Change{Path: path, Action: action}
