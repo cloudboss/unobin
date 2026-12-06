@@ -15,20 +15,25 @@ import (
 
 const testGCPKMSKeyID = "projects/p/locations/us/keyRings/r/cryptoKeys/k"
 
+type fakeGCPDataKey struct {
+	keyID     string
+	plaintext []byte
+}
+
 type fakeGCPKMSClient struct {
 	mu       sync.Mutex
-	keys     map[string][]byte
+	keys     map[string]fakeGCPDataKey
 	encrypts int
 	decrypts int
 }
 
 func newFakeGCPKMSClient() *fakeGCPKMSClient {
-	return &fakeGCPKMSClient{keys: map[string][]byte{}}
+	return &fakeGCPKMSClient{keys: map[string]fakeGCPDataKey{}}
 }
 
 func (f *fakeGCPKMSClient) encryptDataKey(
 	_ context.Context,
-	_ string,
+	keyID string,
 	plaintext []byte,
 ) ([]byte, error) {
 	wrapped := make([]byte, 16)
@@ -37,24 +42,30 @@ func (f *fakeGCPKMSClient) encryptDataKey(
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.keys[hex.EncodeToString(wrapped)] = append([]byte(nil), plaintext...)
+	f.keys[hex.EncodeToString(wrapped)] = fakeGCPDataKey{
+		keyID:     keyID,
+		plaintext: append([]byte(nil), plaintext...),
+	}
 	f.encrypts++
 	return wrapped, nil
 }
 
 func (f *fakeGCPKMSClient) decryptDataKey(
 	_ context.Context,
-	_ string,
+	keyID string,
 	ciphertext []byte,
 ) ([]byte, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.decrypts++
-	plaintext, ok := f.keys[hex.EncodeToString(ciphertext)]
+	entry, ok := f.keys[hex.EncodeToString(ciphertext)]
 	if !ok {
 		return nil, errors.New("unknown wrapped key")
 	}
-	return append([]byte(nil), plaintext...), nil
+	if entry.keyID != keyID {
+		return nil, errors.New("wrong key")
+	}
+	return append([]byte(nil), entry.plaintext...), nil
 }
 
 func (f *fakeGCPKMSClient) encryptCalls() int {
@@ -209,4 +220,25 @@ func TestGCPKMSRejectsShortPayload(t *testing.T) {
 	_, err = enc.Decrypt(shortPayload)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "payload shorter than nonce")
+}
+
+func TestGCPKMSDecryptEnforcesConfiguredKey(t *testing.T) {
+	fake := newFakeGCPKMSClient()
+	writer, err := NewGCPKMS(fake, testGCPKMSKeyID, nil)
+	require.NoError(t, err)
+	sealed, err := writer.Encrypt([]byte("payload"))
+	require.NoError(t, err)
+
+	otherKeyID := "projects/p/locations/us/keyRings/r/cryptoKeys/other"
+	wrongKey, err := NewGCPKMS(fake, otherKeyID, nil)
+	require.NoError(t, err)
+	_, err = wrongKey.Decrypt(sealed)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "decrypt data key")
+
+	sameKey, err := NewGCPKMS(fake, testGCPKMSKeyID, nil)
+	require.NoError(t, err)
+	opened, err := sameKey.Decrypt(sealed)
+	require.NoError(t, err)
+	assert.Equal(t, []byte("payload"), opened)
 }
