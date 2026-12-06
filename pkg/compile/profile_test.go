@@ -115,7 +115,7 @@ func TestBuildProfilesUseSelectedRegistries(t *testing.T) {
 		require.ErrorIs(t, err, os.ErrNotExist)
 		output, err = command("plan", "--allow-version-mismatch", "-c", "stack.ub", "-o", "plan.ubp")
 		require.NoError(t, err, "%s", output)
-		output, err = command("apply", "plan.ubp")
+		output, err = command("apply", "--allow-unencrypted-plan", "plan.ubp")
 		require.NoError(t, err, "%s", output)
 		output, err = command("output", "-c", "stack.ub", "value")
 		require.NoError(t, err, "%s", output)
