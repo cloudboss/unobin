@@ -1,7 +1,10 @@
 package local
 
 import (
+	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -104,24 +107,41 @@ func (s *Store) Write(snap *sdkstate.Snapshot) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	tmp, err := os.CreateTemp(filepath.Join(s.dir, "snapshots"), ".snapshot-*.tmp")
+	if err != nil {
+		return "", err
+	}
+	tmpPath := tmp.Name()
+	defer func() { _ = os.Remove(tmpPath) }()
+	if _, err := tmp.Write(sealed); err != nil {
+		_ = tmp.Close()
+		return "", err
+	}
+	if err := tmp.Chmod(0o600); err != nil {
+		_ = tmp.Close()
+		return "", err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return "", err
+	}
+	if err := tmp.Close(); err != nil {
+		return "", err
+	}
 	base := now().UTC().Format(time.RFC3339Nano)
 	rev := base
 	for attempt := range maxRevAttempts {
 		if attempt > 0 {
 			rev = fmt.Sprintf("%s_%d", base, attempt)
 		}
-		path := s.snapshotPath(rev)
-		_, statErr := os.Stat(path)
-		if statErr == nil {
+		err := os.Link(tmpPath, s.snapshotPath(rev))
+		if err == nil {
+			return rev, nil
+		}
+		if errors.Is(err, fs.ErrExist) {
 			continue
 		}
-		if !errors.Is(statErr, fs.ErrNotExist) {
-			return "", statErr
-		}
-		if err := ufs.WriteFileAtomic(path, sealed, 0o600); err != nil {
-			return "", err
-		}
-		return rev, nil
+		return "", err
 	}
 	return "", fmt.Errorf("local store: could not allocate fresh revision after %d attempts",
 		maxRevAttempts)
@@ -130,18 +150,32 @@ func (s *Store) Write(snap *sdkstate.Snapshot) (string, error) {
 // Lock acquires the stack's exclusive lock by creating a marker
 // file under the stack directory. Lock blocks until the marker
 // can be created or ctx is canceled. The marker file holds the
-// holder's pid so an operator can identify a stuck lock.
+// holder's pid and a unique token so Unlock only clears its own lock.
 func (s *Store) Lock(ctx context.Context) (sdkstate.Lock, error) {
 	path := filepath.Join(s.dir, "lock")
+	token := lockToken()
 	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 		if err == nil {
-			fmt.Fprintf(f, "%d\n", os.Getpid())
+			if _, werr := f.Write(token); werr != nil {
+				_ = f.Close()
+				_ = os.Remove(path)
+				return nil, werr
+			}
+			info, serr := f.Stat()
+			if serr != nil {
+				_ = f.Close()
+				_ = os.Remove(path)
+				return nil, serr
+			}
 			if cerr := f.Close(); cerr != nil {
 				_ = os.Remove(path)
 				return nil, cerr
 			}
-			return &fileLock{path: path}, nil
+			return &fileLock{path: path, info: info, token: token}, nil
 		}
 		if !errors.Is(err, fs.ErrExist) {
 			return nil, err
@@ -152,6 +186,14 @@ func (s *Store) Lock(ctx context.Context) (sdkstate.Lock, error) {
 		case <-time.After(500 * time.Millisecond):
 		}
 	}
+}
+
+func lockToken() []byte {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return fmt.Appendf(nil, "%d\n", os.Getpid())
+	}
+	return fmt.Appendf(nil, "%d %s\n", os.Getpid(), hex.EncodeToString(b))
 }
 
 // ForceUnlock removes the lock marker without checking who holds it.
@@ -166,11 +208,30 @@ func (s *Store) ForceUnlock() error {
 }
 
 type fileLock struct {
-	path string
+	path  string
+	info  os.FileInfo
+	token []byte
 }
 
 func (l *fileLock) Unlock() error {
-	err := os.Remove(l.path)
+	curInfo, err := os.Lstat(l.path)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	got, err := os.ReadFile(l.path)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	if !os.SameFile(l.info, curInfo) || !bytes.Equal(got, l.token) {
+		return errors.New("local store: lock is held by another owner")
+	}
+	err = os.Remove(l.path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}

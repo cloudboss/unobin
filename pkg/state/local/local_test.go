@@ -4,14 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/cloudboss/unobin/pkg/encrypters"
 	sdkstate "github.com/cloudboss/unobin/pkg/sdk/state"
-	"github.com/stretchr/testify/require"
 )
 
 func newStore(t *testing.T) *Store {
@@ -289,6 +293,64 @@ func TestStoreForceUnlockClearsLock(t *testing.T) {
 	again, err := s.Lock(context.Background())
 	require.NoError(t, err)
 	require.NoError(t, again.Unlock())
+}
+
+func TestStoreUnlockDoesNotDeleteNewHoldersLock(t *testing.T) {
+	s := newStore(t)
+	first, err := s.Lock(context.Background())
+	require.NoError(t, err)
+
+	require.NoError(t, s.ForceUnlock())
+	second, err := s.Lock(context.Background())
+	require.NoError(t, err)
+
+	err = first.Unlock()
+	require.Error(t, err)
+
+	_, statErr := os.Stat(filepath.Join(s.dir, "lock"))
+	assert.NoError(t, statErr, "stale Unlock must not remove the new holder's lock")
+	require.NoError(t, second.Unlock())
+}
+
+func TestStoreLockHonorsPreCanceledContext(t *testing.T) {
+	s := newStore(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	_, err := s.Lock(ctx)
+	require.ErrorIs(t, err, context.Canceled)
+	_, statErr := os.Stat(filepath.Join(s.dir, "lock"))
+	assert.True(t, errors.Is(statErr, os.ErrNotExist))
+}
+
+func TestStoreWriteConcurrentSameTimestampDoesNotOverwrite(t *testing.T) {
+	s := newStore(t)
+	fixed := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	now = func() time.Time { return fixed }
+	t.Cleanup(func() { now = time.Now })
+
+	const writers = 8
+	revs := make([]string, writers)
+	errs := make([]error, writers)
+	var wg sync.WaitGroup
+	for i := range writers {
+		wg.Go(func() {
+			snap := sampleSnapshot()
+			snap.Stack = fmt.Sprintf("stack-%d", i)
+			revs[i], errs[i] = s.Write(snap)
+		})
+	}
+	wg.Wait()
+
+	seen := map[string]int{}
+	for i := range writers {
+		require.NoError(t, errs[i])
+		assert.NotContains(t, seen, revs[i], "concurrent writes collided on revision %s", revs[i])
+		seen[revs[i]] = i
+		got, err := s.Get(revs[i])
+		require.NoError(t, err)
+		assert.Equal(t, fmt.Sprintf("stack-%d", i), got.Stack)
+	}
 }
 
 func TestStoreForceUnlockNoLockIsOK(t *testing.T) {
