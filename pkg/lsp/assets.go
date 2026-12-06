@@ -234,9 +234,10 @@ func assetStringLiteralRange(
 	if start >= 0 && start < len(text) && text[start] == '\'' {
 		end = singleQuotedLiteralEnd(text, start)
 	}
+	lines := buildLineInfo(text)
 	return protocol.Range{
-		Start: OffsetToLSP(text, start),
-		End:   OffsetToLSP(text, end),
+		Start: offsetToLSPWithLines(text, lines, start),
+		End:   offsetToLSPWithLines(text, lines, end),
 	}
 }
 

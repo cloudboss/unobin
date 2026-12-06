@@ -270,7 +270,7 @@ func (s *Session) handleFormatting(
 	if err != nil {
 		return nil, err
 	}
-	return FormatText(doc.Path, doc.Text)
+	return formatTextWithLines(doc.Path, doc.Text, doc.lineInfo())
 }
 
 func (s *Session) handleDocumentSymbols(

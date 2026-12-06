@@ -300,20 +300,34 @@ func opaqueImportedLibraries(body syntax.FactoryBody) map[string]*runtime.Librar
 
 // DiagnosticsForError converts UB parser and syntax errors to LSP diagnostics.
 func DiagnosticsForError(text string, err error) []protocol.Diagnostic {
+	return diagnosticsForErrorWithLines(text, nil, err)
+}
+
+func diagnosticsForErrorWithLines(
+	text string,
+	lines []LineInfo,
+	err error,
+) []protocol.Diagnostic {
 	if err == nil {
 		return nil
 	}
 	var list *parse.ErrorList
 	if errors.As(err, &list) {
+		if len(lines) == 0 {
+			lines = buildLineInfo(text)
+		}
 		out := make([]protocol.Diagnostic, 0, list.Len())
 		for _, parseErr := range list.Errors() {
-			out = append(out, diagnosticFromParseError(text, parseErr))
+			out = append(out, diagnosticFromParseError(text, lines, parseErr))
 		}
 		return out
 	}
 	var parseErr *parse.Error
 	if errors.As(err, &parseErr) {
-		return []protocol.Diagnostic{diagnosticFromParseError(text, parseErr)}
+		if len(lines) == 0 {
+			lines = buildLineInfo(text)
+		}
+		return []protocol.Diagnostic{diagnosticFromParseError(text, lines, parseErr)}
 	}
 	return []protocol.Diagnostic{{
 		Range:    protocol.Range{},
@@ -324,13 +338,21 @@ func DiagnosticsForError(text string, err error) []protocol.Diagnostic {
 }
 
 func diagnosticsForParseFailure(text string, err error) []protocol.Diagnostic {
+	return diagnosticsForParseFailureWithLines(text, nil, err)
+}
+
+func diagnosticsForParseFailureWithLines(
+	text string,
+	lines []LineInfo,
+	err error,
+) []protocol.Diagnostic {
 	var list *parse.ErrorList
 	if errors.As(err, &list) {
-		return DiagnosticsForError(text, err)
+		return diagnosticsForErrorWithLines(text, lines, err)
 	}
 	var parseErr *parse.Error
 	if errors.As(err, &parseErr) {
-		return DiagnosticsForError(text, err)
+		return diagnosticsForErrorWithLines(text, lines, err)
 	}
 	return []protocol.Diagnostic{{
 		Range:    protocol.Range{},
@@ -340,8 +362,12 @@ func diagnosticsForParseFailure(text string, err error) []protocol.Diagnostic {
 	}}
 }
 
-func diagnosticFromParseError(text string, err *parse.Error) protocol.Diagnostic {
-	pos := OffsetToLSP(text, err.Pos.Offset)
+func diagnosticFromParseError(
+	text string,
+	lines []LineInfo,
+	err *parse.Error,
+) protocol.Diagnostic {
+	pos := offsetToLSPWithLines(text, lines, err.Pos.Offset)
 	return protocol.Diagnostic{
 		Range: protocol.Range{
 			Start: pos,

@@ -30,7 +30,7 @@ func definitionForText(
 	projects *ProjectCache,
 	analysis *documentAnalysis,
 ) ([]protocol.Location, *protocol.ResponseError) {
-	offset, ok := LSPToOffset(text, pos)
+	offset, ok := lspToOffsetWithLines(text, analysis.lineInfo(text), pos)
 	if !ok {
 		return nil, protocol.InvalidParams("invalid document position")
 	}
@@ -934,12 +934,13 @@ func goLocationDefinition(
 		return nil, true, err
 	}
 	source := string(text)
+	lines := buildLineInfo(source)
 	end := goLocationEnd(source, loc.Offset)
 	return []protocol.Location{{
 		URI: PathToFileURI(loc.Path),
 		Range: protocol.Range{
-			Start: OffsetToLSP(source, loc.Offset),
-			End:   OffsetToLSP(source, end),
+			Start: offsetToLSPWithLines(source, lines, loc.Offset),
+			End:   offsetToLSPWithLines(source, lines, end),
 		},
 	}}, true, nil
 }

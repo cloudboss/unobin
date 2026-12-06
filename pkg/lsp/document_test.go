@@ -144,3 +144,36 @@ func TestLSPToOffset(t *testing.T) {
 		})
 	}
 }
+
+func TestDocumentPositionConversions(t *testing.T) {
+	store := NewDocumentStore()
+	text := "alpha\r\na😀b\n世"
+	doc, err := store.Open("file:///tmp/positions.ub", 1, text)
+	require.NoError(t, err)
+
+	offsets := []int{0, 3, 5, 7, len("alpha\r\na😀"), len(text)}
+	for _, offset := range offsets {
+		require.Equal(t, OffsetToLSP(text, offset), doc.OffsetToLSP(offset))
+	}
+
+	positions := []protocol.Position{
+		{Line: 0, Character: 0},
+		{Line: 0, Character: 5},
+		{Line: 1, Character: 3},
+		{Line: 1, Character: 2},
+		{Line: 2, Character: 1},
+		{Line: 3, Character: 0},
+	}
+	for _, pos := range positions {
+		wantOffset, wantOK := LSPToOffset(text, pos)
+		gotOffset, gotOK := doc.LSPToOffset(pos)
+		require.Equal(t, wantOK, gotOK)
+		require.Equal(t, wantOffset, gotOffset)
+	}
+
+	unindexed := &Document{Text: text}
+	require.Equal(t, OffsetToLSP(text, len(text)), unindexed.OffsetToLSP(len(text)))
+	gotOffset, gotOK := unindexed.LSPToOffset(protocol.Position{Line: 2, Character: 1})
+	require.True(t, gotOK)
+	require.Equal(t, len(text), gotOffset)
+}

@@ -28,7 +28,7 @@ func hoverForText(
 	projects *ProjectCache,
 	analysis *documentAnalysis,
 ) (*protocol.Hover, *protocol.ResponseError) {
-	offset, ok := LSPToOffset(text, pos)
+	offset, ok := lspToOffsetWithLines(text, analysis.lineInfo(text), pos)
 	if !ok {
 		return nil, protocol.InvalidParams("invalid document position")
 	}

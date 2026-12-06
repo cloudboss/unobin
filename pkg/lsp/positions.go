@@ -9,8 +9,42 @@ import (
 
 // OffsetToLSP converts a byte offset to a zero-based UTF-16 LSP position.
 func OffsetToLSP(text string, offset int) protocol.Position {
+	return offsetToLSPWithLines(text, buildLineInfo(text), offset)
+}
+
+// LSPToOffset converts a zero-based UTF-16 LSP position to a byte offset.
+func LSPToOffset(text string, pos protocol.Position) (int, bool) {
+	return lspToOffsetWithLines(text, buildLineInfo(text), pos)
+}
+
+// OffsetToLSP converts a byte offset in d to a zero-based UTF-16 LSP position.
+func (d *Document) OffsetToLSP(offset int) protocol.Position {
+	if d == nil {
+		return protocol.Position{}
+	}
+	return offsetToLSPWithLines(d.Text, d.lineInfo(), offset)
+}
+
+// LSPToOffset converts a zero-based UTF-16 LSP position in d to a byte offset.
+func (d *Document) LSPToOffset(pos protocol.Position) (int, bool) {
+	if d == nil {
+		return 0, false
+	}
+	return lspToOffsetWithLines(d.Text, d.lineInfo(), pos)
+}
+
+func (d *Document) lineInfo() []LineInfo {
+	if len(d.Lines) > 0 {
+		return d.Lines
+	}
+	return buildLineInfo(d.Text)
+}
+
+func offsetToLSPWithLines(text string, lines []LineInfo, offset int) protocol.Position {
 	offset = clampToUTF8Boundary(text, offset)
-	lines := buildLineInfo(text)
+	if len(lines) == 0 {
+		lines = buildLineInfo(text)
+	}
 	lineIndex := lineForOffset(lines, offset)
 	line := lines[lineIndex]
 	lineOffset := min(offset, line.End)
@@ -20,9 +54,10 @@ func OffsetToLSP(text string, offset int) protocol.Position {
 	}
 }
 
-// LSPToOffset converts a zero-based UTF-16 LSP position to a byte offset.
-func LSPToOffset(text string, pos protocol.Position) (int, bool) {
-	lines := buildLineInfo(text)
+func lspToOffsetWithLines(text string, lines []LineInfo, pos protocol.Position) (int, bool) {
+	if len(lines) == 0 {
+		lines = buildLineInfo(text)
+	}
 	if int(pos.Line) >= len(lines) {
 		return 0, false
 	}

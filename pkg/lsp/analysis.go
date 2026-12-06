@@ -63,10 +63,17 @@ func (a *documentAnalysis) documentSymbols() []protocol.DocumentSymbol {
 	a.prepareSyntax()
 	a.symbolsOnce.Do(func() {
 		if a.parseErr == nil {
-			a.symbols = documentSymbols(a.file, a.document.Text)
+			a.symbols = documentSymbols(a.file, a.document.Text, a.document.lineInfo())
 		}
 	})
 	return a.symbols
+}
+
+func (a *documentAnalysis) lineInfo(text string) []LineInfo {
+	if a != nil && a.document != nil && a.document.Text == text {
+		return a.document.lineInfo()
+	}
+	return buildLineInfo(text)
 }
 
 func (a *documentAnalysis) syntaxFile(path, text string) (*syntax.File, error) {
@@ -127,7 +134,9 @@ func (a *documentAnalysis) documentDiagnostics(projects *ProjectCache) []protoco
 	a.diagnosticsOnce.Do(func() {
 		doc := a.document
 		if a.parseErr != nil {
-			a.diagnostics = diagnosticsForParseFailure(doc.Text, a.parseErr)
+			a.diagnostics = diagnosticsForParseFailureWithLines(
+				doc.Text, doc.lineInfo(), a.parseErr,
+			)
 		} else {
 			a.diagnostics = a.diagnosticsForFile(projects)
 		}
@@ -140,13 +149,14 @@ func (a *documentAnalysis) documentDiagnostics(projects *ProjectCache) []protoco
 
 func (a *documentAnalysis) diagnosticsForFile(projects *ProjectCache) []protocol.Diagnostic {
 	text := a.document.Text
+	lines := a.document.lineInfo()
 	if errs := syntax.ValidateFile(a.file); errs.Len() > 0 {
-		return DiagnosticsForError(text, errs)
+		return diagnosticsForErrorWithLines(text, lines, errs)
 	}
 	if a.file.Factory != nil {
 		body := &a.file.Factory.Body
 		_, err := a.declarationsFor(body).analysis.checked(projects)
-		return DiagnosticsForError(text, err)
+		return diagnosticsForErrorWithLines(text, lines, err)
 	}
 	if a.file.Library == nil {
 		return nil
@@ -157,7 +167,7 @@ func (a *documentAnalysis) diagnosticsForFile(projects *ProjectCache) []protocol
 			resolve.ValidateSyntaxCompositeBody(string(export.Kind), export.Name.Name, export.Body)...)
 	}
 	if len(violations) > 0 {
-		return DiagnosticsForError(text, errors.Join(violations...))
+		return diagnosticsForErrorWithLines(text, lines, errors.Join(violations...))
 	}
 	var bodyErrs []error
 	for i := range a.file.Library.Exports {
@@ -169,7 +179,7 @@ func (a *documentAnalysis) diagnosticsForFile(projects *ProjectCache) []protocol
 			))
 		}
 	}
-	return DiagnosticsForError(text, errors.Join(bodyErrs...))
+	return diagnosticsForErrorWithLines(text, lines, errors.Join(bodyErrs...))
 }
 
 func cloneDocumentSymbols(symbols []protocol.DocumentSymbol) []protocol.DocumentSymbol {

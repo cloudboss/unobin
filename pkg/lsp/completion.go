@@ -32,7 +32,7 @@ func completeForText(
 	projects *ProjectCache,
 	analysis *documentAnalysis,
 ) (protocol.CompletionList, *protocol.ResponseError) {
-	offset, ok := LSPToOffset(text, pos)
+	offset, ok := lspToOffsetWithLines(text, analysis.lineInfo(text), pos)
 	if !ok {
 		return protocol.CompletionList{}, protocol.InvalidParams("invalid document position")
 	}
@@ -1607,8 +1607,11 @@ func completionReplacementRange(text string, offset int) protocol.Range {
 	if tok := tokenAtOffset(text, offset); tok.text != "" && tok.start <= offset {
 		start = tok.start
 	}
-	pos := OffsetToLSP(text, offset)
-	return protocol.Range{Start: OffsetToLSP(text, start), End: pos}
+	lines := buildLineInfo(text)
+	return protocol.Range{
+		Start: offsetToLSPWithLines(text, lines, start),
+		End:   offsetToLSPWithLines(text, lines, offset),
+	}
 }
 
 func combineCompletionItems(groups ...[]protocol.CompletionItem) []protocol.CompletionItem {
