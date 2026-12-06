@@ -90,6 +90,7 @@ func TestSealOmitsBodyForEmptyConfig(t *testing.T) {
 func TestOpenPassesNilForMissingRef(t *testing.T) {
 	raw, err := json.Marshal(Envelope{
 		EnvelopeVersion: EnvelopeVersion,
+		PayloadType:     PayloadTypeState,
 		Ciphertext:      reverseBytes([]byte("the body")),
 	})
 	require.NoError(t, err)
@@ -128,6 +129,23 @@ func TestOpenRejectsMismatchedPayloadType(t *testing.T) {
 	})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "payload-type plan, expected state")
+	assert.False(t, called)
+}
+
+func TestOpenRejectsMissingPayloadType(t *testing.T) {
+	raw, err := json.Marshal(Envelope{
+		EnvelopeVersion: EnvelopeVersion,
+		Ciphertext:      reverseBytes([]byte("the body")),
+	})
+	require.NoError(t, err)
+
+	called := false
+	_, err = Open(raw, PayloadTypePlan, func(*Ref) (encrypt.Encrypter, error) {
+		called = true
+		return reversingEncrypter{}, nil
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "missing payload-type, expected plan")
 	assert.False(t, called)
 }
 
@@ -181,6 +199,7 @@ func TestOpenDecryptFailureNamesKeySource(t *testing.T) {
 func TestOpenDecryptFailureWithoutRefStaysPlain(t *testing.T) {
 	raw, err := json.Marshal(Envelope{
 		EnvelopeVersion: EnvelopeVersion,
+		PayloadType:     PayloadTypeState,
 		Ciphertext:      []byte("x"),
 	})
 	require.NoError(t, err)

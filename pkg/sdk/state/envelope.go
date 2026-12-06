@@ -98,7 +98,11 @@ func Open(
 			"envelope: unsupported envelope-version %d (this build expects %d)",
 			env.EnvelopeVersion, EnvelopeVersion)
 	}
-	if expectedPayloadType != "" && env.PayloadType != "" && env.PayloadType != expectedPayloadType {
+	if expectedPayloadType != "" && env.PayloadType != expectedPayloadType {
+		if env.PayloadType == "" {
+			return nil, fmt.Errorf(
+				"envelope: missing payload-type, expected %s", expectedPayloadType)
+		}
 		return nil, fmt.Errorf(
 			"envelope: payload-type %s, expected %s", env.PayloadType, expectedPayloadType)
 	}
