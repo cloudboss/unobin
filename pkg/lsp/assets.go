@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"github.com/cloudboss/unobin/pkg/asset"
@@ -295,10 +294,6 @@ func editorAssetCacheKey(path string, body *syntax.FactoryBody) string {
 			key.WriteString(declaration.Source.Value)
 		}
 	}
-	key.WriteByte(0)
-	key.WriteString(strconv.Itoa(body.S.Start.Offset))
-	key.WriteByte(':')
-	key.WriteString(strconv.Itoa(body.S.End.Offset))
 	return key.String()
 }
 

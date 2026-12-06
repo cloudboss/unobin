@@ -80,6 +80,25 @@ func TestHoverAssetMetadataCacheInvalidation(t *testing.T) {
 	require.NotEqual(t, before.Contents.Value, after.Contents.Value)
 }
 
+func TestHoverAssetCacheSurvivesUnrelatedEdits(t *testing.T) {
+	root, path, source := assetEditorProject(t, "factory")
+	cache := NewProjectCache(root)
+	pos := positionInText(source, "asset.file", "file")
+
+	before, rpcErr := HoverForText(path, source, pos, cache)
+	require.Nil(t, rpcErr)
+	require.NotNil(t, before)
+	require.Len(t, cache.assetSets, 1)
+
+	edited := strings.Replace(source, "locals: {", "locals: {  ", 1)
+	require.NotEqual(t, source, edited)
+	after, rpcErr := HoverForText(path, edited, positionInText(edited, "asset.file", "file"), cache)
+	require.Nil(t, rpcErr)
+	require.NotNil(t, after)
+	require.Equal(t, before.Contents.Value, after.Contents.Value)
+	require.Len(t, cache.assetSets, 1)
+}
+
 func TestHoverGoSchemaFieldType(t *testing.T) {
 	root, path, source, _ := goDefinitionProject(t)
 
