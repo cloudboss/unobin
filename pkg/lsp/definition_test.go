@@ -258,7 +258,7 @@ func TestDefinitionGoNodeSelector(t *testing.T) {
 		"\"server\": runtime.MakeResource", "\"server\"")
 }
 
-func TestDefinitionGoUsesProjectLockCacheBeforeReplacement(t *testing.T) {
+func TestDefinitionGoUsesProjectLockCache(t *testing.T) {
 	root, factoryPath, factorySource, cacheRoot := cachedGoDefinitionProject(t)
 	cache := newProjectCacheWithRemote(root, func() (cachedRemoteSource, error) {
 		return &resolve.RemoteResolver{CacheRoot: cacheRoot}, nil
@@ -272,6 +272,29 @@ func TestDefinitionGoUsesProjectLockCacheBeforeReplacement(t *testing.T) {
 		positionInText(factorySource, "def.server", "server"), cache)
 	require.Nil(t, rpcErr)
 	requireDefinitionLocation(t, locations, cachedLibrary, librarySource,
+		"\"server\": runtime.MakeResource", "\"server\"")
+}
+
+func TestDefinitionGoPrefersReplacementOverProjectLock(t *testing.T) {
+	root, factoryPath, factorySource, cacheRoot := cachedGoDefinitionProject(t)
+	localDir := filepath.Join(root, "local-definition")
+	copyTestTree(t, filepath.Join("..", "goschema", "testdata", "definition"), localDir)
+	dep := deps.Dependency{URL: "example.com/definition"}
+	require.NoError(t, deps.WriteProject(filepath.Join(root, deps.ProjectFileName), &deps.Project{
+		Requires: map[deps.Dependency]deps.Requirement{},
+		Replace:  map[deps.Dependency]string{dep: localDir},
+	}))
+
+	cache := newProjectCacheWithRemote(root, func() (cachedRemoteSource, error) {
+		return &resolve.RemoteResolver{CacheRoot: cacheRoot}, nil
+	})
+	localLibrary := filepath.Join(localDir, "library.go")
+	librarySource := readTestFile(t, localLibrary)
+
+	locations, rpcErr := DefinitionForText(factoryPath, factorySource,
+		positionInText(factorySource, "def.server", "server"), cache)
+	require.Nil(t, rpcErr)
+	requireDefinitionLocation(t, locations, localLibrary, librarySource,
 		"\"server\": runtime.MakeResource", "\"server\"")
 }
 
@@ -562,8 +585,6 @@ func cachedGoDefinitionProject(t *testing.T) (string, string, string, string) {
 	t.Helper()
 	root := t.TempDir()
 	fixtureDir := filepath.Join("..", "goschema", "testdata", "definition")
-	localDir := filepath.Join(root, "local-definition")
-	copyTestTree(t, fixtureDir, localDir)
 	cacheRoot := filepath.Join(root, "cache")
 	cachedDir := filepath.Join(
 		cacheRoot, "imports", "example.com/definition", "abc123",
@@ -573,7 +594,7 @@ func cachedGoDefinitionProject(t *testing.T) (string, string, string, string) {
 	dep := deps.Dependency{URL: "example.com/definition"}
 	require.NoError(t, deps.WriteProject(filepath.Join(root, deps.ProjectFileName), &deps.Project{
 		Requires: map[deps.Dependency]deps.Requirement{},
-		Replace:  map[deps.Dependency]string{dep: localDir},
+		Replace:  map[deps.Dependency]string{},
 	}))
 	lock := deps.NewProjectLock()
 	lock.ToolchainVersion = "dev"

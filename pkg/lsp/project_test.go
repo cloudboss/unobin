@@ -128,6 +128,40 @@ func TestImportResolverServesProjectReplacements(t *testing.T) {
 	require.Equal(t, local, src.Path)
 }
 
+func TestImportResolverPrefersProjectReplacementOverLock(t *testing.T) {
+	dep := deps.Dependency{URL: "example.com/lib"}
+	cacheRoot := t.TempDir()
+	cached := filepath.Join(cacheRoot, "imports", "example.com/lib", "abc123")
+	require.NoError(t, os.MkdirAll(cached, 0o755))
+	writeGoMod(t, cached, "example.com/lib")
+
+	lock := deps.NewProjectLock()
+	lock.ToolchainVersion = "dev"
+	lock.Deps["example.com/lib"] = &deps.ProjectLockDep{
+		Kind: deps.ProjectLockKindGo, Version: "v1.0.0", Commit: "abc123",
+	}
+	root := writeUBProject(t, &deps.Project{
+		Requires: map[deps.Dependency]deps.Requirement{},
+		Replace:  map[deps.Dependency]string{dep: "./local-lib"},
+	}, lock)
+	local := filepath.Join(root, "local-lib")
+	require.NoError(t, os.MkdirAll(local, 0o755))
+	writeGoMod(t, local, "example.com/lib")
+
+	cache := newProjectCacheWithRemote("", func() (cachedRemoteSource, error) {
+		return &resolve.RemoteResolver{CacheRoot: cacheRoot}, nil
+	})
+	project, err := cache.ProjectForPath(filepath.Join(root, deps.ProjectFileName))
+	require.NoError(t, err)
+	ref, err := resolve.ParseImportRef("example.com/lib")
+	require.NoError(t, err)
+
+	src, ok, err := project.Resolver.ResolveNoFetch(ref)
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.Equal(t, local, src.Path)
+}
+
 func TestImportResolverServesCachedProjectLockImports(t *testing.T) {
 	cacheRoot := t.TempDir()
 	cached := filepath.Join(cacheRoot, "imports", "example.com/lib", "abc123")
