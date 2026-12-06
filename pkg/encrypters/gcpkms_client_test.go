@@ -151,6 +151,63 @@ func TestGCPKMSRESTPropagatesAPIError(t *testing.T) {
 	assert.Contains(t, err.Error(), "unavailable")
 }
 
+func TestGCPKMSRESTSendsZeroCRC32C(t *testing.T) {
+	zeroPayload := []byte{}
+	require.Equal(t, uint32(0), testCRC32C(zeroPayload))
+
+	var encryptReq map[string]string
+	encClient := newTestGCPKMSRESTClient(t, func(w http.ResponseWriter, r *http.Request) {
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&encryptReq))
+		writeKMSJSON(t, w, map[string]any{
+			"ciphertext":              base64.StdEncoding.EncodeToString(zeroPayload),
+			"ciphertextCrc32c":        "0",
+			"verifiedPlaintextCrc32c": true,
+		})
+	})
+	_, err := encClient.encryptDataKey(context.Background(), testGCPKMSKeyID, zeroPayload)
+	require.NoError(t, err)
+	assert.Equal(t, "0", encryptReq["plaintextCrc32c"])
+
+	var decryptReq map[string]string
+	decClient := newTestGCPKMSRESTClient(t, func(w http.ResponseWriter, r *http.Request) {
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&decryptReq))
+		writeKMSJSON(t, w, map[string]any{
+			"plaintext":       base64.StdEncoding.EncodeToString(zeroPayload),
+			"plaintextCrc32c": "0",
+		})
+	})
+	_, err = decClient.decryptDataKey(context.Background(), testGCPKMSKeyID, zeroPayload)
+	require.NoError(t, err)
+	assert.Equal(t, "0", decryptReq["ciphertextCrc32c"])
+}
+
+func TestGCPKMSRESTRejectsTruncatedCRC32C(t *testing.T) {
+	wrapped := []byte("wrapped-key")
+	overflowedWrapped := int64(testCRC32C(wrapped)) | (int64(1) << 32)
+	encClient := newTestGCPKMSRESTClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		writeKMSJSON(t, w, map[string]any{
+			"ciphertext":              base64.StdEncoding.EncodeToString(wrapped),
+			"ciphertextCrc32c":        fmt.Sprint(overflowedWrapped),
+			"verifiedPlaintextCrc32c": true,
+		})
+	})
+	_, err := encClient.encryptDataKey(context.Background(), testGCPKMSKeyID, []byte("data-key"))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "ciphertext CRC32C")
+
+	plaintext := []byte("data-key")
+	overflowedPlain := int64(testCRC32C(plaintext)) | (int64(1) << 32)
+	decClient := newTestGCPKMSRESTClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		writeKMSJSON(t, w, map[string]any{
+			"plaintext":       base64.StdEncoding.EncodeToString(plaintext),
+			"plaintextCrc32c": fmt.Sprint(overflowedPlain),
+		})
+	})
+	_, err = decClient.decryptDataKey(context.Background(), testGCPKMSKeyID, wrapped)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "plaintext CRC32C")
+}
+
 func testCRC32C(data []byte) uint32 {
 	return crc32.Checksum(data, crc32.MakeTable(crc32.Castagnoli))
 }

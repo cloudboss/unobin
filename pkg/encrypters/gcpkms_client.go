@@ -29,6 +29,7 @@ func (c *gcpKMSRESTClient) encryptDataKey(
 		&cloudkms.EncryptRequest{
 			Plaintext:       base64.StdEncoding.EncodeToString(plaintext),
 			PlaintextCrc32c: int64(crc32c(plaintext)),
+			ForceSendFields: []string{"PlaintextCrc32c"},
 		},
 	).Context(ctx).Do()
 	if err != nil {
@@ -41,7 +42,7 @@ func (c *gcpKMSRESTClient) encryptDataKey(
 	if err != nil {
 		return nil, fmt.Errorf("gcp-kms client: encrypt data key: decode ciphertext: %w", err)
 	}
-	if got, want := crc32c(ciphertext), uint32(resp.CiphertextCrc32c); got != want {
+	if got, want := int64(crc32c(ciphertext)), resp.CiphertextCrc32c; got != want {
 		return nil, fmt.Errorf(
 			"gcp-kms client: encrypt data key: ciphertext CRC32C %d, expected %d",
 			got, want)
@@ -59,6 +60,7 @@ func (c *gcpKMSRESTClient) decryptDataKey(
 		&cloudkms.DecryptRequest{
 			Ciphertext:       base64.StdEncoding.EncodeToString(ciphertext),
 			CiphertextCrc32c: int64(crc32c(ciphertext)),
+			ForceSendFields:  []string{"CiphertextCrc32c"},
 		},
 	).Context(ctx).Do()
 	if err != nil {
@@ -68,7 +70,7 @@ func (c *gcpKMSRESTClient) decryptDataKey(
 	if err != nil {
 		return nil, fmt.Errorf("gcp-kms client: decrypt data key: decode plaintext: %w", err)
 	}
-	if got, want := crc32c(plaintext), uint32(resp.PlaintextCrc32c); got != want {
+	if got, want := int64(crc32c(plaintext)), resp.PlaintextCrc32c; got != want {
 		return nil, fmt.Errorf(
 			"gcp-kms client: decrypt data key: plaintext CRC32C %d, expected %d",
 			got, want)
