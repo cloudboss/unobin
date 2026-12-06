@@ -245,3 +245,27 @@ func TestDecryptUnsupportedVersion(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "unsupported version")
 }
+
+func TestDecryptEnforcesConfiguredKey(t *testing.T) {
+	fake := newFakeKMS()
+	srv := httptest.NewServer(fake)
+	t.Cleanup(srv.Close)
+
+	writer, err := NewKMS(testClient(t, srv.URL), "alias/key-a", nil)
+	require.NoError(t, err)
+	sealed, err := writer.Encrypt([]byte("payload"))
+	require.NoError(t, err)
+
+	wrongKey, err := NewKMS(testClient(t, srv.URL), "alias/key-b", nil)
+	require.NoError(t, err)
+	_, err = wrongKey.Decrypt(sealed)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "decrypt data key")
+
+	sameKey, err := NewKMS(testClient(t, srv.URL), "alias/key-a", nil)
+	require.NoError(t, err)
+	opened, err := sameKey.Decrypt(sealed)
+	require.NoError(t, err)
+	assert.Equal(t, []byte("payload"), opened)
+	assert.Equal(t, []string{"alias/key-b", "alias/key-a"}, fake.decryptedKeys())
+}

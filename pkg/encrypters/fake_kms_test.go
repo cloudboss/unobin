@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"sync"
 )
@@ -14,20 +15,26 @@ import (
 // named the key.
 const fakeKeyARN = "arn:aws:kms:us-east-1:000000000000:key/00000000-0000-0000-0000-000000000000"
 
+type fakeDataKey struct {
+	keyID     string
+	keyARN    string
+	plaintext []byte
+}
+
 // fakeKMS is an in-process KMS speaking just enough of the awsjson
 // protocol for the encrypter: GenerateDataKey hands out a fresh
 // 32-byte key and remembers it under an opaque wrapped blob, and
-// Decrypt unwraps only blobs this instance produced, so a foreign or
-// tampered blob fails the way a wrong KMS key does.
+// Decrypt unwraps blobs this instance produced, rejecting mismatched
+// KeyId values when the request specifies one.
 type fakeKMS struct {
-	mu   sync.Mutex
-	keys map[string][]byte
-	gens []string
-	decs int
+	mu      sync.Mutex
+	keys    map[string]fakeDataKey
+	gens    []string
+	decKeys []string
 }
 
 func newFakeKMS() *fakeKMS {
-	return &fakeKMS{keys: map[string][]byte{}}
+	return &fakeKMS{keys: map[string]fakeDataKey{}}
 }
 
 func (f *fakeKMS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -60,12 +67,22 @@ func (f *fakeKMS) generateDataKey(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
+	keyARN := fakeKeyARN
+	if req.KeyId != "" && req.KeyId != "alias/unobin-state" {
+		keyARN = fmt.Sprintf(
+			"arn:aws:kms:us-east-1:000000000000:key/%s", req.KeyId,
+		)
+	}
 	f.mu.Lock()
-	f.keys[hex.EncodeToString(wrapped)] = plaintext
+	f.keys[hex.EncodeToString(wrapped)] = fakeDataKey{
+		keyID:     req.KeyId,
+		keyARN:    keyARN,
+		plaintext: plaintext,
+	}
 	f.gens = append(f.gens, req.KeyId)
 	f.mu.Unlock()
 	writeJSON(w, map[string]any{
-		"KeyId":          fakeKeyARN,
+		"KeyId":          keyARN,
 		"KeySpec":        req.KeySpec,
 		"CiphertextBlob": wrapped,
 		"Plaintext":      plaintext,
@@ -74,6 +91,7 @@ func (f *fakeKMS) generateDataKey(w http.ResponseWriter, r *http.Request) {
 
 func (f *fakeKMS) decrypt(w http.ResponseWriter, r *http.Request) {
 	var req struct {
+		KeyId          string
 		CiphertextBlob string
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -86,8 +104,8 @@ func (f *fakeKMS) decrypt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f.mu.Lock()
-	f.decs++
-	plaintext, ok := f.keys[hex.EncodeToString(wrapped)]
+	f.decKeys = append(f.decKeys, req.KeyId)
+	entry, ok := f.keys[hex.EncodeToString(wrapped)]
 	f.mu.Unlock()
 	if !ok {
 		w.Header().Set("Content-Type", "application/x-amz-json-1.1")
@@ -95,9 +113,15 @@ func (f *fakeKMS) decrypt(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"__type":"InvalidCiphertextException"}`))
 		return
 	}
+	if req.KeyId != "" && req.KeyId != entry.keyID && req.KeyId != entry.keyARN {
+		w.Header().Set("Content-Type", "application/x-amz-json-1.1")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"__type":"IncorrectKeyException"}`))
+		return
+	}
 	writeJSON(w, map[string]any{
-		"KeyId":     "fake-key",
-		"Plaintext": plaintext,
+		"KeyId":     entry.keyARN,
+		"Plaintext": entry.plaintext,
 	})
 }
 
@@ -120,5 +144,13 @@ func (f *fakeKMS) generated() []string {
 func (f *fakeKMS) decryptCalls() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.decs
+	return len(f.decKeys)
+}
+
+func (f *fakeKMS) decryptedKeys() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make([]string, len(f.decKeys))
+	copy(out, f.decKeys)
+	return out
 }

@@ -187,6 +187,7 @@ func (k *KMS) openKey(wrapped []byte) (cipher.AEAD, error) {
 		return aead, nil
 	}
 	out, err := k.client.Decrypt(context.Background(), &kms.DecryptInput{
+		KeyId:          aws.String(k.keyID),
 		CiphertextBlob: wrapped,
 	})
 	if err != nil {
