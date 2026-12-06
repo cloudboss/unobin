@@ -26,6 +26,14 @@ func NewClient(service *storage.Service, bucket string) client {
 	return newRESTClient(service, bucket)
 }
 
+func (c *restClient) headObject(ctx context.Context, key string) (objectInfo, error) {
+	obj, err := c.service.Objects.Get(c.bucket, key).Context(ctx).Do()
+	if err != nil {
+		return objectInfo{}, fmt.Errorf("gcs client: head %s: %w", key, mapRESTError(err))
+	}
+	return objectInfo{name: obj.Name, generation: obj.Generation}, nil
+}
+
 func (c *restClient) getObject(ctx context.Context, key string) ([]byte, error) {
 	resp, err := c.service.Objects.Get(c.bucket, key).Context(ctx).Download()
 	if err != nil {

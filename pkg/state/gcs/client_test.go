@@ -66,6 +66,23 @@ func TestRESTClientGetDownloadsMedia(t *testing.T) {
 	assert.Equal(t, []byte("object bytes"), got)
 }
 
+func TestRESTClientHeadFetchesMetadataOnly(t *testing.T) {
+	client := newTestRESTClient(t, func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "json", r.URL.Query().Get("alt"))
+		writeJSON(t, w, map[string]string{"name": "state/snap.json.enc", "generation": "9"})
+	})
+
+	info, err := client.headObject(context.Background(), "state/snap.json.enc")
+	require.NoError(t, err)
+	assert.Equal(t, objectInfo{name: "state/snap.json.enc", generation: 9}, info)
+
+	notFound := newTestRESTClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "missing", http.StatusNotFound)
+	})
+	_, err = notFound.headObject(context.Background(), "missing")
+	require.ErrorIs(t, err, errNotFound)
+}
+
 func TestRESTClientListPages(t *testing.T) {
 	client := newTestRESTClient(t, func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "state/", r.URL.Query().Get("prefix"))

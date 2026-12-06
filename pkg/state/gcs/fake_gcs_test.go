@@ -12,6 +12,8 @@ type fakeGCS struct {
 	objects    map[string]fakeGCSObject
 	generation int64
 	puts       []fakeGCSPut
+	gets       int
+	heads      int
 }
 
 type fakeGCSObject struct {
@@ -30,9 +32,21 @@ func newFakeGCS() *fakeGCS {
 	return &fakeGCS{objects: map[string]fakeGCSObject{}}
 }
 
+func (f *fakeGCS) headObject(_ context.Context, key string) (objectInfo, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.heads++
+	obj, ok := f.objects[key]
+	if !ok {
+		return objectInfo{}, errNotFound
+	}
+	return objectInfo{name: key, generation: obj.generation}, nil
+}
+
 func (f *fakeGCS) getObject(_ context.Context, key string) ([]byte, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.gets++
 	obj, ok := f.objects[key]
 	if !ok {
 		return nil, errNotFound

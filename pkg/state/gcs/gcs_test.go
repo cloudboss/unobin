@@ -412,3 +412,18 @@ func TestStoreRejectsPathTraversal(t *testing.T) {
 		require.Error(t, err, "bad stack %q", bad)
 	}
 }
+
+func TestSetCurrentUsesHeadObject(t *testing.T) {
+	store, fake := testStore(t)
+	rev, err := store.Write(sampleSnapshot())
+	require.NoError(t, err)
+
+	require.NoError(t, store.SetCurrent(rev))
+	assert.Equal(t, 0, fake.gets)
+	assert.Equal(t, 1, fake.heads)
+
+	err = store.SetCurrent("2026-01-01T00:00:00Z")
+	require.ErrorIs(t, err, errNotFound)
+	assert.Equal(t, 0, fake.gets)
+	assert.Equal(t, 2, fake.heads)
+}

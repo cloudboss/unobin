@@ -49,6 +49,7 @@ type deleteOptions struct {
 }
 
 type client interface {
+	headObject(ctx context.Context, key string) (objectInfo, error)
 	getObject(ctx context.Context, key string) ([]byte, error)
 	putObject(ctx context.Context, key string, body []byte, opts putOptions) (objectInfo, error)
 	deleteObject(ctx context.Context, key string, opts deleteOptions) error
@@ -175,7 +176,7 @@ func (s *Store) SetCurrent(rev string) error {
 	if err := sdkstate.ValidateRevision(rev); err != nil {
 		return fmt.Errorf("set-current %s: %w", rev, err)
 	}
-	if _, err := s.client.getObject(context.Background(), s.snapshotKey(rev)); err != nil {
+	if _, err := s.client.headObject(context.Background(), s.snapshotKey(rev)); err != nil {
 		return fmt.Errorf("set-current %s: %w", rev, err)
 	}
 	_, err := s.client.putObject(
