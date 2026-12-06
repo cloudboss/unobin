@@ -1,0 +1,6 @@
+factory: {
+  imports: {
+    a: 'github.com/x/a//lib'
+    b: 'github.com/x/b//lib'
+  }
+}

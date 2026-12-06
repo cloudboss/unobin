@@ -1,0 +1,3 @@
+branch: resource {
+  imports: { shared: 'github.com/x/shared//lib' }
+}

@@ -400,7 +400,30 @@ func (w *projectLockWalker) walkLocal(r *resolve.LocalImport, parent *resolve.So
 	if err != nil {
 		return err
 	}
-	return w.walkBodies(src)
+	key := localWalkKey(src, r.Path)
+	if w.walked[key] {
+		return nil
+	}
+	if w.inProgress[key] {
+		return fmt.Errorf("import cycle through %s", r.Path)
+	}
+	w.inProgress[key] = true
+	defer delete(w.inProgress, key)
+	if err := w.walkBodies(src); err != nil {
+		return err
+	}
+	w.walked[key] = true
+	return nil
+}
+
+func localWalkKey(src *resolve.Source, fallback string) string {
+	if src.Path != "" {
+		return "local:" + filepath.Clean(src.Path)
+	}
+	if src.LocalPath != "" {
+		return "local:" + filepath.Clean(src.LocalPath)
+	}
+	return "local:" + fallback
 }
 
 func (w *projectLockWalker) walkRemote(
@@ -714,6 +737,16 @@ func (w *projectLockWalker) walkReplaced(
 	if !ok {
 		return fmt.Errorf("%s has no replacement", pkg)
 	}
+	packageKey := "replace:" + pkg.String() + "::" + string(depKind)
+	if w.walked[packageKey] {
+		return nil
+	}
+	if w.inProgress[packageKey] {
+		return fmt.Errorf("import cycle through %s", pkg)
+	}
+	w.inProgress[packageKey] = true
+	defer delete(w.inProgress, packageKey)
+
 	src, err := w.resolver.Resolve(&resolve.RemoteImport{URL: r.URL, Subdir: r.Subdir})
 	if err != nil {
 		return err
@@ -723,18 +756,32 @@ func (w *projectLockWalker) walkReplaced(
 	}
 	classification := resolve.ClassifySource(src)
 	if depKind == resolve.SyntaxDependencyLibraryConfig {
-		return w.validateSchemaDependencySource(pkg, owner, "", src, classification, label)
+		if err := w.validateSchemaDependencySource(
+			pkg, owner, "", src, classification, label,
+		); err != nil {
+			return err
+		}
+		w.walked[packageKey] = true
+		return nil
 	}
 	switch classification.Kind {
 	case resolve.SourceFactory:
 		return fmt.Errorf("a factory cannot be imported")
+	case resolve.SourceInvalid:
+		return missingPackageProjectError(pkg, owner.Project, "", src)
 	case resolve.SourceUBLibrary:
-		return w.walkBodies(src)
+		if err := w.walkBodies(src); err != nil {
+			return err
+		}
 	case resolve.SourceGoLibrary:
-		return w.collectGoPackage(src, owner, "", resolve.SyntaxDependencyImport, label)
-	default:
-		return nil
+		if err := w.collectGoPackage(
+			src, owner, "", resolve.SyntaxDependencyImport, label,
+		); err != nil {
+			return err
+		}
 	}
+	w.walked[packageKey] = true
+	return nil
 }
 
 func (w *projectLockWalker) walkBodies(src *resolve.Source) error {

@@ -1,7 +1,9 @@
 package deps
 
 import (
+	"errors"
 	"os"
+	"path/filepath"
 	"testing"
 	"testing/fstest"
 
@@ -738,6 +740,127 @@ func TestProjectLockFromImportsDetectsCycle(t *testing.T) {
 		{URL: "github.com/x/b", Subdir: "lib"}: "v1.0.0",
 	}
 	_, err := ProjectLockFromImports(root, sel, r, nil)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "cycle")
+}
+
+type countingResolver struct {
+	wrapped resolve.Resolver
+	counts  map[string]int
+	limit   int
+}
+
+func (r *countingResolver) Resolve(ref resolve.ImportRef) (*resolve.Source, error) {
+	key := ""
+	if ri, ok := ref.(*resolve.RemoteImport); ok {
+		key = ri.URL + "//" + ri.Subdir
+	}
+	if r.counts == nil {
+		r.counts = map[string]int{}
+	}
+	r.counts[key]++
+	if r.limit > 0 && r.counts[key] > r.limit {
+		return nil, errors.New("recursion limit exceeded")
+	}
+	return r.wrapped.Resolve(ref)
+}
+
+func TestProjectLockFromImportsDetectsReplacedCycle(t *testing.T) {
+	root := mapFS(map[string]string{
+		"factory.ub": projectLockWalkFixture(t, "project-lock-from-imports-detects-cycle-1"),
+	})
+	base := &fakeResolver{sources: map[string]*resolve.Source{
+		srcKey("github.com/x/a", "lib", ""): ubSrc("replace", "", map[string]string{
+			"library.ub": projectLockWalkFixture(t, "project-lock-from-imports-detects-cycle-2"),
+		}),
+		srcKey("github.com/x/b", "lib", ""): ubSrc("replace", "", map[string]string{
+			"library.ub": projectLockWalkFixture(t, "project-lock-from-imports-detects-cycle-3"),
+		}),
+	}}
+	r := &countingResolver{wrapped: base, limit: 10}
+	replace := map[Dependency]string{
+		{URL: "github.com/x/a", Subdir: "lib"}: "./a",
+		{URL: "github.com/x/b", Subdir: "lib"}: "./b",
+	}
+	_, err := ProjectLockFromImports(root, map[Dependency]string{}, r, replace)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "cycle")
+}
+
+func TestProjectLockFromImportsCachesReplacedDiamond(t *testing.T) {
+	root := mapFS(map[string]string{
+		"factory.ub": projectLockWalkFixture(t, "replaced-diamond-root"),
+	})
+	branch := projectLockWalkFixture(t, "replaced-diamond-branch")
+	shared := projectLockWalkFixture(t, "replaced-diamond-shared")
+	base := &fakeResolver{sources: map[string]*resolve.Source{
+		srcKey("github.com/x/a", "lib", ""): ubSrc("replace", "", map[string]string{
+			"library.ub": branch,
+		}),
+		srcKey("github.com/x/b", "lib", ""): ubSrc("replace", "", map[string]string{
+			"library.ub": branch,
+		}),
+		srcKey("github.com/x/shared", "lib", ""): ubSrc("replace", "", map[string]string{
+			"library.ub": shared,
+		}),
+	}}
+	r := &countingResolver{wrapped: base}
+	replace := map[Dependency]string{
+		{URL: "github.com/x/a", Subdir: "lib"}:      "./a",
+		{URL: "github.com/x/b", Subdir: "lib"}:      "./b",
+		{URL: "github.com/x/shared", Subdir: "lib"}: "./shared",
+	}
+	_, err := ProjectLockFromImports(root, map[Dependency]string{}, r, replace)
+	require.NoError(t, err)
+	assert.Equal(t, 1, r.counts["github.com/x/shared//lib"])
+}
+
+func TestProjectLockFromImportsRejectsInvalidReplacedSource(t *testing.T) {
+	root := mapFS(map[string]string{
+		"factory.ub": projectLockWalkFixture(t, "project-lock-from-imports-detects-cycle-1"),
+	})
+	r := &fakeResolver{sources: map[string]*resolve.Source{
+		srcKey("github.com/x/a", "lib", ""): {Commit: "replace", FS: mapFS(map[string]string{})},
+	}}
+	replace := map[Dependency]string{
+		{URL: "github.com/x/a", Subdir: "lib"}: "./a",
+	}
+	_, err := ProjectLockFromImports(root, map[Dependency]string{}, r, replace)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "does not provide package")
+}
+
+func TestProjectLockFromImportsDetectsLocalCycle(t *testing.T) {
+	dir := t.TempDir()
+	dirA := filepath.Join(dir, "a")
+	dirB := filepath.Join(dir, "b")
+	require.NoError(t, os.MkdirAll(dirA, 0o755))
+	require.NoError(t, os.MkdirAll(dirB, 0o755))
+	require.NoError(t, os.WriteFile(
+		filepath.Join(dirA, "library.ub"),
+		[]byte(projectLockWalkFixture(t, "local-cycle-a")),
+		0o644,
+	))
+	require.NoError(t, os.WriteFile(
+		filepath.Join(dirB, "library.ub"),
+		[]byte(projectLockWalkFixture(t, "local-cycle-b")),
+		0o644,
+	))
+
+	root := mapFS(map[string]string{
+		"factory.ub": projectLockWalkFixture(t, "project-lock-from-imports-detects-cycle-1"),
+	})
+	r := &fakeResolver{sources: map[string]*resolve.Source{
+		srcKey("github.com/x/a", "lib", ""): {
+			Commit: "replace",
+			Path:   dirA,
+			FS:     os.DirFS(dirA),
+		},
+	}}
+	replace := map[Dependency]string{
+		{URL: "github.com/x/a", Subdir: "lib"}: dirA,
+	}
+	_, err := ProjectLockFromImports(root, map[Dependency]string{}, r, replace)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "cycle")
 }
