@@ -6,6 +6,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/require"
@@ -397,5 +398,52 @@ func TestOperationGraphOrderingCycleLockTimeoutAndDrain(t *testing.T) {
 		defer op.finish()
 		err := runOperationGraph(context.Background(), op, g, operationRunOptions{parallelism: 1})
 		require.ErrorIs(t, err, context.DeadlineExceeded)
+	})
+
+	t.Run("drain and cancel do not busy-loop while node is in flight", func(t *testing.T) {
+		for _, mode := range []string{"drain", "cancel"} {
+			t.Run(mode, func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					g := newOperationGraph()
+					a := operationNodeID{kind: opNodeCRUD, address: "resource.a"}
+					started := make(chan struct{})
+					release := make(chan struct{})
+					require.NoError(t, g.addNode(&operationNode{
+						id: a,
+						run: func(context.Context) error {
+							close(started)
+							<-release
+							return nil
+						},
+					}))
+					ctx, cancel := context.WithCancel(context.Background())
+					defer cancel()
+					drain := make(chan struct{})
+					op := newOperationContext(context.Background())
+					defer op.finish()
+					done := make(chan error, 1)
+					go func() {
+						done <- runOperationGraph(ctx, op, g, operationRunOptions{
+							parallelism: 1,
+							drain:       drain,
+						})
+					}()
+					<-started
+					if mode == "drain" {
+						close(drain)
+					} else {
+						cancel()
+					}
+					synctest.Wait()
+					close(release)
+					err := <-done
+					if mode == "drain" {
+						require.ErrorIs(t, err, ErrInterrupted)
+					} else {
+						require.ErrorIs(t, err, context.Canceled)
+					}
+				})
+			})
+		}
 	})
 }

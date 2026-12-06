@@ -210,6 +210,8 @@ func runOperationGraph(
 	halted := false
 	drained := false
 	canceled := false
+	drainCh := opts.drain
+	cancelCh := runCtx.Done()
 	inFlight := 0
 	dispatched := make(map[operationNodeID]bool, len(graph.order))
 	heldLocks := map[string]bool{}
@@ -275,12 +277,14 @@ func runOperationGraph(
 	for {
 		if !halted {
 			select {
-			case <-opts.drain:
+			case <-drainCh:
 				halted = true
 				drained = true
-			case <-runCtx.Done():
+				drainCh = nil
+			case <-cancelCh:
 				halted = true
 				canceled = true
+				cancelCh = nil
 			default:
 			}
 		}
@@ -300,14 +304,16 @@ func runOperationGraph(
 			case res := <-results:
 				heap.Push(&readyQueue, next)
 				handleResult(res)
-			case <-opts.drain:
+			case <-drainCh:
 				heap.Push(&readyQueue, next)
 				halted = true
 				drained = true
-			case <-runCtx.Done():
+				drainCh = nil
+			case <-cancelCh:
 				heap.Push(&readyQueue, next)
 				halted = true
 				canceled = true
+				cancelCh = nil
 			}
 			continue
 		}
@@ -317,12 +323,14 @@ func runOperationGraph(
 		select {
 		case res := <-results:
 			handleResult(res)
-		case <-opts.drain:
+		case <-drainCh:
 			halted = true
 			drained = true
-		case <-runCtx.Done():
+			drainCh = nil
+		case <-cancelCh:
 			halted = true
 			canceled = true
+			cancelCh = nil
 		}
 	}
 

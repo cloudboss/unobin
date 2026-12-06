@@ -113,6 +113,9 @@ func (e *Executor) runApplySchedule(ctx context.Context, rs *runState, pf *PlanF
 	var firstFail *ApplyError
 	halted := false
 	drained := false
+	canceled := false
+	drainCh := e.Drain
+	cancelCh := ctx.Done()
 	inFlight := 0
 	heldLocks := map[string]bool{}
 	waitingByLock := map[string]*applyReadyQueue{}
@@ -233,9 +236,14 @@ func (e *Executor) runApplySchedule(ctx context.Context, rs *runState, pf *PlanF
 	for {
 		if !halted {
 			select {
-			case <-e.Drain:
+			case <-drainCh:
 				halted = true
 				drained = true
+				drainCh = nil
+			case <-cancelCh:
+				halted = true
+				canceled = true
+				cancelCh = nil
 			default:
 			}
 		}
@@ -256,10 +264,16 @@ func (e *Executor) runApplySchedule(ctx context.Context, rs *runState, pf *PlanF
 			case r := <-results:
 				heap.Push(&readySteps, next)
 				handleResult(r)
-			case <-e.Drain:
+			case <-drainCh:
 				heap.Push(&readySteps, next)
 				halted = true
 				drained = true
+				drainCh = nil
+			case <-cancelCh:
+				heap.Push(&readySteps, next)
+				halted = true
+				canceled = true
+				cancelCh = nil
 			}
 			continue
 		}
@@ -269,9 +283,14 @@ func (e *Executor) runApplySchedule(ctx context.Context, rs *runState, pf *PlanF
 		select {
 		case r := <-results:
 			handleResult(r)
-		case <-e.Drain:
+		case <-drainCh:
 			halted = true
 			drained = true
+			drainCh = nil
+		case <-cancelCh:
+			halted = true
+			canceled = true
+			cancelCh = nil
 		}
 	}
 
@@ -289,6 +308,9 @@ func (e *Executor) runApplySchedule(ctx context.Context, rs *runState, pf *PlanF
 	}
 	if drained {
 		return ErrInterrupted
+	}
+	if canceled {
+		return context.Cause(ctx)
 	}
 	if !allDispatched(steps, dispatched) {
 		return errors.New("apply: scheduler exited with steps left unread")

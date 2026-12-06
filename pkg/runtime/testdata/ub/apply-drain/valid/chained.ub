@@ -1,0 +1,4 @@
+resources: {
+  first: slow.r { name: 'a' }
+  second: slow.r { name: resource.first.name }
+}
