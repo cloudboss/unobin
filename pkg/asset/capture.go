@@ -172,10 +172,12 @@ func captureSourceEntries(
 				return nil, err
 			}
 		}
-		return captureOSEntries(absoluteSource, sourcePath)
+		return captureOSEntries(boundary.osRoot, sourcePath)
 	}
 	return captureFSEntries(boundary.fsys, sourcePath)
 }
+
+const maxSymlinkHops = 40
 
 func rejectOutputOverlap(sourcePath, outputPath string) error {
 	sourceAbs, err := filepath.Abs(sourcePath)
@@ -186,22 +188,109 @@ func rejectOutputOverlap(sourcePath, outputPath string) error {
 	if err != nil {
 		return err
 	}
-	sourceContainsOutput, err := containsOSPath(sourceAbs, outputAbs)
+	if err := checkOSOverlap(sourceAbs, outputAbs); err != nil {
+		return err
+	}
+	sourceReal, err := resolvePathForOverlap(sourceAbs)
 	if err != nil {
 		return err
 	}
-	outputContainsSource, err := containsOSPath(outputAbs, sourceAbs)
+	outputReal, err := resolvePathForOverlap(outputAbs)
+	if err != nil {
+		return err
+	}
+	if sourceReal != sourceAbs || outputReal != outputAbs {
+		if err := checkOSOverlap(sourceReal, outputReal); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func checkOSOverlap(sourcePath, outputPath string) error {
+	sourceContainsOutput, err := containsOSPath(sourcePath, outputPath)
+	if err != nil {
+		return err
+	}
+	outputContainsSource, err := containsOSPath(outputPath, sourcePath)
 	if err != nil {
 		return err
 	}
 	if sourceContainsOutput || outputContainsSource {
 		return fmt.Errorf(
 			"asset source %s and generated output %s overlap",
-			sourceAbs,
-			outputAbs,
+			sourcePath,
+			outputPath,
 		)
 	}
 	return nil
+}
+
+// resolvePathForOverlap resolves symlinks in an absolute path even when
+// trailing components or symlink targets do not yet exist on disk.
+func resolvePathForOverlap(absPath string) (string, error) {
+	current := filepath.Clean(absPath)
+	for range maxSymlinkHops {
+		resolved, err := filepath.EvalSymlinks(current)
+		if err == nil {
+			return resolved, nil
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return "", err
+		}
+		next, changed, err := peelMissingOrDangling(current)
+		if err != nil {
+			return "", err
+		}
+		if !changed {
+			return next, nil
+		}
+		current = next
+	}
+	return "", fmt.Errorf("too many symlink hops resolving %s", absPath)
+}
+
+func peelMissingOrDangling(absPath string) (string, bool, error) {
+	probe := absPath
+	var tail []string
+	for {
+		info, err := os.Lstat(probe)
+		if err == nil {
+			if info.Mode()&fs.ModeSymlink != 0 {
+				target, err := os.Readlink(probe)
+				if err != nil {
+					return "", false, err
+				}
+				if !filepath.IsAbs(target) {
+					target = filepath.Join(filepath.Dir(probe), target)
+				}
+				return joinReversedTail(target, tail), true, nil
+			}
+			resolved, err := filepath.EvalSymlinks(probe)
+			if err != nil {
+				return "", false, err
+			}
+			return joinReversedTail(resolved, tail), false, nil
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return "", false, err
+		}
+		parent := filepath.Dir(probe)
+		if parent == probe {
+			return absPath, false, nil
+		}
+		tail = append(tail, filepath.Base(probe))
+		probe = parent
+	}
+}
+
+func joinReversedTail(base string, tail []string) string {
+	parts := make([]string, 0, len(tail)+1)
+	parts = append(parts, base)
+	for i := len(tail) - 1; i >= 0; i-- {
+		parts = append(parts, tail[i])
+	}
+	return filepath.Join(parts...)
 }
 
 func containsOSPath(parent, child string) (bool, error) {
@@ -213,48 +302,42 @@ func containsOSPath(parent, child string) (bool, error) {
 		(relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator))), nil
 }
 
-func captureOSEntries(root, displayRoot string) ([]CapturedEntry, error) {
-	rootInfo, err := os.Lstat(root)
+func captureOSEntries(osRoot, displayRoot string) ([]CapturedEntry, error) {
+	rootDir, err := os.OpenRoot(osRoot)
 	if err != nil {
 		return nil, captureOSFileError(err, displayRoot)
 	}
-	if err := validateCapturedMode(displayRoot, rootInfo.Mode()); err != nil {
+	defer rootDir.Close()
+
+	if err := validateOSCapturePath(rootDir, displayRoot); err != nil {
 		return nil, err
 	}
 
 	var entries []CapturedEntry
-	err = filepath.WalkDir(root, func(
+	err = fs.WalkDir(rootDir.FS(), displayRoot, func(
 		current string,
-		_ os.DirEntry,
+		_ fs.DirEntry,
 		walkErr error,
 	) error {
-		displayPath, err := captureOSDisplayPath(root, displayRoot, current)
-		if err != nil {
-			return err
-		}
 		if walkErr != nil {
-			return captureOSFileError(walkErr, displayPath)
+			return captureOSFileError(walkErr, current)
 		}
-		info, err := os.Lstat(current)
+		info, err := rootDir.Lstat(current)
 		if err != nil {
-			return captureOSFileError(err, displayPath)
+			return captureOSFileError(err, current)
 		}
-		entry, err := capturedEntryFromMode(displayPath, info.Mode())
-		if err != nil {
-			return err
-		}
-		relative, err := filepath.Rel(root, current)
+		entry, err := capturedEntryFromMode(current, info.Mode())
 		if err != nil {
 			return err
 		}
-		if relative == "." {
-			relative = ""
+		entry.InternalPath, err = internalPathFromRoot(displayRoot, current)
+		if err != nil {
+			return err
 		}
-		entry.InternalPath = filepath.ToSlash(relative)
 		if entry.Kind == EntryKindFile {
-			entry.Content, err = os.ReadFile(current)
+			entry.Content, err = rootDir.ReadFile(current)
 			if err != nil {
-				return captureOSFileError(err, displayPath)
+				return captureOSFileError(err, current)
 			}
 		}
 		entries = append(entries, entry)
@@ -266,15 +349,34 @@ func captureOSEntries(root, displayRoot string) ([]CapturedEntry, error) {
 	return completeCapturedEntries(entries)
 }
 
-func captureOSDisplayPath(root, displayRoot, current string) (string, error) {
-	relative, err := filepath.Rel(root, current)
-	if err != nil {
-		return "", err
+func validateOSCapturePath(rootDir *os.Root, displayRoot string) error {
+	if displayRoot == "." {
+		info, err := rootDir.Lstat(".")
+		if err != nil {
+			return captureOSFileError(err, displayRoot)
+		}
+		return validateCapturedMode(displayRoot, info.Mode())
 	}
-	if relative == "." {
-		return displayRoot, nil
+	parts := strings.Split(displayRoot, "/")
+	current := ""
+	for i, part := range parts {
+		if i == 0 {
+			current = part
+		} else {
+			current += "/" + part
+		}
+		info, err := rootDir.Lstat(current)
+		if err != nil {
+			return captureOSFileError(err, displayRoot)
+		}
+		if info.Mode()&fs.ModeSymlink != 0 {
+			return fmt.Errorf("%s: symlink is not supported", current)
+		}
+		if i == len(parts)-1 {
+			return validateCapturedMode(displayRoot, info.Mode())
+		}
 	}
-	return pathpkg.Join(displayRoot, filepath.ToSlash(relative)), nil
+	return nil
 }
 
 func captureOSFileError(err error, displayPath string) error {
@@ -296,7 +398,7 @@ func captureFSEntries(fsys fs.FS, root string) ([]CapturedEntry, error) {
 	if fsys == nil {
 		return nil, fmt.Errorf("missing source filesystem")
 	}
-	if _, err := readRootDirEntry(fsys, root); err != nil {
+	if err := validateFSCapturePath(fsys, root); err != nil {
 		return nil, err
 	}
 
@@ -339,38 +441,74 @@ func captureFSEntries(fsys fs.FS, root string) ([]CapturedEntry, error) {
 	return completeCapturedEntries(entries)
 }
 
-func readRootDirEntry(fsys fs.FS, root string) (fs.DirEntry, error) {
+func validateFSCapturePath(fsys fs.FS, root string) error {
 	if root == "." {
 		info, err := fs.Stat(fsys, root)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		if err := validateCapturedMode(root, info.Mode()); err != nil {
-			return nil, err
+		return validateCapturedMode(root, info.Mode())
+	}
+	parts := strings.Split(root, "/")
+	parent := "."
+	rlfs, hasReadLink := fsys.(fs.ReadLinkFS)
+	for i, part := range parts {
+		current := part
+		if parent != "." {
+			current = parent + "/" + part
 		}
-		return fs.FileInfoToDirEntry(info), nil
-	}
-	parent := pathpkg.Dir(root)
-	entries, err := fs.ReadDir(fsys, parent)
-	if err != nil {
-		return nil, err
-	}
-	base := pathpkg.Base(root)
-	for _, entry := range entries {
-		if entry.Name() != base {
+		isLeaf := i == len(parts)-1
+		if hasReadLink {
+			info, err := rlfs.Lstat(current)
+			if err != nil {
+				if errors.Is(err, fs.ErrNotExist) {
+					return &fs.PathError{Op: "capture", Path: root, Err: fs.ErrNotExist}
+				}
+				return err
+			}
+			if info.Mode()&fs.ModeSymlink != 0 {
+				return fmt.Errorf("%s: symlink is not supported", current)
+			}
+			if isLeaf {
+				return validateCapturedMode(root, info.Mode())
+			}
+			parent = current
 			continue
 		}
+		entry, err := findDirEntry(fsys, parent, part, root)
+		if err != nil {
+			return err
+		}
 		if entry.Type()&fs.ModeSymlink != 0 {
-			return nil, fmt.Errorf("%s: symlink is not supported", root)
+			return fmt.Errorf("%s: symlink is not supported", current)
 		}
 		info, err := entry.Info()
 		if err != nil {
-			return nil, err
+			return err
 		}
-		if err := validateCapturedMode(root, info.Mode()); err != nil {
-			return nil, err
+		if info.Mode()&fs.ModeSymlink != 0 {
+			return fmt.Errorf("%s: symlink is not supported", current)
 		}
-		return entry, nil
+		if isLeaf {
+			return validateCapturedMode(root, info.Mode())
+		}
+		parent = current
+	}
+	return nil
+}
+
+func findDirEntry(fsys fs.FS, parent, base, root string) (fs.DirEntry, error) {
+	entries, err := fs.ReadDir(fsys, parent)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, &fs.PathError{Op: "capture", Path: root, Err: fs.ErrNotExist}
+		}
+		return nil, err
+	}
+	for _, entry := range entries {
+		if entry.Name() == base {
+			return entry, nil
+		}
 	}
 	return nil, &fs.PathError{Op: "capture", Path: root, Err: fs.ErrNotExist}
 }

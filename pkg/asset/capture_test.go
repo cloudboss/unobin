@@ -405,13 +405,35 @@ func TestCaptureRejectsUnsupportedGenericEntries(t *testing.T) {
 }
 
 func TestCaptureRejectsOSSymlinks(t *testing.T) {
+	outside := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(outside, "secret"), []byte("secret"), 0644))
+	require.NoError(t, os.Mkdir(filepath.Join(outside, "sub"), 0755))
+	require.NoError(
+		t,
+		os.WriteFile(filepath.Join(outside, "sub", "nested"), []byte("nested"), 0644),
+	)
+
 	project := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(project, "target"), []byte("body"), 0644))
 	require.NoError(t, os.Symlink("target", filepath.Join(project, "root-link")))
 	require.NoError(t, os.Mkdir(filepath.Join(project, "tree"), 0755))
 	require.NoError(t, os.Symlink("../target", filepath.Join(project, "tree", "child-link")))
+	require.NoError(t, os.Symlink(outside, filepath.Join(project, "escape")))
+	require.NoError(t, os.MkdirAll(filepath.Join(project, "nested", "real"), 0755))
+	require.NoError(
+		t,
+		os.WriteFile(filepath.Join(project, "nested", "real", "file"), []byte("ok"), 0644),
+	)
+	require.NoError(t, os.Symlink("real", filepath.Join(project, "nested", "link")))
 
-	for _, source := range []string{"root-link", "tree"} {
+	sources := []string{
+		"root-link",
+		"tree",
+		"escape/secret",
+		"escape/sub/nested",
+		"nested/link/file",
+	}
+	for _, source := range sources {
 		t.Run(source, func(t *testing.T) {
 			_, err := Capture(
 				captureOSProjectSource(project),
@@ -422,7 +444,56 @@ func TestCaptureRejectsOSSymlinks(t *testing.T) {
 			require.Error(t, err)
 			require.Contains(t, err.Error(), "symlink")
 			require.NotContains(t, err.Error(), project)
+			require.NotContains(t, err.Error(), outside)
 		})
+	}
+}
+
+type readDirOnlyFS struct {
+	base fs.FS
+}
+
+func (f readDirOnlyFS) Open(name string) (fs.File, error) {
+	return f.base.Open(name)
+}
+
+func (f readDirOnlyFS) ReadDir(name string) ([]fs.DirEntry, error) {
+	return fs.ReadDir(f.base, name)
+}
+
+func TestCaptureRejectsVirtualFSIntermediateSymlinks(t *testing.T) {
+	outside := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(outside, "secret"), []byte("secret"), 0644))
+
+	project := t.TempDir()
+	require.NoError(t, os.Symlink(outside, filepath.Join(project, "escape")))
+	require.NoError(t, os.MkdirAll(filepath.Join(project, "nested", "real"), 0755))
+	require.NoError(
+		t,
+		os.WriteFile(filepath.Join(project, "nested", "real", "file"), []byte("ok"), 0644),
+	)
+	require.NoError(t, os.Symlink("real", filepath.Join(project, "nested", "link")))
+
+	filesystems := []struct {
+		name string
+		fsys fs.FS
+	}{
+		{name: "DirFS", fsys: os.DirFS(project)},
+		{name: "ReadDirOnlyFS", fsys: readDirOnlyFS{base: os.DirFS(project)}},
+	}
+	for _, fsysCase := range filesystems {
+		for _, source := range []string{"escape/secret", "nested/link/file"} {
+			t.Run(fsysCase.name+"/"+source, func(t *testing.T) {
+				_, err := Capture(
+					captureProjectSource(fsysCase.fsys),
+					captureProjectFile("factory.ub"),
+					[]syntax.AssetDecl{captureDeclaration("data", source)},
+					"",
+				)
+				require.Error(t, err)
+				require.Contains(t, err.Error(), "symlink")
+			})
+		}
 	}
 }
 
@@ -454,6 +525,22 @@ func TestCaptureRejectsOutputOverlap(t *testing.T) {
 		[]byte("body"),
 		0644,
 	))
+	require.NoError(
+		t,
+		os.Symlink(filepath.Join(project, "assets", "generated"), filepath.Join(project, "out-gen")),
+	)
+	require.NoError(
+		t,
+		os.Symlink(filepath.Join(project, "assets"), filepath.Join(project, "out-assets")),
+	)
+	require.NoError(
+		t,
+		os.Symlink(filepath.Join(project, "assets", "future"), filepath.Join(project, "out-future")),
+	)
+	require.NoError(
+		t,
+		os.Symlink(filepath.Join(project, "output"), filepath.Join(project, "out-parent")),
+	)
 	tests := []struct {
 		name   string
 		source string
@@ -473,6 +560,26 @@ func TestCaptureRejectsOutputOverlap(t *testing.T) {
 			name:   "overlap checked before missing source",
 			source: "missing",
 			output: filepath.Join(project, "missing", "generated"),
+		},
+		{
+			name:   "symlinked output inside asset",
+			source: "assets",
+			output: filepath.Join(project, "out-gen"),
+		},
+		{
+			name:   "output child under symlinked asset dir",
+			source: "assets",
+			output: filepath.Join(project, "out-assets", "generated"),
+		},
+		{
+			name:   "dangling symlinked output inside asset",
+			source: "assets",
+			output: filepath.Join(project, "out-future"),
+		},
+		{
+			name:   "asset inside symlinked output",
+			source: "output/assets",
+			output: filepath.Join(project, "out-parent"),
 		},
 	}
 	for _, tt := range tests {
