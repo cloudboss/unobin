@@ -3,9 +3,12 @@ package tf
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 type staticFetcher struct {
@@ -343,4 +346,42 @@ func TestConvertDataSource(t *testing.T) {
 	if len(got.OutputFields) != 1 {
 		t.Errorf("expected 1 output field, got %d", len(got.OutputFields))
 	}
+}
+
+type countingFetcher struct {
+	data    []byte
+	failFor int
+	calls   int
+}
+
+func (f *countingFetcher) FetchSchema(_ context.Context, _, _, _ string) ([]byte, error) {
+	f.calls++
+	if f.calls <= f.failFor {
+		return nil, errors.New("transient fetch failure")
+	}
+	return f.data, nil
+}
+
+func TestAdapterMemoizesProviderSchema(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "aws_provider.json"))
+	require.NoError(t, err)
+
+	fetcher := &countingFetcher{data: data, failFor: 1}
+	adapter := NewAdapter(fetcher, "hashicorp/aws", "")
+
+	_, err = adapter.FetchResources(context.Background(), []string{"s3"})
+	require.Error(t, err)
+	require.Equal(t, 1, fetcher.calls)
+
+	resources, err := adapter.FetchResources(context.Background(), []string{"s3"})
+	require.NoError(t, err)
+	require.Len(t, resources, 1)
+
+	_, err = adapter.FetchDataSources(context.Background(), []string{"s3"})
+	require.NoError(t, err)
+
+	_, err = adapter.FetchConfiguration(context.Background())
+	require.NoError(t, err)
+
+	require.Equal(t, 2, fetcher.calls)
 }

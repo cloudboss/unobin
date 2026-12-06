@@ -5,10 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/cloudboss/unobin/pkg/gogen"
 )
@@ -72,6 +74,9 @@ type Adapter struct {
 	source    string
 	localName string
 	version   string
+
+	mu     sync.Mutex
+	cached *tfProvSchema
 }
 
 // NewAdapter creates an Adapter for the given fully-qualified provider source.
@@ -88,26 +93,37 @@ func NewAdapter(fetcher Fetcher, provider, version string) *Adapter {
 
 func (a *Adapter) Name() string { return a.localName }
 
+func (a *Adapter) providerSchema(ctx context.Context) (tfProvSchema, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.cached != nil {
+		return *a.cached, nil
+	}
+	data, err := a.Fetcher.FetchSchema(ctx, a.source, a.localName, a.version)
+	if err != nil {
+		return tfProvSchema{}, err
+	}
+	parsed, err := parseProviderSchema(data)
+	if err != nil {
+		return tfProvSchema{}, fmt.Errorf("parse provider schema: %w", err)
+	}
+	var ps tfProvSchema
+	for _, k := range slices.Sorted(maps.Keys(parsed.ProviderSchemas)) {
+		ps = parsed.ProviderSchemas[k]
+		break
+	}
+	a.cached = &ps
+	return ps, nil
+}
+
 func (a *Adapter) FetchResources(
 	ctx context.Context,
 	resources []string,
 ) ([]gogen.ResourceSchema, error) {
-	data, err := a.Fetcher.FetchSchema(ctx, a.source, a.localName, a.version)
+	ps, err := a.providerSchema(ctx)
 	if err != nil {
 		return nil, err
 	}
-
-	parsed, err := parseProviderSchema(data)
-	if err != nil {
-		return nil, fmt.Errorf("parse provider schema: %w", err)
-	}
-
-	var providerName string
-	for k := range parsed.ProviderSchemas {
-		providerName = k
-		break
-	}
-	ps := parsed.ProviderSchemas[providerName]
 
 	prefixes := resourcePrefixes(a.localName, resources)
 
@@ -132,22 +148,10 @@ func (a *Adapter) FetchResources(
 // configuration attributes; the renderer then skips emitting a
 // ProviderConfig struct and library Configuration entry.
 func (a *Adapter) FetchConfiguration(ctx context.Context) (*gogen.ConfigurationSchema, error) {
-	data, err := a.Fetcher.FetchSchema(ctx, a.source, a.localName, a.version)
+	ps, err := a.providerSchema(ctx)
 	if err != nil {
 		return nil, err
 	}
-
-	parsed, err := parseProviderSchema(data)
-	if err != nil {
-		return nil, fmt.Errorf("parse provider schema: %w", err)
-	}
-
-	var providerName string
-	for k := range parsed.ProviderSchemas {
-		providerName = k
-		break
-	}
-	ps := parsed.ProviderSchemas[providerName]
 	if ps.Provider == nil || len(ps.Provider.Block.Attributes) == 0 {
 		return nil, nil
 	}
@@ -185,22 +189,10 @@ func (a *Adapter) FetchDataSources(
 	ctx context.Context,
 	resources []string,
 ) ([]gogen.DataSourceSchema, error) {
-	data, err := a.Fetcher.FetchSchema(ctx, a.source, a.localName, a.version)
+	ps, err := a.providerSchema(ctx)
 	if err != nil {
 		return nil, err
 	}
-
-	parsed, err := parseProviderSchema(data)
-	if err != nil {
-		return nil, fmt.Errorf("parse provider schema: %w", err)
-	}
-
-	var providerName string
-	for k := range parsed.ProviderSchemas {
-		providerName = k
-		break
-	}
-	ps := parsed.ProviderSchemas[providerName]
 
 	prefixes := resourcePrefixes(a.localName, resources)
 
