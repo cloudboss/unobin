@@ -214,6 +214,39 @@ func TestSessionWatchedFilesInvalidateProjectCache(t *testing.T) {
 	require.NotSame(t, first, second)
 }
 
+func TestSessionDidSavePreservesUnrelatedProjectCache(t *testing.T) {
+	session := NewSession("dev")
+	rootA := writeUBProject(t, nil, nil)
+	rootB := writeUBProject(t, nil, nil)
+	factoryA := filepath.Join(rootA, "factory.ub")
+	factoryB := filepath.Join(rootB, "factory.ub")
+	firstA, err := session.projects.ProjectForPath(factoryA)
+	require.NoError(t, err)
+	firstB, err := session.projects.ProjectForPath(factoryB)
+	require.NoError(t, err)
+
+	params := protocol.DidSaveTextDocumentParams{
+		TextDocument: protocol.TextDocumentIdentifier{
+			URI: PathToFileURI(filepath.Join(rootA, "project.ub")),
+		},
+	}
+	body, err := json.Marshal(params)
+	require.NoError(t, err)
+	_, rpcErr := session.HandleRequest(context.Background(), &protocol.RequestMessage{
+		JSONRPC: "2.0",
+		Method:  "textDocument/didSave",
+		Params:  body,
+	})
+	require.Nil(t, rpcErr)
+
+	secondA, err := session.projects.ProjectForPath(factoryA)
+	require.NoError(t, err)
+	secondB, err := session.projects.ProjectForPath(factoryB)
+	require.NoError(t, err)
+	require.NotSame(t, firstA, secondA)
+	require.Same(t, firstB, secondB)
+}
+
 func TestSessionShutdown(t *testing.T) {
 	session := NewSession("dev")
 	result, rpcErr := session.HandleRequest(context.Background(), &protocol.RequestMessage{

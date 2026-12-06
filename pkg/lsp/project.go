@@ -156,13 +156,11 @@ func (c *ProjectCache) InvalidatePath(path string) {
 	}
 	clear(c.assetSets)
 	for root, project := range c.projects {
-		if pathInDir(path, root) {
+		if pathInDir(path, root) || project.hasReplacementPath(path) {
 			delete(c.projects, root)
 			continue
 		}
-		if strings.HasSuffix(path, ".go") {
-			project.invalidateGoPath(path)
-		}
+		project.invalidateGoPath(path)
 	}
 }
 
@@ -227,6 +225,22 @@ func (p *Project) EnsureGoModuleRoot(source *resolve.Source) {
 func (p *Project) hasGoModuleRoot(root goschema.ModuleRoot) bool {
 	for _, existing := range p.GoModuleRoots {
 		if existing.Path == root.Path && filepath.Clean(existing.Dir) == filepath.Clean(root.Dir) {
+			return true
+		}
+	}
+	return false
+}
+
+func (p *Project) hasReplacementPath(path string) bool {
+	if p == nil || p.DepsProject == nil {
+		return false
+	}
+	for _, repl := range p.DepsProject.Replace {
+		dir := repl
+		if !filepath.IsAbs(dir) {
+			dir = filepath.Join(p.Root, dir)
+		}
+		if pathInDir(path, dir) {
 			return true
 		}
 	}
