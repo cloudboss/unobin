@@ -761,7 +761,10 @@ func loadStateMetadata(info Info, configPath string) (stateMetadata, error) {
 	if err != nil {
 		return stateMetadata{}, err
 	}
-	stack := stackName(configPath)
+	stack, err := stackName(configPath)
+	if err != nil {
+		return stateMetadata{}, err
+	}
 	store, err := loadStore(info, config, configPath, stack, enc)
 	if err != nil {
 		return stateMetadata{}, err

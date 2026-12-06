@@ -105,8 +105,12 @@ func doPinWithFormat(
 		return fail(err)
 	}
 	if format.Machine() {
+		stack, err := stackName(configPath)
+		if err != nil {
+			return fail(err)
+		}
 		result, err := buildPinResult(
-			info, stackName(configPath), action, change, diagnostics,
+			info, stack, action, change, diagnostics,
 		)
 		if err != nil {
 			return fail(err)

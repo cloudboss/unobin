@@ -526,7 +526,10 @@ func doRefreshWithFormat(
 	if err != nil {
 		return fail(err)
 	}
-	stack := stackName(configPath)
+	stack, err := stackName(configPath)
+	if err != nil {
+		return fail(err)
+	}
 	store, err := loadStore(info, config, configPath, stack, enc)
 	if err != nil {
 		return fail(err)
@@ -945,6 +948,9 @@ func loadStore(
 	configPath, stack string,
 	enc sdkencrypt.Encrypter,
 ) (state.Backend, error) {
+	if err := state.ValidatePathSegment("stack", stack); err != nil {
+		return nil, err
+	}
 	registered, err := info.registered()
 	if err != nil {
 		return nil, err
@@ -960,15 +966,22 @@ func loadStore(
 // basename minus any extension is the id, so `prod.ub` becomes "prod"
 // and `staging.ub` becomes "staging". A missing stack file path falls
 // back to "default" to keep the tests and dev workflows that pass none.
-func stackName(configPath string) string {
+func stackName(configPath string) (string, error) {
 	if configPath == "" {
-		return "default"
+		return "default", nil
 	}
 	base := filepath.Base(configPath)
-	if i := strings.LastIndex(base, "."); i > 0 {
-		return base[:i]
+	if base == "." || base == ".." || base == string(filepath.Separator) || base == ".ub" {
+		return "", fmt.Errorf("invalid stack config path %q", configPath)
 	}
-	return base
+	name := base
+	if i := strings.LastIndex(base, "."); i > 0 {
+		name = base[:i]
+	}
+	if err := state.ValidatePathSegment("stack", name); err != nil {
+		return "", fmt.Errorf("invalid stack config path %q: %w", configPath, err)
+	}
+	return name, nil
 }
 
 // loadEncrypter resolves the encrypter from the `encryption:` block of
@@ -1032,7 +1045,11 @@ func doPlanWithFormat(
 	if err != nil {
 		return fail(err)
 	}
-	store, err := loadStore(info, config, configPath, stackName(configPath), enc)
+	stack, err := stackName(configPath)
+	if err != nil {
+		return fail(err)
+	}
+	store, err := loadStore(info, config, configPath, stack, enc)
 	if err != nil {
 		return fail(err)
 	}
@@ -1530,7 +1547,10 @@ func doOutputWithFormat(
 	if err != nil {
 		return fail(err)
 	}
-	stack := stackName(configPath)
+	stack, err := stackName(configPath)
+	if err != nil {
+		return fail(err)
+	}
 	store, err := loadStore(info, config, configPath, stack, enc)
 	if err != nil {
 		return fail(err)

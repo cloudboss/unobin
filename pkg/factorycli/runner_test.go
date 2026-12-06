@@ -81,20 +81,36 @@ func testFactoryBody(t testing.TB, src string) syntax.FactoryBody {
 
 func TestDeploymentID(t *testing.T) {
 	cases := []struct {
-		in, want string
+		in      string
+		want    string
+		wantErr bool
 	}{
-		{"", "default"},
-		{"prod.ub", "prod"},
-		{"staging.ub", "staging"},
-		{"prod-east.ub", "prod-east"},
-		{"./prod.ub", "prod"},
-		{"/tmp/foo/prod.ub", "prod"},
-		{"noext", "noext"},
-		{"prod.foo.ub", "prod.foo"},
+		{in: "", want: "default"},
+		{in: "prod.ub", want: "prod"},
+		{in: "staging.ub", want: "staging"},
+		{in: "prod-east.ub", want: "prod-east"},
+		{in: "./prod.ub", want: "prod"},
+		{in: "/tmp/foo/prod.ub", want: "prod"},
+		{in: "noext", want: "noext"},
+		{in: "prod.foo.ub", want: "prod.foo"},
+		{in: ".", wantErr: true},
+		{in: "..", wantErr: true},
+		{in: "/", wantErr: true},
+		{in: "foo/..", wantErr: true},
+		{in: ".ub", wantErr: true},
+		{in: "foo/.ub", wantErr: true},
+		{in: "..ub", wantErr: true},
+		{in: "...ub", wantErr: true},
 	}
 	for _, c := range cases {
 		t.Run(c.in, func(t *testing.T) {
-			require.Equal(t, c.want, stackName(c.in))
+			got, err := stackName(c.in)
+			if c.wantErr {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, c.want, got)
 		})
 	}
 }
