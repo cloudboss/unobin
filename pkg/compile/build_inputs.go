@@ -39,7 +39,7 @@ func readBuildInputs(goBin, dir string) (buildInputs, error) {
 	}
 	inventory := buildInputInventory{
 		digests: map[string][32]byte{}, roots: map[string]string{}, overlays: map[string]string{},
-		nativeRoots: map[string]bool{},
+		nativeRoots: map[string]bool{}, seenModules: map[string]bool{},
 	}
 	for _, pkg := range packages {
 		if pkg.Module != nil && pkg.Module.local() {
@@ -237,6 +237,7 @@ type buildInputInventory struct {
 	roots       map[string]string
 	overlays    map[string]string
 	nativeRoots map[string]bool
+	seenModules map[string]bool
 }
 
 func (inventory *buildInputInventory) add(key string, body []byte) {
@@ -325,23 +326,30 @@ func (inventory *buildInputInventory) readOverlay(dir, path string) error {
 func (inventory *buildInputInventory) readPackage(pkg buildPackage) error {
 	moduleID := "stdlib"
 	if pkg.Module != nil {
-		module := *pkg.Module
-		moduleID = module.Path
-		module.Dir, module.GoMod = "", ""
-		if module.Replace != nil {
-			replacement := *module.Replace
-			replacement.Dir, replacement.GoMod = "", ""
-			if replacement.Version == "" {
-				replacement.Path = "<local>"
+		moduleID = pkg.Module.Path
+		if !inventory.seenModules[moduleID] {
+			if inventory.seenModules == nil {
+				inventory.seenModules = map[string]bool{}
 			}
-			module.Replace = &replacement
-		}
-		if err := inventory.addJSON("module:"+moduleID, module); err != nil {
-			return err
-		}
-		if pkg.Module.local() {
-			if err := inventory.readFile("module:"+moduleID+"/go.mod", pkg.Module.GoMod); err != nil {
+			inventory.seenModules[moduleID] = true
+			module := *pkg.Module
+			module.Dir, module.GoMod = "", ""
+			if module.Replace != nil {
+				replacement := *module.Replace
+				replacement.Dir, replacement.GoMod = "", ""
+				if replacement.Version == "" {
+					replacement.Path = "<local>"
+				}
+				module.Replace = &replacement
+			}
+			if err := inventory.addJSON("module:"+moduleID, module); err != nil {
 				return err
+			}
+			if pkg.Module.local() {
+				key := "module:" + moduleID + "/go.mod"
+				if err := inventory.readFile(key, pkg.Module.GoMod); err != nil {
+					return err
+				}
 			}
 		}
 	}
@@ -379,8 +387,15 @@ func (inventory *buildInputInventory) readNativeFiles(pkg buildPackage) error {
 	}
 	inventory.nativeRoots[root] = true
 	return filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.IsDir() {
+		if err != nil {
 			return err
+		}
+		if entry.IsDir() {
+			name := entry.Name()
+			if name == ".git" || name == "vendor" {
+				return fs.SkipDir
+			}
+			return nil
 		}
 		switch strings.ToLower(filepath.Ext(path)) {
 		case ".h", ".hh", ".hpp", ".hxx", ".inc", ".inl", ".a", ".o", ".so", ".dylib", ".lib":

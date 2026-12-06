@@ -224,3 +224,67 @@ func TestPublishCheckedBinaryRejectsSourceAndExternalTargets(t *testing.T) {
 		})
 	}
 }
+
+func TestBuildInputsSkipGitAndVendorInNativeScan(t *testing.T) {
+	t.Setenv("CGO_ENABLED", "1")
+	goBin, root := buildInputFixture(t)
+	dir := filepath.Join(root, "factory")
+	before, err := readBuildInputs(goBin, dir)
+	require.NoError(t, err)
+
+	for _, rel := range []string{
+		"library/.git/ignored.h",
+		"library/vendor/dep/ignored.h",
+	} {
+		path := filepath.Join(root, rel)
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+		require.NoError(t, os.WriteFile(path, []byte("// ignored\n"), 0o644))
+	}
+
+	after, err := readBuildInputs(goBin, dir)
+	require.NoError(t, err)
+	require.Equal(t, before.Revision, after.Revision)
+	require.NoError(t, before.verify(goBin, dir))
+}
+
+func TestBuildInputInventoryDeduplicatesModuleReads(t *testing.T) {
+	dir := t.TempDir()
+	goMod := filepath.Join(dir, "go.mod")
+	require.NoError(t, os.WriteFile(goMod, []byte("module example.com/mod\n\ngo 1.26\n"), 0o644))
+
+	inventory := buildInputInventory{
+		digests:     map[string][32]byte{},
+		roots:       map[string]string{dir: "example.com/mod"},
+		overlays:    map[string]string{},
+		nativeRoots: map[string]bool{},
+		seenModules: map[string]bool{},
+	}
+	pkgOne := buildPackage{
+		Dir:        dir,
+		ImportPath: "example.com/mod/one",
+		Name:       "one",
+		Module: &buildModule{
+			Path:  "example.com/mod",
+			Dir:   dir,
+			GoMod: goMod,
+			Main:  true,
+		},
+	}
+	require.NoError(t, inventory.readPackage(pkgOne))
+
+	pkgTwo := buildPackage{
+		Dir:        dir,
+		ImportPath: "example.com/mod/two",
+		Name:       "two",
+		Module: &buildModule{
+			Path:  "example.com/mod",
+			Dir:   dir,
+			GoMod: filepath.Join(dir, "missing.mod"),
+			Main:  true,
+		},
+	}
+	require.NoError(t, inventory.readPackage(pkgTwo))
+	require.Contains(t, inventory.digests, "module:example.com/mod/go.mod")
+	require.Contains(t, inventory.digests, "package:example.com/mod/one")
+	require.Contains(t, inventory.digests, "package:example.com/mod/two")
+}
