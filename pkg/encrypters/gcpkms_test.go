@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 
@@ -241,4 +242,25 @@ func TestGCPKMSDecryptEnforcesConfiguredKey(t *testing.T) {
 	opened, err := sameKey.Decrypt(sealed)
 	require.NoError(t, err)
 	assert.Equal(t, []byte("payload"), opened)
+}
+
+func TestGCPKMSEncryptOneGenerateUnderConcurrency(t *testing.T) {
+	enc, fake := testGCPKMSEncrypter(t)
+	const writers = 8
+	sealed := make([][]byte, writers)
+	errs := make([]error, writers)
+	var wg sync.WaitGroup
+	for i := range writers {
+		wg.Go(func() {
+			sealed[i], errs[i] = enc.Encrypt(fmt.Appendf(nil, "payload-%d", i))
+		})
+	}
+	wg.Wait()
+	for i := range writers {
+		require.NoError(t, errs[i])
+		got, err := enc.Decrypt(sealed[i])
+		require.NoError(t, err)
+		assert.Equal(t, fmt.Sprintf("payload-%d", i), string(got))
+	}
+	assert.Equal(t, 1, fake.encryptCalls())
 }

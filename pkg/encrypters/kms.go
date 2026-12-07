@@ -40,7 +40,8 @@ type KMS struct {
 	keyID  string
 	config map[string]any
 
-	mu        sync.Mutex
+	sealMu    sync.Mutex
+	mu        sync.RWMutex
 	sealer    cipher.AEAD
 	wrapped   []byte
 	keyARN    string
@@ -83,8 +84,8 @@ func (k *KMS) Describe() sdkencrypt.Description {
 // where the configured id may be an alias only meaningful in one
 // account and region.
 func (k *KMS) resolvedKeyID() string {
-	k.mu.Lock()
-	defer k.mu.Unlock()
+	k.mu.RLock()
+	defer k.mu.RUnlock()
 	if k.keyARN != "" {
 		return k.keyARN
 	}
@@ -125,11 +126,25 @@ func (k *KMS) Encrypt(plaintext []byte) ([]byte, error) {
 // to generate it the first time. The wrapped form is also memoized
 // for Decrypt, so re-reading a blob this run wrote needs no KMS call.
 func (k *KMS) sealKey() (cipher.AEAD, []byte, error) {
-	k.mu.Lock()
-	defer k.mu.Unlock()
+	k.mu.RLock()
 	if k.sealer != nil {
-		return k.sealer, k.wrapped, nil
+		sealer, wrapped := k.sealer, k.wrapped
+		k.mu.RUnlock()
+		return sealer, wrapped, nil
 	}
+	k.mu.RUnlock()
+
+	k.sealMu.Lock()
+	defer k.sealMu.Unlock()
+
+	k.mu.RLock()
+	if k.sealer != nil {
+		sealer, wrapped := k.sealer, k.wrapped
+		k.mu.RUnlock()
+		return sealer, wrapped, nil
+	}
+	k.mu.RUnlock()
+
 	out, err := k.client.GenerateDataKey(context.Background(), &kms.GenerateDataKeyInput{
 		KeyId:   aws.String(k.keyID),
 		KeySpec: kmstypes.DataKeySpecAes256,
@@ -142,11 +157,14 @@ func (k *KMS) sealKey() (cipher.AEAD, []byte, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	wrapped := append([]byte(nil), out.CiphertextBlob...)
+	k.mu.Lock()
 	k.sealer = aead
-	k.wrapped = out.CiphertextBlob
+	k.wrapped = wrapped
 	k.keyARN = aws.ToString(out.KeyId)
-	k.unwrapped[string(out.CiphertextBlob)] = aead
-	return k.sealer, k.wrapped, nil
+	k.unwrapped[string(wrapped)] = aead
+	k.mu.Unlock()
+	return aead, wrapped, nil
 }
 
 // Decrypt opens a value produced by Encrypt. Errors on tampered or
@@ -181,11 +199,14 @@ func (k *KMS) Decrypt(ciphertext []byte) ([]byte, error) {
 // and holds one entry per distinct data key seen, which a
 // command-scoped process keeps to a handful.
 func (k *KMS) openKey(wrapped []byte) (cipher.AEAD, error) {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	if aead, ok := k.unwrapped[string(wrapped)]; ok {
+	cacheKey := string(wrapped)
+	k.mu.RLock()
+	if aead, ok := k.unwrapped[cacheKey]; ok {
+		k.mu.RUnlock()
 		return aead, nil
 	}
+	k.mu.RUnlock()
+
 	out, err := k.client.Decrypt(context.Background(), &kms.DecryptInput{
 		KeyId:          aws.String(k.keyID),
 		CiphertextBlob: wrapped,
@@ -198,7 +219,13 @@ func (k *KMS) openKey(wrapped []byte) (cipher.AEAD, error) {
 	if err != nil {
 		return nil, err
 	}
-	k.unwrapped[string(wrapped)] = aead
+	k.mu.Lock()
+	if existing, ok := k.unwrapped[cacheKey]; ok {
+		k.mu.Unlock()
+		return existing, nil
+	}
+	k.unwrapped[cacheKey] = aead
+	k.mu.Unlock()
 	return aead, nil
 }
 

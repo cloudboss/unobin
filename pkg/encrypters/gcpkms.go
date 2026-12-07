@@ -43,7 +43,8 @@ type GCPKMS struct {
 	keyID  string
 	config map[string]any
 
-	mu        sync.Mutex
+	sealMu    sync.Mutex
+	mu        sync.RWMutex
 	sealer    cipher.AEAD
 	wrapped   []byte
 	unwrapped map[string]cipher.AEAD
@@ -99,11 +100,25 @@ func (k *GCPKMS) Encrypt(plaintext []byte) ([]byte, error) {
 }
 
 func (k *GCPKMS) sealKey() (cipher.AEAD, []byte, error) {
-	k.mu.Lock()
-	defer k.mu.Unlock()
+	k.mu.RLock()
 	if k.sealer != nil {
-		return k.sealer, k.wrapped, nil
+		sealer, wrapped := k.sealer, k.wrapped
+		k.mu.RUnlock()
+		return sealer, wrapped, nil
 	}
+	k.mu.RUnlock()
+
+	k.sealMu.Lock()
+	defer k.sealMu.Unlock()
+
+	k.mu.RLock()
+	if k.sealer != nil {
+		sealer, wrapped := k.sealer, k.wrapped
+		k.mu.RUnlock()
+		return sealer, wrapped, nil
+	}
+	k.mu.RUnlock()
+
 	key := make([]byte, 32)
 	if _, err := rand.Read(key); err != nil {
 		return nil, nil, err
@@ -117,10 +132,13 @@ func (k *GCPKMS) sealKey() (cipher.AEAD, []byte, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	copied := append([]byte(nil), wrapped...)
+	k.mu.Lock()
 	k.sealer = aead
-	k.wrapped = append([]byte(nil), wrapped...)
-	k.unwrapped[string(k.wrapped)] = aead
-	return k.sealer, k.wrapped, nil
+	k.wrapped = copied
+	k.unwrapped[string(copied)] = aead
+	k.mu.Unlock()
+	return aead, copied, nil
 }
 
 func (k *GCPKMS) Decrypt(ciphertext []byte) ([]byte, error) {
@@ -149,11 +167,14 @@ func (k *GCPKMS) Decrypt(ciphertext []byte) ([]byte, error) {
 }
 
 func (k *GCPKMS) openKey(wrapped []byte) (cipher.AEAD, error) {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	if aead, ok := k.unwrapped[string(wrapped)]; ok {
+	cacheKey := string(wrapped)
+	k.mu.RLock()
+	if aead, ok := k.unwrapped[cacheKey]; ok {
+		k.mu.RUnlock()
 		return aead, nil
 	}
+	k.mu.RUnlock()
+
 	key, err := k.client.decryptDataKey(context.Background(), k.keyID, wrapped)
 	if err != nil {
 		return nil, fmt.Errorf("gcp-kms encrypter: decrypt data key: %w", err)
@@ -163,6 +184,12 @@ func (k *GCPKMS) openKey(wrapped []byte) (cipher.AEAD, error) {
 	if err != nil {
 		return nil, err
 	}
-	k.unwrapped[string(wrapped)] = aead
+	k.mu.Lock()
+	if existing, ok := k.unwrapped[cacheKey]; ok {
+		k.mu.Unlock()
+		return existing, nil
+	}
+	k.unwrapped[cacheKey] = aead
+	k.mu.Unlock()
 	return aead, nil
 }
