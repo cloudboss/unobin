@@ -9,7 +9,7 @@ import (
 
 func (c *referenceChecker) checkStateMoves() {
 	for _, scope := range c.bodyScopesInOrder() {
-		if scope.body == nil {
+		if scope.body == nil || len(scope.body.StateMoves) == 0 {
 			continue
 		}
 		dag := c.dag

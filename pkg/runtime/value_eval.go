@@ -773,6 +773,10 @@ func evaluateComprehension(
 		return nil, err
 	}
 	members := map[string]*evaluatedValue{}
+	var groups map[string][]*evaluatedValue
+	if expr.Kind == lang.CompMap && expr.Group {
+		groups = map[string][]*evaluatedValue{}
+	}
 	var elements []*evaluatedValue
 	membershipOrigins := mergeOrigins(source.origins, source.domainOrigins)
 	allOrigins := mergeOrigins(membershipOrigins)
@@ -845,12 +849,7 @@ func evaluateComprehension(
 		if expr.Kind == lang.CompMap {
 			name := keyVal.scalar.(string)
 			if expr.Group {
-				var group []*evaluatedValue
-				if existing := members[name]; existing != nil {
-					group = existing.elements
-				}
-				next := append(append([]*evaluatedValue(nil), group...), val)
-				members[name] = listEvaluatedValue(next)
+				groups[name] = append(groups[name], val)
 			} else {
 				if _, dup := members[name]; dup {
 					if keyVal.hasTemporaryOrigin() || len(valueOrigins(keyVal)) > 0 {
@@ -867,6 +866,12 @@ func evaluateComprehension(
 	}
 	var result *evaluatedValue
 	if expr.Kind == lang.CompMap {
+		if expr.Group {
+			members = make(map[string]*evaluatedValue, len(groups))
+			for name, group := range groups {
+				members[name] = listEvaluatedValue(group)
+			}
+		}
 		result = objectEvaluatedValue(members)
 	} else {
 		result = listEvaluatedValue(elements)

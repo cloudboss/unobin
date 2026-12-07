@@ -3,21 +3,35 @@ package ub
 import (
 	"errors"
 	"reflect"
+	"sync"
 )
 
-func RejectNonpersistentTag(t reflect.Type) error {
-	return rejectNonpersistentTag(t, map[reflect.Type]bool{})
+var nonpersistentTagCache sync.Map
+
+type nonpersistentResult struct {
+	err error
 }
 
-func rejectNonpersistentTag(t reflect.Type, visiting map[reflect.Type]bool) error {
-	if t == nil || visiting[t] {
+func RejectNonpersistentTag(t reflect.Type) error {
+	if t == nil {
 		return nil
 	}
-	visiting[t] = true
-	defer delete(visiting, t)
+	if cached, ok := nonpersistentTagCache.Load(t); ok {
+		return cached.(nonpersistentResult).err
+	}
+	err := rejectNonpersistentTag(t, map[reflect.Type]bool{})
+	nonpersistentTagCache.Store(t, nonpersistentResult{err: err})
+	return err
+}
+
+func rejectNonpersistentTag(t reflect.Type, seen map[reflect.Type]bool) error {
+	if t == nil || seen[t] {
+		return nil
+	}
+	seen[t] = true
 	switch t.Kind() {
 	case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Array:
-		return rejectNonpersistentTag(t.Elem(), visiting)
+		return rejectNonpersistentTag(t.Elem(), seen)
 	case reflect.Struct:
 		for field := range t.Fields() {
 			if !field.IsExported() {
@@ -30,7 +44,7 @@ func rejectNonpersistentTag(t reflect.Type, visiting map[reflect.Type]bool) erro
 			if tag.AllowNonpersistent {
 				return errors.New("allow-nonpersistent option is only valid on configuration fields")
 			}
-			if err := rejectNonpersistentTag(field.Type, visiting); err != nil {
+			if err := rejectNonpersistentTag(field.Type, seen); err != nil {
 				return err
 			}
 		}

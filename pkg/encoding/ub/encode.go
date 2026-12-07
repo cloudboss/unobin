@@ -277,21 +277,13 @@ func (e *encoder) encodeStruct(v reflect.Value) error {
 	if err != nil {
 		return err
 	}
-	pairs := make([]pair, 0, t.NumField())
-	for i := 0; i < t.NumField(); i++ {
-		sf := t.Field(i)
-		if !sf.IsExported() {
+	pairs := make([]pair, 0, len(metadata.orderedFields))
+	for _, f := range metadata.orderedFields {
+		fv := v.Field(f.index)
+		if f.omitempty && isEmptyValue(fv) {
 			continue
 		}
-		tag := ParseTag(sf.Tag.Get("ub"))
-		if tag.Skip || tag.Remain {
-			continue
-		}
-		fv := v.Field(i)
-		if tag.Omitempty && isEmptyValue(fv) {
-			continue
-		}
-		pairs = append(pairs, pair{name: tag.FieldName(sf.Name), val: fv})
+		pairs = append(pairs, pair{name: f.name, val: fv})
 	}
 	if metadata.Remain >= 0 {
 		extra := v.Field(metadata.Remain)

@@ -5,17 +5,53 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"sync"
 )
+
+type structField struct {
+	name      string
+	index     int
+	omitempty bool
+}
 
 // Object describes the declared names and remainder storage of a Go struct.
 type Object struct {
-	Fields map[string]int
-	Remain int
+	Fields        map[string]int
+	Remain        int
+	orderedFields []structField
 }
+
+type objectMetadataResult struct {
+	meta Object
+	err  error
+}
+
+type validateObjectsResult struct {
+	err error
+}
+
+var (
+	objectMetadataCache  sync.Map
+	validateObjectsCache sync.Map
+)
 
 // ObjectMetadata validates one struct's declaration.
 func ObjectMetadata(t reflect.Type) (Object, error) {
-	m := Object{Fields: make(map[string]int), Remain: -1}
+	if cached, ok := objectMetadataCache.Load(t); ok {
+		res := cached.(objectMetadataResult)
+		return res.meta, res.err
+	}
+	m, err := computeObjectMetadata(t)
+	objectMetadataCache.Store(t, objectMetadataResult{meta: m, err: err})
+	return m, err
+}
+
+func computeObjectMetadata(t reflect.Type) (Object, error) {
+	m := Object{
+		Fields:        make(map[string]int),
+		Remain:        -1,
+		orderedFields: make([]structField, 0, t.NumField()),
+	}
 	ambiguous := map[string]bool{}
 	for i := range t.NumField() {
 		f := t.Field(i)
@@ -48,6 +84,11 @@ func ObjectMetadata(t reflect.Type) (Object, error) {
 			ambiguous[name] = true
 		}
 		m.Fields[name] = i
+		m.orderedFields = append(m.orderedFields, structField{
+			name:      name,
+			index:     i,
+			omitempty: tag.Omitempty,
+		})
 	}
 	for _, name := range slices.Sorted(maps.Keys(ambiguous)) {
 		return m, fmt.Errorf("%s: ambiguous declared name %q", t, name)
@@ -57,6 +98,12 @@ func ObjectMetadata(t reflect.Type) (Object, error) {
 
 // ValidateObjects checks remainder declarations through a type graph.
 func ValidateObjects(t reflect.Type) error {
+	if t == nil {
+		return nil
+	}
+	if cached, ok := validateObjectsCache.Load(t); ok {
+		return cached.(validateObjectsResult).err
+	}
 	seen := map[reflect.Type]bool{}
 	var visit func(reflect.Type) error
 	visit = func(t reflect.Type) error {
@@ -81,5 +128,7 @@ func ValidateObjects(t reflect.Type) error {
 		}
 		return nil
 	}
-	return visit(t)
+	err := visit(t)
+	validateObjectsCache.Store(t, validateObjectsResult{err: err})
+	return err
 }

@@ -48,17 +48,15 @@ func Report(r Reporter, d Diagnostic) {
 }
 
 func Normalize(ds []Diagnostic) []Diagnostic {
-	out := make([]Diagnostic, 0, len(ds))
-	for _, d := range ds {
-		if slices.ContainsFunc(out, func(existing Diagnostic) bool {
-			return diagnosticEqual(existing, d)
-		}) {
-			continue
-		}
-		out = append(out, cloneDiagnostic(d))
+	if len(ds) == 0 {
+		return []Diagnostic{}
+	}
+	out := make([]Diagnostic, len(ds))
+	for i, d := range ds {
+		out[i] = cloneDiagnostic(d)
 	}
 	slices.SortFunc(out, compareDiagnostic)
-	return out
+	return slices.CompactFunc(out, diagnosticEqual)
 }
 
 func Merge(groups ...[]Diagnostic) []Diagnostic {

@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/cloudboss/unobin/internal/document"
@@ -175,9 +176,26 @@ func formatString(name string, value any, test func(string) bool) (bool, error) 
 	return test(s), nil
 }
 
+var compiledRegexCache sync.Map
+
+type compiledRegexEntry struct {
+	re  *regexp.Regexp
+	err error
+}
+
+func compileCachedRegexp(pattern string) (*regexp.Regexp, error) {
+	if cached, ok := compiledRegexCache.Load(pattern); ok {
+		entry := cached.(compiledRegexEntry)
+		return entry.re, entry.err
+	}
+	re, err := regexp.Compile(pattern)
+	compiledRegexCache.Store(pattern, compiledRegexEntry{re: re, err: err})
+	return re, err
+}
+
 func fnIsMatch(value any, pattern string) (bool, error) {
 	return formatString("is-match", value, func(s string) bool {
-		re, err := regexp.Compile(pattern)
+		re, err := compileCachedRegexp(pattern)
 		return err == nil && re.MatchString(s)
 	})
 }
