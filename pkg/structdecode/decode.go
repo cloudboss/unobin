@@ -30,6 +30,21 @@ func Decode(v any, inputs map[string]any) error {
 	if err := ub.ValidateObjects(reflect.TypeOf(v)); err != nil {
 		return err
 	}
+	if inputs != nil {
+		dst := reflect.ValueOf(v).Elem()
+		metadata, err := ub.ObjectMetadata(dst.Type())
+		if err != nil {
+			return err
+		}
+		if metadata.Remain >= 0 || !hasAnonymousField(dst.Type()) {
+			decoded, err := decodeObject(reflect.ValueOf(inputs), dst)
+			if err != nil {
+				return err
+			}
+			dst.Set(reflect.ValueOf(decoded))
+			return nil
+		}
+	}
 	return decodeInto(v, inputs)
 }
 
@@ -154,7 +169,11 @@ func decodeObject(from, to reflect.Value) (any, error) {
 		extra.SetMapIndex(entry.key.Convert(extra.Type().Key()), value)
 	}
 	if len(unknown) > 0 {
-		return nil, fmt.Errorf("'%s' has invalid keys: %s", to.Type(), strings.Join(unknown, ", "))
+		return nil, fmt.Errorf(
+			"decoding failed due to the following error(s):\n\n'%s' has invalid keys: %s",
+			to.Type(),
+			strings.Join(unknown, ", "),
+		)
 	}
 	return result.Interface(), nil
 }
