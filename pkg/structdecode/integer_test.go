@@ -5,6 +5,7 @@ import (
 	"math"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -92,4 +93,18 @@ func TestDecodeRejectsNestedIntegerFractions(t *testing.T) {
 		}
 		require.Error(t, Decode(&got, input))
 	}
+}
+
+func TestDecodeJSONNumberDurationAndFloat(t *testing.T) {
+	var got struct {
+		Timeout time.Duration
+		Ratio   float64
+	}
+	err := Decode(&got, map[string]any{
+		"timeout": json.Number("500"),
+		"ratio":   json.Number("1.25"),
+	})
+	require.NoError(t, err)
+	assert.Equal(t, time.Duration(500), got.Timeout)
+	assert.Equal(t, 1.25, got.Ratio)
 }

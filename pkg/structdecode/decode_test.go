@@ -89,3 +89,40 @@ func TestDecodeRemainderExactNames(t *testing.T) {
 	assert.Nil(t, value.Extra)
 	assert.Equal(t, "new", value.Kind)
 }
+
+func TestDecodeClosedStructExactTagNames(t *testing.T) {
+	type Nested struct {
+		UserID string `ub:"userID"`
+	}
+	type Manifest struct {
+		APIVersion string `ub:"apiVersion"`
+		Ignored    string `ub:"-"`
+		Nested     *Nested
+		Timeout    time.Duration
+		Ratio      float64
+	}
+
+	var got Manifest
+	err := Decode(&got, map[string]any{
+		"apiVersion": "v1",
+		"nested":     map[string]any{"userID": "u-1"},
+		"timeout":    "250ms",
+		"ratio":      1.5,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "v1", got.APIVersion)
+	require.NotNil(t, got.Nested)
+	assert.Equal(t, "u-1", got.Nested.UserID)
+	assert.Equal(t, 250*time.Millisecond, got.Timeout)
+	assert.Equal(t, 1.5, got.Ratio)
+
+	var kebab Manifest
+	err = Decode(&kebab, map[string]any{"api-version": "v1"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "invalid keys: api-version")
+
+	var skipped Manifest
+	err = Decode(&skipped, map[string]any{"ignored": "no"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "invalid keys: ignored")
+}

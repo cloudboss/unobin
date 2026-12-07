@@ -13,14 +13,28 @@ func integerDecodeHook(from, to reflect.Value) (any, error) {
 	kind := to.Kind()
 	signed := kind >= reflect.Int && kind <= reflect.Int64
 	unsigned := kind >= reflect.Uint && kind <= reflect.Uint64
-	if !signed && !unsigned {
+	floating := kind == reflect.Float32 || kind == reflect.Float64
+	if !signed && !unsigned && !floating {
 		return data, nil
 	}
 	if number, ok := data.(json.Number); ok {
 		if signed {
 			return strconv.ParseInt(string(number), 10, to.Type().Bits())
 		}
-		return strconv.ParseUint(string(number), 10, to.Type().Bits())
+		if unsigned {
+			return strconv.ParseUint(string(number), 10, to.Type().Bits())
+		}
+		f, err := strconv.ParseFloat(string(number), to.Type().Bits())
+		if err != nil {
+			return nil, err
+		}
+		if math.IsNaN(f) || math.IsInf(f, 0) {
+			return nil, fmt.Errorf("expected a finite number for %s", to.Type())
+		}
+		return f, nil
+	}
+	if floating {
+		return data, nil
 	}
 	var overflow bool
 	switch from.Kind() {
