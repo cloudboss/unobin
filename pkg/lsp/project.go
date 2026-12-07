@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/cloudboss/unobin/pkg/asset"
-	"github.com/cloudboss/unobin/pkg/compile"
 	"github.com/cloudboss/unobin/pkg/deps"
 	"github.com/cloudboss/unobin/pkg/goschema"
 	"github.com/cloudboss/unobin/pkg/projectmarker"
@@ -25,7 +24,6 @@ type Project struct {
 	DepsProject   *deps.Project
 	ProjectLock   *deps.ProjectLock
 	Resolver      *ImportResolver
-	GoSchemas     *compile.SchemaCache
 	GoIndex       *goschema.SourceIndexCache
 	GoModuleRoots []goschema.ModuleRoot
 }
@@ -205,7 +203,6 @@ func (c *ProjectCache) readProject(root string, marker projectmarker.Marker) (*P
 		DepsProject:   depProject,
 		ProjectLock:   projectLock,
 		Resolver:      NewImportResolver(root, depProject, projectLock, remote),
-		GoSchemas:     compile.NewSchemaCache(roots...),
 		GoIndex:       goschema.NewSourceIndexCache(roots...),
 		GoModuleRoots: roots,
 	}, nil
@@ -218,7 +215,6 @@ func (p *Project) EnsureGoModuleRoot(source *resolve.Source) {
 		return
 	}
 	p.GoModuleRoots = append(p.GoModuleRoots, root)
-	p.GoSchemas = compile.NewSchemaCache(p.GoModuleRoots...)
 	p.GoIndex = goschema.NewSourceIndexCache(p.GoModuleRoots...)
 }
 
@@ -250,7 +246,6 @@ func (p *Project) hasReplacementPath(path string) bool {
 func (p *Project) invalidateGoPath(path string) {
 	for _, root := range p.GoModuleRoots {
 		if pathInDir(path, root.Dir) {
-			p.GoSchemas = compile.NewSchemaCache(p.GoModuleRoots...)
 			p.GoIndex = goschema.NewSourceIndexCache(p.GoModuleRoots...)
 			return
 		}
