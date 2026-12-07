@@ -61,8 +61,9 @@ func TestCachedModuleResolver(t *testing.T) {
 	cached := cachedModuleResolver{wrapped: resolver}
 	_, err := cached.Resolve(ref)
 	require.ErrorContains(t, err, "test resolver: no source")
+	_, isUncached := errors.AsType[*uncachedModuleError](err)
+	assert.False(t, isUncached)
 	var uncached *uncachedModuleError
-	assert.False(t, errors.As(err, &uncached))
 	for _, source := range []*resolve.Source{nil, opaqueSource()} {
 		resolver.remotes[ref.URL] = source
 		_, err = cached.Resolve(ref)

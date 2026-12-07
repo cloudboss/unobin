@@ -66,8 +66,7 @@ func bootstrapGCSBucket(
 	if _, err := service.Buckets.Get(bucket).Context(ctx).Do(); err == nil {
 		return nil
 	} else {
-		var apiError *googleapi.Error
-		if !errors.As(err, &apiError) || apiError.Code != http.StatusNotFound {
+		if apiError, ok := errors.AsType[*googleapi.Error](err); !ok || apiError.Code != http.StatusNotFound {
 			return fmt.Errorf("gcs bootstrap: check bucket %q: %w", bucket, err)
 		}
 	}
@@ -98,8 +97,7 @@ func bootstrapGCSBucket(
 		}
 	}
 	if _, err := service.Buckets.Insert(project, input).Context(ctx).Do(); err != nil {
-		var apiError *googleapi.Error
-		if errors.As(err, &apiError) && apiError.Code == http.StatusConflict {
+		if apiError, ok := errors.AsType[*googleapi.Error](err); ok && apiError.Code == http.StatusConflict {
 			if _, err := service.Buckets.Get(bucket).Context(ctx).Do(); err != nil {
 				return fmt.Errorf("gcs bootstrap: check bucket after conflict %q: %w", bucket, err)
 			}

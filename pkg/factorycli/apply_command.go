@@ -672,12 +672,11 @@ func finishApplyEncodingOrWriteError(
 	streamErr error,
 	ordinary error,
 ) error {
-	var writeErr *applyStreamWriteError
-	if errors.As(streamErr, &writeErr) {
+	if writeErr, ok := errors.AsType[*applyStreamWriteError](streamErr); ok {
 		return writeErr.Cause
 	}
-	var encodingErr *applyStreamEncodingError
-	if !errors.As(streamErr, &encodingErr) {
+	encodingErr, ok := errors.AsType[*applyStreamEncodingError](streamErr)
+	if !ok {
 		return streamErr
 	}
 	cause := encodingErr.Cause
@@ -687,12 +686,10 @@ func finishApplyEncodingOrWriteError(
 	failure := runtime.NewApplyFailure(runtime.ApplyFailureFinalize, cause)
 	failure = enrichApplyFailure(failure, nil, store, stream)
 	if err := stream.Error(failure); err != nil {
-		var fallbackWrite *applyStreamWriteError
-		if errors.As(err, &fallbackWrite) {
+		if fallbackWrite, ok := errors.AsType[*applyStreamWriteError](err); ok {
 			return fallbackWrite.Cause
 		}
-		var fallbackEncoding *applyStreamEncodingError
-		if errors.As(err, &fallbackEncoding) {
+		if fallbackEncoding, ok := errors.AsType[*applyStreamEncodingError](err); ok {
 			return fallbackEncoding.Cause
 		}
 		return err

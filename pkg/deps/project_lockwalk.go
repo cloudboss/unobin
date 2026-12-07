@@ -79,8 +79,7 @@ func (w *projectLockWalker) collectGoPackage(
 			ProjectSubdir: owner.Project.Subdir, Version: ProjectTag(owner.Project, version),
 		}
 		if err := resolve.ValidateGoModulePath(ref, module.Path); err != nil {
-			var mismatch *resolve.ModulePathError
-			if errors.As(err, &mismatch) {
+			if mismatch, ok := errors.AsType[*resolve.ModulePathError](err); ok {
 				mismatch.Commit = source.Commit
 			}
 			return err
@@ -482,8 +481,7 @@ func (w *projectLockWalker) walkRemote(
 			if err := resolve.ValidateGoModulePath(
 				remotePackageRef(pkg, owner, version), src.ModulePath,
 			); err != nil {
-				var mismatch *resolve.ModulePathError
-				if errors.As(err, &mismatch) {
+				if mismatch, ok := errors.AsType[*resolve.ModulePathError](err); ok {
 					mismatch.Commit = src.Commit
 				}
 				return err
@@ -555,8 +553,7 @@ func (w *projectLockWalker) validateSchemaDependencySource(
 			if err := resolve.ValidateGoModulePath(
 				remotePackageRef(pkg, owner, version), src.ModulePath,
 			); err != nil {
-				var mismatch *resolve.ModulePathError
-				if errors.As(err, &mismatch) {
+				if mismatch, ok := errors.AsType[*resolve.ModulePathError](err); ok {
 					mismatch.Commit = src.Commit
 				}
 				return err

@@ -102,8 +102,8 @@ func bootstrapS3BucketWithProgress(
 	if _, err := client.HeadBucket(ctx, head); err == nil {
 		return nil
 	} else {
-		var responseError *smithyhttp.ResponseError
-		if !errors.As(err, &responseError) || responseError.HTTPStatusCode() != http.StatusNotFound {
+		if responseError, ok := errors.AsType[*smithyhttp.ResponseError](err); !ok ||
+			responseError.HTTPStatusCode() != http.StatusNotFound {
 			return fmt.Errorf("s3 bootstrap: check bucket %q: %w", bucket, err)
 		}
 	}
@@ -121,8 +121,8 @@ func bootstrapS3BucketWithProgress(
 		}
 	}
 	if _, err := client.CreateBucket(ctx, input); err != nil {
-		var apiError smithy.APIError
-		if errors.As(err, &apiError) && apiError.ErrorCode() == "BucketAlreadyOwnedByYou" {
+		if apiError, ok := errors.AsType[smithy.APIError](err); ok &&
+			apiError.ErrorCode() == "BucketAlreadyOwnedByYou" {
 			if _, err := client.HeadBucket(ctx, head); err != nil {
 				return fmt.Errorf("s3 bootstrap: check bucket %q after conflict: %w", bucket, err)
 			}

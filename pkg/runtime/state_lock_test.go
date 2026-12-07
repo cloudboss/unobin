@@ -46,10 +46,10 @@ func TestStateLockGolden(t *testing.T) {
 		if err == nil {
 			err = release(tc.operation)
 		}
-		var unlockError *StateUnlockError
+		_, hasUnlockErr := errors.AsType[*StateUnlockError](err)
 		result.Cases = append(result.Cases, stateLockCaseGolden{
 			Name: tc.name, Error: runtimeErrorString(err),
-			UnlockError: errors.As(err, &unlockError), UnlockCalls: lock.calls,
+			UnlockError: hasUnlockErr, UnlockCalls: lock.calls,
 		})
 	}
 	got, err := json.MarshalIndent(result, "", "  ")

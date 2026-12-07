@@ -380,8 +380,8 @@ func validateOSCapturePath(rootDir *os.Root, displayRoot string) error {
 }
 
 func captureOSFileError(err error, displayPath string) error {
-	var pathErr *fs.PathError
-	if !errors.As(err, &pathErr) {
+	pathErr, ok := errors.AsType[*fs.PathError](err)
+	if !ok {
 		return err
 	}
 	cause := pathErr.Err

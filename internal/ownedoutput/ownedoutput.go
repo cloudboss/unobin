@@ -108,8 +108,7 @@ func apply(
 	changes, err := filechange.Observe(paths, func() error {
 		return publishBatch(dir, stage, batch.updates, rename)
 	})
-	var recovery *recoveryError
-	retainStage = errors.As(err, &recovery)
+	_, retainStage = errors.AsType[*recoveryError](err)
 	return changes, err
 }
 

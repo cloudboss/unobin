@@ -324,8 +324,7 @@ func diagnosticsForErrorWithLines(
 		}
 		return out
 	}
-	var list *parse.ErrorList
-	if errors.As(err, &list) {
+	if list, ok := errors.AsType[*parse.ErrorList](err); ok {
 		if len(lines) == 0 {
 			lines = buildLineInfo(text)
 		}
@@ -335,8 +334,7 @@ func diagnosticsForErrorWithLines(
 		}
 		return out
 	}
-	var parseErr *parse.Error
-	if errors.As(err, &parseErr) {
+	if parseErr, ok := errors.AsType[*parse.Error](err); ok {
 		if len(lines) == 0 {
 			lines = buildLineInfo(text)
 		}
@@ -351,12 +349,11 @@ func diagnosticsForErrorWithLines(
 }
 
 func hasParseError(err error) bool {
-	var list *parse.ErrorList
-	if errors.As(err, &list) {
+	if _, ok := errors.AsType[*parse.ErrorList](err); ok {
 		return true
 	}
-	var parseErr *parse.Error
-	return errors.As(err, &parseErr)
+	_, ok := errors.AsType[*parse.Error](err)
+	return ok
 }
 
 func diagnosticsForParseFailure(text string, err error) []protocol.Diagnostic {
@@ -368,12 +365,7 @@ func diagnosticsForParseFailureWithLines(
 	lines []LineInfo,
 	err error,
 ) []protocol.Diagnostic {
-	var list *parse.ErrorList
-	if errors.As(err, &list) {
-		return diagnosticsForErrorWithLines(text, lines, err)
-	}
-	var parseErr *parse.Error
-	if errors.As(err, &parseErr) {
+	if hasParseError(err) {
 		return diagnosticsForErrorWithLines(text, lines, err)
 	}
 	return []protocol.Diagnostic{{

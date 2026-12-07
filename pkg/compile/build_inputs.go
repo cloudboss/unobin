@@ -215,8 +215,7 @@ func readBuildPackages(goBin, dir string) ([]buildPackage, error) {
 	command.Dir = dir
 	output, err := command.Output()
 	if err != nil {
-		var failure *exec.ExitError
-		if errors.As(err, &failure) {
+		if failure, ok := errors.AsType[*exec.ExitError](err); ok {
 			return nil, fmt.Errorf("inspect Go build graph: %w: %s", err, failure.Stderr)
 		}
 		return nil, fmt.Errorf("inspect Go build graph: %w", err)

@@ -27,8 +27,8 @@ func Reported(err error) error {
 }
 
 func IsReported(err error) bool {
-	var reported *ReportedError
-	return errors.As(err, &reported)
+	_, ok := errors.AsType[*ReportedError](err)
+	return ok
 }
 
 func PrintUnreportedError(cmd *cobra.Command, err error) {

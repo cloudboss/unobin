@@ -109,8 +109,7 @@ func runCommand(
 		}
 		return result, nil
 	}
-	var exitErr *exec.ExitError
-	if errors.As(runErr, &exitErr) {
+	if exitErr, ok := errors.AsType[*exec.ExitError](runErr); ok {
 		result.ExitCode = exitErr.ExitCode()
 		return result, nil
 	}

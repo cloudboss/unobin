@@ -212,10 +212,10 @@ func applyStreamStateCase(
 	buffer *bytes.Buffer,
 	err error,
 ) applyStreamStateCaseGolden {
-	var encoding *applyStreamEncodingError
-	var writing *applyStreamWriteError
+	_, isEncoding := errors.AsType[*applyStreamEncodingError](err)
+	_, isWriting := errors.AsType[*applyStreamWriteError](err)
 	result := applyStreamStateCaseGolden{
-		Name: name, Encoding: errors.As(err, &encoding), Writing: errors.As(err, &writing),
+		Name: name, Encoding: isEncoding, Writing: isWriting,
 		Next: stream.next, UI: stream.ui, Outputs: stream.outputs, Terminal: stream.terminal,
 	}
 	if err != nil {

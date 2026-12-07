@@ -607,8 +607,7 @@ func lowerInputType(
 		found = true
 		t, err := parseInputTypeValue(name, body, i, mode)
 		if err != nil {
-			var perr *parse.Error
-			if errors.As(err, &perr) {
+			if perr, ok := errors.AsType[*parse.Error](err); ok {
 				errs.Add(perr)
 			} else {
 				errs.Addf(parse.ErrType, fld.ValueSpan().Start,

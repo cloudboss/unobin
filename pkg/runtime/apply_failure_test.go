@@ -57,12 +57,12 @@ func TestApplyFailureGolden(t *testing.T) {
 	for _, tc := range cases {
 		err := fmt.Errorf("outer: %w", NewApplyFailure(tc.stage, tc.cause))
 		failure, ok := AsApplyFailure(err)
-		var step *ApplyError
-		var unlock *StateUnlockError
+		step, hasStep := errors.AsType[*ApplyError](err)
+		_, hasUnlock := errors.AsType[*StateUnlockError](err)
 		entry := applyFailureCaseGolden{
 			Name: tc.name, Error: err.Error(), AsFailure: ok,
-			CauseFound: errors.Is(err, tc.find), ApplyError: errors.As(err, &step),
-			UnlockError: errors.As(err, &unlock),
+			CauseFound: errors.Is(err, tc.find), ApplyError: hasStep,
+			UnlockError: hasUnlock,
 		}
 		if failure != nil {
 			entry.Stage = string(failure.Stage)

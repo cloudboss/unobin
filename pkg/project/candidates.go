@@ -81,13 +81,12 @@ func retryDependencyCandidate(err error) bool {
 	if wrapped, ok := err.(interface{ Unwrap() error }); ok {
 		return retryDependencyCandidate(wrapped.Unwrap())
 	}
-	var unsupported *libraryapi.UnsupportedMajorError
-	var newer *libraryapi.NewerMinorError
-	var coreFloor *golibrary.CoreFloorError
-	var selectedSource *deps.SourceSelectionError
-	var modulePath *resolve.ModulePathError
-	return errors.As(err, &unsupported) || errors.As(err, &newer) || errors.As(err, &coreFloor) ||
-		errors.As(err, &selectedSource) || errors.As(err, &modulePath)
+	_, unsupported := errors.AsType[*libraryapi.UnsupportedMajorError](err)
+	_, newer := errors.AsType[*libraryapi.NewerMinorError](err)
+	_, coreFloor := errors.AsType[*golibrary.CoreFloorError](err)
+	_, selectedSource := errors.AsType[*deps.SourceSelectionError](err)
+	_, modulePath := errors.AsType[*resolve.ModulePathError](err)
+	return unsupported || newer || coreFloor || selectedSource || modulePath
 }
 
 func dependencyTrialDiagnostics(

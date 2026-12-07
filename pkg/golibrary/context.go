@@ -215,8 +215,8 @@ func (c *CompatibilityContext) inspectPackage(source PackageSource) (*packageIns
 	}
 	declaration, err := readCompatibilityPackage(pkg)
 	if err != nil {
-		var invalid *CompatibilityError
-		if !errors.As(err, &invalid) {
+		invalid, ok := errors.AsType[*CompatibilityError](err)
+		if !ok {
 			inspection.declarationErr = err
 			return inspection, nil
 		}
@@ -345,8 +345,7 @@ func (c *CompatibilityContext) checkPackageDeclaration(
 	var failures []error
 	if err := libraryapi.Check(declaration.RequiredAPI, c.descriptor); err != nil {
 		code := "unobin.library-api.unsupported-major"
-		var newer *libraryapi.NewerMinorError
-		if errors.As(err, &newer) {
+		if _, ok := errors.AsType[*libraryapi.NewerMinorError](err); ok {
 			code = "unobin.library-api.newer-minor"
 		}
 		hint := "Upgrade Unobin to a release implementing the required API, " +

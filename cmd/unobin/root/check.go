@@ -123,8 +123,7 @@ func checkCommandFailure(path string, err error) error {
 	if err == nil {
 		err = errors.New("check target could not be identified")
 	}
-	var pathError *os.PathError
-	if errors.As(err, &pathError) {
+	if _, ok := errors.AsType[*os.PathError](err); ok {
 		return cmdout.FailWithDiagnostics(
 			cmdout.CodeIO,
 			"could not inspect check target",

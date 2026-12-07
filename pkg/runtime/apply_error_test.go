@@ -35,8 +35,8 @@ func TestApplyErrorPopulatesFailureFields(t *testing.T) {
 	_, err := planAndApply(exec)
 	require.Error(t, err)
 
-	var ae *ApplyError
-	require.True(t, errors.As(err, &ae), "want *ApplyError, got %T", err)
+	ae, ok := errors.AsType[*ApplyError](err)
+	require.True(t, ok, "want *ApplyError, got %T", err)
 	assert.Equal(t, "resource.boom", ae.Address)
 	assert.Equal(t, NodeResource, ae.Kind)
 	assert.Equal(t, DecisionCreate, ae.Decision)
@@ -73,8 +73,8 @@ func TestApplyErrorCountsSkippedAndSucceeded(t *testing.T) {
 	_, err := planAndApply(exec)
 	require.Error(t, err)
 
-	var ae *ApplyError
-	require.True(t, errors.As(err, &ae))
+	ae, ok := errors.AsType[*ApplyError](err)
+	require.True(t, ok)
 	assert.Equal(t, 1, ae.SkippedCount, "after-upstream depends on the failed step")
 	assert.GreaterOrEqual(t, ae.SucceededCount, 1, "the sibling can complete alongside")
 }

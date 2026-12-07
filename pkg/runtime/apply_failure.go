@@ -31,9 +31,5 @@ func (e *ApplyFailure) Unwrap() error {
 }
 
 func AsApplyFailure(err error) (*ApplyFailure, bool) {
-	var failure *ApplyFailure
-	if !errors.As(err, &failure) {
-		return nil, false
-	}
-	return failure, true
+	return errors.AsType[*ApplyFailure](err)
 }

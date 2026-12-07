@@ -53,13 +53,13 @@ func refreshAfterWriteUnlockFailure(t *testing.T) refreshLockCaseGolden {
 		Refresh(context.Background())
 	current, currentErr := store.CurrentRev()
 	require.NoError(t, currentErr)
-	var unlockError *StateUnlockError
+	_, hasUnlockErr := errors.AsType[*StateUnlockError](err)
 	return refreshLockCaseGolden{
 		Name: "after state write", ResultNonNull: result != nil,
 		Refreshed: result.Refreshed, Removed: result.Dropped,
 		WrittenRevision: result.WrittenRev != "",
 		CurrentMatches:  result.WrittenRev == current,
-		Error:           runtimeErrorString(err), UnlockError: errors.As(err, &unlockError),
+		Error:           runtimeErrorString(err), UnlockError: hasUnlockErr,
 		UnderlyingUnlocked: wrapped.unlocked,
 	}
 }
@@ -72,12 +72,12 @@ func refreshWithoutWriteUnlockFailure(t *testing.T) refreshLockCaseGolden {
 	result, err := refreshTestExecutor(
 		t, refreshFixture(t, "empty"), map[string]*Library{}, wrapped, factory,
 	).Refresh(context.Background())
-	var unlockError *StateUnlockError
+	_, hasUnlockErr := errors.AsType[*StateUnlockError](err)
 	return refreshLockCaseGolden{
 		Name: "without state write", ResultNonNull: result != nil,
 		Refreshed: result.Refreshed, Removed: result.Dropped,
 		WrittenRevision: result.WrittenRev != "",
-		Error:           runtimeErrorString(err), UnlockError: errors.As(err, &unlockError),
+		Error:           runtimeErrorString(err), UnlockError: hasUnlockErr,
 		UnderlyingUnlocked: wrapped.unlocked,
 	}
 }

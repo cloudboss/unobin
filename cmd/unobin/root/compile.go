@@ -364,25 +364,26 @@ func compileErrorDiagnostics(
 	mapper diagnostic.PathMapper,
 	defaultCode string,
 ) []diagnostic.Diagnostic {
-	var pathError *os.PathError
-	var provider interface {
+	type diagnosticProvider interface {
+		error
 		Diagnostics() []diagnostic.Diagnostic
 	}
-	hasDiagnostics := errors.As(err, &provider)
-	if !hasDiagnostics && errors.As(err, &pathError) {
-		return []diagnostic.Diagnostic{{
-			Code: defaultCode, Severity: diagnostic.SeverityError,
-			Message: mapper.ReplaceKnownPrefixes(pathError.Err.Error()),
-			Path:    mapper.Display(pathError.Path),
-		}}
-	}
-	var linkError *os.LinkError
-	if !hasDiagnostics && errors.As(err, &linkError) {
-		return []diagnostic.Diagnostic{{
-			Code: defaultCode, Severity: diagnostic.SeverityError,
-			Message: mapper.ReplaceKnownPrefixes(linkError.Err.Error()),
-			Path:    mapper.Display(linkError.New),
-		}}
+	_, hasDiagnostics := errors.AsType[diagnosticProvider](err)
+	if !hasDiagnostics {
+		if pathError, ok := errors.AsType[*os.PathError](err); ok {
+			return []diagnostic.Diagnostic{{
+				Code: defaultCode, Severity: diagnostic.SeverityError,
+				Message: mapper.ReplaceKnownPrefixes(pathError.Err.Error()),
+				Path:    mapper.Display(pathError.Path),
+			}}
+		}
+		if linkError, ok := errors.AsType[*os.LinkError](err); ok {
+			return []diagnostic.Diagnostic{{
+				Code: defaultCode, Severity: diagnostic.SeverityError,
+				Message: mapper.ReplaceKnownPrefixes(linkError.Err.Error()),
+				Path:    mapper.Display(linkError.New),
+			}}
+		}
 	}
 	diagnostics := diagnostic.FromError(err, diagnostic.ConvertOptions{
 		DefaultCode: defaultCode, Path: mapper.Display,
@@ -395,12 +396,10 @@ func compileErrorDiagnostics(
 }
 
 func compileErrorCode(err error) cmdout.Code {
-	var pathError *os.PathError
-	if errors.As(err, &pathError) {
+	if _, ok := errors.AsType[*os.PathError](err); ok {
 		return cmdout.CodeIO
 	}
-	var linkError *os.LinkError
-	if errors.As(err, &linkError) {
+	if _, ok := errors.AsType[*os.LinkError](err); ok {
 		return cmdout.CodeIO
 	}
 	return cmdout.CodeFailed

@@ -885,8 +885,8 @@ func sameOptionalString(a, b *string) bool {
 
 func stateErrorDiagnostics(err error) []diagnostic.Diagnostic {
 	diagnostics := diagnostic.FromError(err, diagnostic.ConvertOptions{})
-	var unlockError *runtime.StateUnlockError
-	if !errors.As(err, &unlockError) {
+	unlockError, ok := errors.AsType[*runtime.StateUnlockError](err)
+	if !ok {
 		return diagnostics
 	}
 	for i := range diagnostics {
@@ -903,8 +903,8 @@ func stateCommandFailure(
 	collected []diagnostic.Diagnostic,
 	err error,
 ) error {
-	var unlockError *runtime.StateUnlockError
-	if !format.Machine() || !errors.As(err, &unlockError) {
+	_, hasUnlockErr := errors.AsType[*runtime.StateUnlockError](err)
+	if !format.Machine() || !hasUnlockErr {
 		return commandResultFailure(cmd, format, collected, err)
 	}
 	failure := cmdout.FailWithDiagnostics(

@@ -335,8 +335,7 @@ func (s *applyStream) applyErrorRecord(
 		StateRev: copyOptionalString(s.stateRev),
 	}
 	interrupted := errors.Is(failure.Cause, runtime.ErrInterrupted)
-	var step *runtime.ApplyError
-	hasStep := errors.As(failure.Cause, &step)
+	step, hasStep := errors.AsType[*runtime.ApplyError](failure.Cause)
 	switch {
 	case interrupted:
 		record.Code = "unobin.apply.interrupted"

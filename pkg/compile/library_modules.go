@@ -140,8 +140,7 @@ func checkSelectedLibraryModules(
 		sourceHint := "Publish a new immutable library tag, update the project's floor, " +
 			"and run `unobin deps sync` before rebuilding."
 		if err != nil {
-			var invalid *golibrary.CompatibilityError
-			if errors.As(err, &invalid) {
+			if _, ok := errors.AsType[*golibrary.CompatibilityError](err); ok {
 				failures = append(failures, failure("module-source",
 					"the actual package has different compatibility metadata: "+metadata.Package,
 					sourceHint, packageDir, nil, err))

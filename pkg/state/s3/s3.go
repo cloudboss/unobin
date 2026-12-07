@@ -401,8 +401,8 @@ func (s *Store) currentRev() (string, error) {
 // given codes. The precondition codes are unmodeled in the SDK, so
 // matching is by code string.
 func errCodeIs(err error, codes ...string) bool {
-	var apiErr smithy.APIError
-	if !errors.As(err, &apiErr) {
+	apiErr, ok := errors.AsType[smithy.APIError](err)
+	if !ok {
 		return false
 	}
 	code := apiErr.ErrorCode()

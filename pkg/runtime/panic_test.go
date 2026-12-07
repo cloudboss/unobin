@@ -121,8 +121,8 @@ func (d *panicData) Read(context.Context, any) (any, error) {
 func requirePanicError(t *testing.T, err error, wantValue string) *PanicError {
 	t.Helper()
 	require.Error(t, err)
-	var pe *PanicError
-	require.True(t, errors.As(err, &pe), "want *PanicError, got %T", err)
+	pe, ok := errors.AsType[*PanicError](err)
+	require.True(t, ok, "want *PanicError, got %T", err)
 	require.Contains(t, pe.Error(), wantValue)
 	require.NotEmpty(t, pe.Stack, "a recovered panic should keep its stack")
 	return pe
@@ -283,12 +283,12 @@ func TestApplyResourcePanicBecomesApplyError(t *testing.T) {
 	_, err := planAndApply(exec)
 	require.Error(t, err)
 
-	var ae *ApplyError
-	require.True(t, errors.As(err, &ae), "want *ApplyError, got %T", err)
+	ae, ok := errors.AsType[*ApplyError](err)
+	require.True(t, ok, "want *ApplyError, got %T", err)
 	assert.Equal(t, "resource.x", ae.Address)
 
-	var pe *PanicError
-	require.True(t, errors.As(err, &pe), "ApplyError should unwrap to *PanicError")
+	pe, ok := errors.AsType[*PanicError](err)
+	require.True(t, ok, "ApplyError should unwrap to *PanicError")
 	assert.Equal(t, "boom", pe.Library, "the scheduler names the failing node's library")
 	assert.Contains(t, pe.Error(), "boom in create")
 	assert.Contains(t, pe.Error(),

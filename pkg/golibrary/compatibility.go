@@ -59,8 +59,8 @@ func readCompatibilityPackage(pkg *parsedPackage) (*CompatibilityDeclaration, er
 	fn, err := libraryFunction(pkg)
 	if err != nil {
 		kind := InvalidDeclaration
-		var functionError *libraryFunctionError
-		if errors.As(err, &functionError) && functionError.missing {
+		if functionError, ok := errors.AsType[*libraryFunctionError](err); ok &&
+			functionError.missing {
 			kind = MissingDeclaration
 		}
 		return nil, compatibilityFailure(pkg, pkg.Files[0].Name, kind, err.Error())

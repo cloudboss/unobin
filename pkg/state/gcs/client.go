@@ -96,8 +96,8 @@ func (c *restClient) listObjects(ctx context.Context, prefix string) ([]objectIn
 }
 
 func mapRESTError(err error) error {
-	var apiErr *googleapi.Error
-	if !errors.As(err, &apiErr) {
+	apiErr, ok := errors.AsType[*googleapi.Error](err)
+	if !ok {
 		return err
 	}
 	switch apiErr.Code {

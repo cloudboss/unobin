@@ -45,13 +45,13 @@ func applyUnlockFailure(t *testing.T) applyLockCaseGolden {
 	wrapped := &unlockFailureBackend{Backend: store}
 	executor, plan := emptyApplyExecutor(t, wrapped)
 	result, err := executor.ApplyPlan(context.Background(), plan)
-	var unlockError *StateUnlockError
+	_, hasUnlockErr := errors.AsType[*StateUnlockError](err)
 	failure, _ := AsApplyFailure(err)
 	return applyLockCaseGolden{
 		Name: "unlock after state write", ResultNonNull: result != nil,
 		WrittenRevision: result != nil && result.WrittenRev != "",
 		Error:           runtimeErrorString(err), FailureStage: string(failure.Stage),
-		UnlockError:        errors.As(err, &unlockError),
+		UnlockError:        hasUnlockErr,
 		UnderlyingUnlocked: wrapped.unlocked,
 	}
 }
@@ -61,13 +61,13 @@ func applyCurrentRevisionFailure(t *testing.T) applyLockCaseGolden {
 	store := &currentFailureBackend{Backend: newStateStore(t)}
 	executor, plan := emptyApplyExecutor(t, store)
 	result, err := executor.ApplyPlan(context.Background(), plan)
-	var unlockError *StateUnlockError
+	_, hasUnlockErr := errors.AsType[*StateUnlockError](err)
 	failure, _ := AsApplyFailure(err)
 	return applyLockCaseGolden{
 		Name: "current revision failure", ResultNonNull: result != nil,
 		WrittenRevision: result != nil && result.WrittenRev != "",
 		Error:           runtimeErrorString(err), FailureStage: string(failure.Stage),
-		UnlockError:        errors.As(err, &unlockError),
+		UnlockError:        hasUnlockErr,
 		UnderlyingUnlocked: store.unlocked,
 	}
 }

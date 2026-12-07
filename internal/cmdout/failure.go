@@ -79,9 +79,7 @@ func WithFiles(err error, files []filechange.Change) error {
 }
 
 func AsFailure(err error) (*Failure, bool) {
-	var failure *Failure
-	ok := errors.As(err, &failure)
-	return failure, ok
+	return errors.AsType[*Failure](err)
 }
 
 type CommandError struct {
