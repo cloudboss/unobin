@@ -46,7 +46,7 @@ func nullFacts(cond lang.Expr, scope *Scope) (whenTrue, whenFalse map[string]Typ
 		switch v.Op {
 		case "&&":
 			lt, _ := nullFacts(v.Left, scope)
-			rt, _ := nullFacts(v.Right, scope)
+			rt, _ := nullFacts(v.Right, scope.narrowed(lt))
 			return mergeFacts(lt, rt), nil
 		case "==", "!=":
 			path := nullComparedPath(v)

@@ -158,6 +158,19 @@ func TestMergeShallow(t *testing.T) {
 			args: []Type{TOptional(TMap(TString()))},
 			want: TUnknown(),
 		},
+		{
+			name: "open object loses precision",
+			args: []Type{obj(req("a", TString())), TOpenObject([]ObjectField{req("b", TString())})},
+			want: TUnknown(),
+		},
+		{
+			name: "flattens union on right operand",
+			args: []Type{
+				obj(req("a", TString())),
+				obj(opt("a", TUnion([]Type{TInteger(), TBoolean()}))),
+			},
+			want: obj(req("a", TUnion([]Type{TString(), TInteger(), TBoolean()}))),
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

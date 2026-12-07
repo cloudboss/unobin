@@ -974,6 +974,8 @@ func traverseSegments(
 			case Optional:
 				mayBeNull = true
 				current = current.Unwrap()
+			case Null:
+				return TNull()
 			case Unknown, Opaque:
 				// Nullability is unknowable here; the guard is allowed
 				// and decides nothing.
@@ -1151,7 +1153,7 @@ func indexSegmentType(
 				openFieldHint(current))
 			return TUnknown()
 		}
-		if field.Optional {
+		if field.Optional && !field.Defaulted {
 			return TOptional(field.Type)
 		}
 		return field.Type
@@ -1561,10 +1563,10 @@ func joinAll(ts []Type) (Type, bool) {
 }
 
 func join(a, b Type) (Type, bool) {
-	if !a.IsKnown() {
+	if a.Kind == Unknown {
 		return b, true
 	}
-	if !b.IsKnown() {
+	if b.Kind == Unknown {
 		return a, true
 	}
 	if a.Equal(b) {
@@ -1578,6 +1580,14 @@ func join(a, b Type) (Type, bool) {
 	if (a.Kind == Integer && b.Kind == Number) ||
 		(a.Kind == Number && b.Kind == Integer) {
 		return TNumber(), true
+	}
+	if (a.Kind == AssetPath && b.Kind == String) ||
+		(a.Kind == String && b.Kind == AssetPath) {
+		return TString(), true
+	}
+	if (a.Kind == Bytes && bytesAssignable(b)) ||
+		(b.Kind == Bytes && bytesAssignable(a)) {
+		return TBytes(), true
 	}
 	if a.Kind == Null {
 		return TOptional(b), true
@@ -1611,6 +1621,12 @@ func join(a, b Type) (Type, bool) {
 			}
 			return Type{Kind: a.Kind, Elem: &j}, true
 		}
+	}
+	if a.Kind == LibraryConfig && (b.Kind == Object || b.Kind == Map) && Assignable(a, b) {
+		return a, true
+	}
+	if b.Kind == LibraryConfig && (a.Kind == Object || a.Kind == Map) && Assignable(b, a) {
+		return b, true
 	}
 	// An object literal joins with a map when its fields fit the
 	// map's elements; `if x == null then {} else x` discharging an

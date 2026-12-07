@@ -221,3 +221,26 @@ func TestAssignableLibraryConfig(t *testing.T) {
 	assert.True(t, Assignable(TObject(fields), aws))
 	assert.False(t, Assignable(aws, TObject([]ObjectField{{Name: "region", Type: TInteger()}})))
 }
+
+func TestAssignableUnionSourceAndObjectOptionality(t *testing.T) {
+	strOrInt := TUnion([]Type{TString(), TInteger()})
+	strOrIntOrBool := TUnion([]Type{TString(), TInteger(), TBoolean()})
+	strOrNull := TUnion([]Type{TString(), TNull()})
+
+	assert.True(t, Assignable(strOrIntOrBool, strOrInt))
+	assert.False(t, Assignable(TString(), strOrInt))
+	assert.True(t, Assignable(TOptional(TString()), strOrNull))
+	assert.False(t, Assignable(TOptional(TString()), strOrInt))
+
+	reqObj := TObject([]ObjectField{{Name: "a", Type: TString()}})
+	optFieldObj := TObject([]ObjectField{{Name: "a", Type: TString(), Optional: true}})
+	defFieldObj := TObject([]ObjectField{{Name: "a", Type: TString(), Defaulted: true}})
+	assert.False(t, Assignable(reqObj, optFieldObj))
+	assert.True(t, Assignable(defFieldObj, TObject(nil)))
+
+	openObj := TOpenObject([]ObjectField{{Name: "a", Type: TString()}})
+	assert.False(t, Assignable(TMap(TString()), openObj))
+	assert.True(t, Assignable(TMap(TOpaque()), openObj))
+	assert.False(t, Assignable(TMap(TString()), optFieldObj))
+	assert.True(t, Assignable(TMap(TOptional(TString())), optFieldObj))
+}

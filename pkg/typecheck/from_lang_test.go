@@ -114,6 +114,19 @@ func TestInputsFromBlockHandlesOptional(t *testing.T) {
 	assert.False(t, got[2].Defaulted)
 }
 
+func TestFromLangWithResolvesNestedLibraryConfig(t *testing.T) {
+	resolved := TLibraryConfig("example.com/aws", "example.com/aws.Config", "d1", []ObjectField{
+		{Name: "region", Type: TString()},
+	})
+	libExpr := &lang.TypeLibraryConfig{Path: &lang.StringLit{Value: "example.com/aws"}}
+	listExpr := &lang.TypeList{Elem: libExpr}
+	got := FromLangWith(listExpr, func(lc *lang.TypeLibraryConfig) Type {
+		require.Equal(t, "example.com/aws", lc.Path.Value)
+		return resolved
+	})
+	assert.True(t, got.Equal(TList(resolved)), "got %s", got)
+}
+
 func parseInputFixture(t *testing.T, path string) *lang.File {
 	t.Helper()
 	src, err := os.ReadFile(path)

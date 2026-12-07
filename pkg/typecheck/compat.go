@@ -27,6 +27,17 @@ func Assignable(dst, src Type) bool {
 	if dst.Kind == Opaque {
 		return true
 	}
+	if src.Kind == Union {
+		if len(src.Elems) == 0 {
+			return false
+		}
+		for _, m := range src.Elems {
+			if !Assignable(dst, m) {
+				return false
+			}
+		}
+		return true
+	}
 
 	if dst.Kind == Optional {
 		if src.Kind == Null {
@@ -129,8 +140,15 @@ func mapAssignable(dst, src Type) bool {
 		return Assignable(*dst.Elem, *src.Elem)
 	}
 	if src.Kind == Object {
+		if src.Open && !Assignable(*dst.Elem, TOpaque()) {
+			return false
+		}
 		for _, f := range src.Fields {
-			if !Assignable(*dst.Elem, f.Type) {
+			fieldType := f.Type
+			if f.Optional && !f.Defaulted {
+				fieldType = TOptional(fieldType)
+			}
+			if !Assignable(*dst.Elem, fieldType) {
 				return false
 			}
 		}
@@ -182,7 +200,7 @@ func objectAssignable(dst, src Type) bool {
 	for _, f := range dst.Fields {
 		got, present := srcFields[f.Name]
 		if !present {
-			if f.Optional {
+			if f.Optional || f.Defaulted {
 				continue
 			}
 			return false
@@ -191,7 +209,11 @@ func objectAssignable(dst, src Type) bool {
 		if f.Optional {
 			want = TOptional(want)
 		}
-		if !Assignable(want, got.Type) {
+		gotType := got.Type
+		if got.Optional && !got.Defaulted {
+			gotType = TOptional(gotType)
+		}
+		if !Assignable(want, gotType) {
 			return false
 		}
 	}

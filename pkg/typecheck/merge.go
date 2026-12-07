@@ -28,9 +28,9 @@ func MergeShallow(args []Type) Type {
 			arg = arg.Unwrap()
 		}
 		if arg.Kind == LibraryConfig {
-			arg = TObject(arg.Fields)
+			arg = Type{Kind: Object, Fields: arg.Fields, Open: arg.Open}
 		}
-		if arg.Kind != Object {
+		if arg.Kind != Object || arg.Open {
 			return TUnknown()
 		}
 		for _, f := range arg.Fields {
@@ -63,6 +63,13 @@ func MergeShallow(args []Type) Type {
 func joinTypes(a, b Type) Type {
 	if a.Equal(b) {
 		return a
+	}
+	if b.Kind == Union {
+		out := a
+		for _, m := range b.Elems {
+			out = joinTypes(out, m)
+		}
+		return out
 	}
 	if a.Kind == Union {
 		for _, m := range a.Elems {

@@ -465,6 +465,24 @@ func TestAssignableOptionalObjectFields(t *testing.T) {
 	assert.True(t, Assignable(dst, src))
 }
 
+func TestChainedNullNarrowingInConjunction(t *testing.T) {
+	inner := TObject([]ObjectField{
+		{Name: "b", Type: TString(), Optional: true},
+	})
+	scope := &Scope{
+		Inputs: []ObjectField{
+			{Name: "a", Type: inner, Optional: true},
+		},
+	}
+	errs := lang.NewErrorList(0)
+	got := Infer(
+		parseExpr(t, "if input.a != null && input.a.b != null then input.a.b else 'x'"),
+		TUnknown(), scope, errs,
+	)
+	assert.True(t, got.Equal(TString()), "got %s", got)
+	require.Empty(t, errs.Messages())
+}
+
 // The flip itself: a possibly-null value no longer flows into a slot
 // that wants a value, and the error shows the test that fixes it.
 func TestCheckRejectsOptionalIntoRequiredSlot(t *testing.T) {

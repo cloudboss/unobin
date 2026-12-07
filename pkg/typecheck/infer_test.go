@@ -916,3 +916,45 @@ func TestCheckMapComprehensionValueTarget(t *testing.T) {
 	require.Len(t, errs.Errors(), 1)
 	assert.Contains(t, errs.Errors()[0].Msg, "expected string, got integer")
 }
+
+func TestInferDefaultedBracketIndexAndNullGuardAndJoins(t *testing.T) {
+	scope := &Scope{
+		Inputs: []ObjectField{
+			{
+				Name: "cfg",
+				Type: TObject([]ObjectField{
+					{Name: "region", Type: TString(), Optional: true, Defaulted: true},
+				}),
+			},
+			{Name: "nothing", Type: TNull()},
+		},
+	}
+	errs := lang.NewErrorList(0)
+	got := Infer(parseExpr(t, "input.cfg['region']"), TUnknown(), scope, errs)
+	assert.True(t, got.Equal(TString()), "got %s", got)
+	require.Empty(t, errs.Messages())
+
+	errs = lang.NewErrorList(0)
+	got = Infer(parseExpr(t, "input.nothing?.foo"), TUnknown(), scope, errs)
+	assert.True(t, got.Equal(TNull()), "got %s", got)
+	require.Empty(t, errs.Messages())
+
+	optUnknownJoin, ok := join(TOptional(TUnknown()), TString())
+	require.True(t, ok)
+	assert.True(t, optUnknownJoin.Equal(TOptional(TString())), "got %s", optUnknownJoin)
+
+	assetJoin, ok := join(TAssetPath(), TString())
+	require.True(t, ok)
+	assert.True(t, assetJoin.Equal(TString()), "got %s", assetJoin)
+
+	bytesJoin, ok := join(TBytes(), TList(TInteger()))
+	require.True(t, ok)
+	assert.True(t, bytesJoin.Equal(TBytes()), "got %s", bytesJoin)
+
+	libCfg := TLibraryConfig("example.com/aws", "example.com/aws.Config", "d1", []ObjectField{
+		{Name: "region", Type: TString()},
+	})
+	libJoin, ok := join(libCfg, TObject([]ObjectField{{Name: "region", Type: TString()}}))
+	require.True(t, ok)
+	assert.True(t, libJoin.Equal(libCfg), "got %s", libJoin)
+}

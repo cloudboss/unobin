@@ -9,32 +9,46 @@ import (
 // converter does not understand; the checker treats Unknown as a
 // silent skip.
 func FromLang(t lang.TypeExpr) Type {
+	return FromLangWith(t, nil)
+}
+
+// FromLangWith converts t using resolveLibraryConfig for any
+// library-config type expression, including nested ones.
+func FromLangWith(
+	t lang.TypeExpr,
+	resolveLibraryConfig func(*lang.TypeLibraryConfig) Type,
+) Type {
 	switch v := t.(type) {
 	case nil:
 		return TUnknown()
 	case *lang.TypeAtomic:
 		return atomicFromLang(v.Name)
 	case *lang.TypeList:
-		return TList(FromLang(v.Elem))
+		return TList(FromLangWith(v.Elem, resolveLibraryConfig))
 	case *lang.TypeMap:
-		return TMap(FromLang(v.Elem))
+		return TMap(FromLangWith(v.Elem, resolveLibraryConfig))
 	case *lang.TypeTuple:
 		elems := make([]Type, len(v.Elements))
 		for i, e := range v.Elements {
-			elems[i] = FromLang(e)
+			elems[i] = FromLangWith(e, resolveLibraryConfig)
 		}
 		return TTuple(elems)
 	case *lang.TypeObject:
 		fields := make([]ObjectField, 0, len(v.Fields))
 		for _, f := range v.Fields {
-			fields = append(fields, objectFieldFromLang(f))
+			fields = append(fields, objectFieldFromLang(f, resolveLibraryConfig))
 		}
 		if v.Open {
 			return TOpenObject(fields)
 		}
 		return TObject(fields)
 	case *lang.TypeOptional:
-		return TOptional(FromLang(v.Elem))
+		return TOptional(FromLangWith(v.Elem, resolveLibraryConfig))
+	case *lang.TypeLibraryConfig:
+		if resolveLibraryConfig != nil {
+			return resolveLibraryConfig(v)
+		}
+		return TUnknown()
 	}
 	return TUnknown()
 }
@@ -61,7 +75,10 @@ func atomicFromLang(name string) Type {
 // either a bare type or a full input declaration. An input
 // declaration is unwrapped through typeFromInputDecl below; nullable
 // optional() fields set Optional, and non-null defaults set Defaulted.
-func objectFieldFromLang(f *lang.TypeObjectField) ObjectField {
+func objectFieldFromLang(
+	f *lang.TypeObjectField,
+	resolveLibraryConfig func(*lang.TypeLibraryConfig) Type,
+) ObjectField {
 	var inner lang.TypeExpr
 	var optional, defaulted bool
 	if f.Type != nil {
@@ -74,7 +91,7 @@ func objectFieldFromLang(f *lang.TypeObjectField) ObjectField {
 	}
 	return ObjectField{
 		Name:      f.Name,
-		Type:      FromLang(inner),
+		Type:      FromLangWith(inner, resolveLibraryConfig),
 		Optional:  optional,
 		Defaulted: defaulted,
 	}
