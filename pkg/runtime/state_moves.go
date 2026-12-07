@@ -85,10 +85,23 @@ func ApplyEntryMoves(
 	if err != nil {
 		return nil, nil, err
 	}
-	if len(changes) == 0 {
+	prefixMoves := make(map[string]string)
+	for _, move := range moves {
+		if !move.Prefix {
+			continue
+		}
+		if stateRefs[move.From.String()] != nil || hasMatchingScope(snap, move.From.Address) {
+			prefixMoves[move.From.Address] = move.To.Address
+		}
+	}
+	scopeChanges := scopeMoveChanges(snap, prefixMoves)
+	if len(changes) == 0 && len(scopeChanges) == 0 {
 		return cloneSnapshot(snap), nil, nil
 	}
 	if err := checkEntryMoveConflicts(snap, changes); err != nil {
+		return nil, nil, err
+	}
+	if err := checkScopeMoveConflicts(snap, scopeChanges); err != nil {
 		return nil, nil, err
 	}
 	if err := validateEntryMoveTargets(snap, dag, changes); err != nil {
@@ -100,7 +113,7 @@ func ApplyEntryMoves(
 
 	out := cloneSnapshot(snap)
 	results := make([]EntryMoveResult, 0, len(changes))
-	addressMoves := make(map[string]string, len(changes))
+	exactMoves := make(map[string]string, len(changes))
 	for idx, ent := range out.Entries {
 		to, ok := changes[idx]
 		if !ok {
@@ -109,41 +122,114 @@ func ApplyEntryMoves(
 		if err := migrateMovedEntry(ent, dag, libs, to); err != nil {
 			return nil, nil, err
 		}
-		addressMoves[originals[idx].Address] = to.Address
+		exactMoves[originals[idx].Address] = to.Address
 		ent.Address = to.Address
 		results = append(results, EntryMoveResult{From: originals[idx], To: to})
-		fromParent := DirectParent(originals[idx].Address)
-		toParent := DirectParent(to.Address)
-		for fromParent != "" && toParent != "" {
-			if fromParent != toParent && snap.FindScope(fromParent) != nil {
-				if _, ok := addressMoves[fromParent]; !ok {
-					addressMoves[fromParent] = toParent
-				}
-			}
-			fromParent = DirectParent(fromParent)
-			toParent = DirectParent(toParent)
-		}
 	}
 	for _, move := range moves {
-		if !move.Prefix {
+		if !move.Prefix || snap.FindScope(move.From.Address) == nil {
 			continue
 		}
-		if _, ok := addressMoves[move.From.Address]; ok {
+		if hasMovedEntryUnderPrefix(originals, move.From.Address) {
 			continue
 		}
-		if snap.FindScope(move.From.Address) == nil {
-			continue
-		}
-		addressMoves[move.From.Address] = move.To.Address
+		results = append(results, EntryMoveResult{From: move.From, To: move.To})
 	}
 	for _, ent := range out.Entries {
-		ent.DependsOn = rewriteMovedDependsOn(ent.DependsOn, addressMoves)
+		ent.DependsOn = rewriteMovedDependsOn(ent.DependsOn, exactMoves, prefixMoves)
 	}
-	rewriteMovedScopes(out, addressMoves)
+	rewriteMovedScopes(out, prefixMoves)
+	ensureMovedEntryScopes(out, dag, changes)
 	if err := out.Validate(); err != nil {
 		return nil, nil, err
 	}
 	return out, results, nil
+}
+
+func hasMatchingScope(snap *state.Snapshot, prefix string) bool {
+	if snap == nil {
+		return false
+	}
+	for _, sc := range snap.Scopes {
+		if entryMoveHasAddressPrefix(sc.Address, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func scopeMoveChanges(snap *state.Snapshot, prefixMoves map[string]string) map[int]string {
+	if snap == nil || len(snap.Scopes) == 0 || len(prefixMoves) == 0 {
+		return nil
+	}
+	out := map[int]string{}
+	for i, sc := range snap.Scopes {
+		if rewritten := rewriteMovedAddress(sc.Address, nil, prefixMoves); rewritten != sc.Address {
+			out[i] = rewritten
+		}
+	}
+	return out
+}
+
+func checkScopeMoveConflicts(snap *state.Snapshot, scopeChanges map[int]string) error {
+	if len(scopeChanges) == 0 {
+		return nil
+	}
+	occupied := make(map[string]bool, len(snap.Scopes))
+	for i, sc := range snap.Scopes {
+		if _, changed := scopeChanges[i]; changed {
+			continue
+		}
+		occupied[sc.Address] = true
+	}
+	targets := make(map[string]bool, len(scopeChanges))
+	for _, to := range scopeChanges {
+		if occupied[to] || targets[to] {
+			return fmt.Errorf("destination already exists at %s", to)
+		}
+		targets[to] = true
+	}
+	return nil
+}
+
+func hasMovedEntryUnderPrefix(originals map[int]EntryRef, prefix string) bool {
+	for _, orig := range originals {
+		if entryMoveHasAddressPrefix(orig.Address, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func ensureMovedEntryScopes(out *state.Snapshot, dag *DAG, changes map[int]EntryRef) {
+	if out == nil || dag == nil || len(changes) == 0 {
+		return
+	}
+	for _, to := range changes {
+		var ancestors []string
+		for parent := DirectParent(to.Address); parent != ""; parent = DirectParent(parent) {
+			ancestors = append(ancestors, parent)
+		}
+		for i := len(ancestors) - 1; i >= 0; i-- {
+			scopeAddr := ancestors[i]
+			if out.FindScope(scopeAddr) != nil {
+				continue
+			}
+			if parentEntry := out.Find(scopeAddr); parentEntry != nil && parentEntry.Composite {
+				continue
+			}
+			boundary := dag.Nodes[declarationAddress(scopeAddr)]
+			if boundary == nil || !boundary.IsComposite() {
+				continue
+			}
+			out.UpsertScope(&state.Scope{
+				Address:  scopeAddr,
+				Parent:   DirectParent(scopeAddr),
+				Category: string(boundary.Category()),
+				Binding:  bindingForNode(boundary),
+			})
+		}
+	}
 }
 
 func validateScopeMoves(
@@ -162,6 +248,9 @@ func validateScopeMoves(
 				"%s scope cannot move to non-composite %s", sc.Address, move.To.Address,
 			)
 		}
+		if sc.Category != "" && Category(sc.Category) != n.Category() {
+			return fmt.Errorf("%s scope cannot move to %s", sc.Category, n.Category())
+		}
 		if sc.Binding != nil &&
 			(sc.Binding.LibraryPath != n.LibraryPath || sc.Binding.Export != n.Export()) {
 			return fmt.Errorf(
@@ -176,12 +265,12 @@ func validateScopeMoves(
 	return nil
 }
 
-func rewriteMovedScopes(snap *state.Snapshot, addressMoves map[string]string) {
-	if snap == nil || len(snap.Scopes) == 0 || len(addressMoves) == 0 {
+func rewriteMovedScopes(snap *state.Snapshot, prefixMoves map[string]string) {
+	if snap == nil || len(snap.Scopes) == 0 || len(prefixMoves) == 0 {
 		return
 	}
 	for _, sc := range snap.Scopes {
-		sc.Address = rewriteMovedAddress(sc.Address, addressMoves)
+		sc.Address = rewriteMovedAddress(sc.Address, nil, prefixMoves)
 		sc.Parent = DirectParent(sc.Address)
 	}
 	slices.SortFunc(snap.Scopes, func(a, b *state.Scope) int {
@@ -217,6 +306,7 @@ func normalizeEntryMoveSpecs(specs []EntryMoveSpec) ([]normalizedEntryMove, erro
 func collapseEntryMove(from EntryRef, edges map[string]EntryRef) (EntryRef, error) {
 	seen := map[string]int{}
 	path := []string{}
+	used := map[string]bool{}
 	cur := from
 	for {
 		key := cur.String()
@@ -224,13 +314,34 @@ func collapseEntryMove(from EntryRef, edges map[string]EntryRef) (EntryRef, erro
 			cycle := append(path[idx:], key)
 			return EntryRef{}, fmt.Errorf("cycle: %s", strings.Join(cycle, " -> "))
 		}
-		next, ok := edges[key]
-		if !ok {
+		if next, ok := edges[key]; ok {
+			seen[key] = len(path)
+			path = append(path, key)
+			used[key] = true
+			cur = next
+			continue
+		}
+		bestFrom := ""
+		var bestTo EntryRef
+		for src, dst := range edges {
+			if src == key || !entryMoveHasAddressPrefix(cur.Address, src) {
+				continue
+			}
+			if len(src) > len(bestFrom) {
+				bestFrom = src
+				bestTo = dst
+			}
+		}
+		if bestFrom == "" {
 			return cur, nil
+		}
+		if used[bestFrom] {
+			return EntryRef{}, fmt.Errorf("cycle: %s -> %s", bestFrom, cur.Address)
 		}
 		seen[key] = len(path)
 		path = append(path, key)
-		cur = next
+		used[bestFrom] = true
+		cur = EntryRef{Address: bestTo.Address + cur.Address[len(bestFrom):]}
 	}
 }
 
@@ -280,41 +391,57 @@ func entryMoveTargetForRef(
 	exact map[string]normalizedEntryMove,
 	prefixes []normalizedEntryMove,
 ) (EntryRef, bool) {
-	if move, ok := exact[from.String()]; ok {
-		return move.To, true
-	}
-	best := normalizedEntryMove{}
-	bestLen := -1
-	for _, move := range prefixes {
-		if !entryMoveHasAddressPrefix(from.Address, move.From.Address) {
+	cur := from
+	changed := false
+	used := map[string]bool{}
+	for {
+		if move, ok := exact[cur.String()]; ok {
+			if used[move.From.String()] {
+				break
+			}
+			used[move.From.String()] = true
+			cur = move.To
+			changed = true
 			continue
 		}
-		if from.Address == move.From.Address {
-			continue
+		best := normalizedEntryMove{}
+		bestLen := -1
+		for _, move := range prefixes {
+			if !entryMoveHasAddressPrefix(cur.Address, move.From.Address) ||
+				cur.Address == move.From.Address {
+				continue
+			}
+			if len(move.From.Address) > bestLen {
+				best = move
+				bestLen = len(move.From.Address)
+			}
 		}
-		if len(move.From.Address) > bestLen {
-			best = move
-			bestLen = len(move.From.Address)
+		if bestLen < 0 || used[best.From.String()] {
+			break
 		}
+		used[best.From.String()] = true
+		suffix := cur.Address[len(best.From.Address):]
+		cur = EntryRef{Address: best.To.Address + suffix}
+		changed = true
 	}
-	if bestLen < 0 {
-		return EntryRef{}, false
-	}
-	suffix := from.Address[len(best.From.Address):]
-	return EntryRef{Address: best.To.Address + suffix}, true
+	return cur, changed
 }
 
 func entryMoveHasAddressPrefix(address, prefix string) bool {
 	return address == prefix || strings.HasPrefix(address, prefix+"/")
 }
 
-func rewriteMovedDependsOn(deps []string, addressMoves map[string]string) []string {
-	if len(deps) == 0 || len(addressMoves) == 0 {
+func rewriteMovedDependsOn(
+	deps []string,
+	exactMoves map[string]string,
+	prefixMoves map[string]string,
+) []string {
+	if len(deps) == 0 || (len(exactMoves) == 0 && len(prefixMoves) == 0) {
 		return deps
 	}
 	var out []string
 	for i, dep := range deps {
-		rewritten := rewriteMovedAddress(dep, addressMoves)
+		rewritten := rewriteMovedAddress(dep, exactMoves, prefixMoves)
 		if out == nil && rewritten != dep {
 			out = append([]string{}, deps[:i]...)
 		}
@@ -328,10 +455,17 @@ func rewriteMovedDependsOn(deps []string, addressMoves map[string]string) []stri
 	return out
 }
 
-func rewriteMovedAddress(address string, addressMoves map[string]string) string {
+func rewriteMovedAddress(
+	address string,
+	exactMoves map[string]string,
+	prefixMoves map[string]string,
+) string {
+	if exact, ok := exactMoves[address]; ok {
+		return exact
+	}
 	bestFrom := ""
 	bestTo := ""
-	for from, to := range addressMoves {
+	for from, to := range prefixMoves {
 		if !entryMoveHasAddressPrefix(address, from) {
 			continue
 		}
@@ -410,7 +544,7 @@ func validateEntryMoveTarget(ent *state.Entry, n *Node) error {
 	default:
 		return fmt.Errorf("unsupported state category %s", ent.Category)
 	}
-	if !ent.Composite && Category(ent.Category) != n.Category() {
+	if Category(ent.Category) != n.Category() {
 		return fmt.Errorf("%s entry cannot move to %s", ent.Category, n.Category())
 	}
 	if ent.Composite != n.IsComposite() {

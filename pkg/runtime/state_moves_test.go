@@ -475,3 +475,156 @@ func TestApplyEntryMovesPrefixRejectsMissingChildTarget(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "destination is not in this factory")
 }
+
+func TestApplyEntryMovesSingleLeafBetweenCompositesPreservesSiblingsAndScopes(t *testing.T) {
+	r1 := moveEntry(t, "resource.comp-a/resource.r1", false, "resource")
+	r2 := moveEntry(t, "resource.comp-a/resource.r2", false, "resource")
+	r2.DependsOn = []string{"resource.comp-a/resource.r1"}
+	r3 := moveEntry(t, "resource.comp-b/resource.r3", false, "resource")
+	r3.DependsOn = []string{"resource.comp-a/resource.r2"}
+
+	snap := moveSnapshot(r1, r2, r3)
+	snap.Scopes = []*state.Scope{
+		{
+			Address:  "resource.comp-a",
+			Category: "resource",
+			Binding:  &state.Binding{Alias: "net", LibraryPath: "example.com/net", Export: "box"},
+		},
+		{
+			Address:  "resource.comp-b",
+			Category: "resource",
+			Binding:  &state.Binding{Alias: "net", LibraryPath: "example.com/net", Export: "box"},
+		},
+	}
+	dag := moveDAG(
+		moveCompositeNodeWithBinding("resource.comp-a", NodeResource, "net", "box"),
+		moveNode("resource.comp-a/resource.r2", NodeResource),
+		moveCompositeNodeWithBinding("resource.comp-b", NodeResource, "net", "box"),
+		moveNode("resource.comp-b/resource.r1", NodeResource),
+		moveNode("resource.comp-b/resource.r3", NodeResource),
+	)
+
+	out, results, err := ApplyEntryMoves(
+		snap, dag, stateMovesLibs(),
+		[]EntryMoveSpec{moveSpec(t, "resource.comp-a/resource.r1", "resource.comp-b/resource.r1")},
+		EntryMoveStrict,
+	)
+	require.NoError(t, err)
+	require.Len(t, results, 1)
+	require.NotNil(t, out.Find("resource.comp-b/resource.r1"))
+	require.NotNil(t, out.Find("resource.comp-a/resource.r2"))
+	require.Equal(t, []string{"resource.comp-b/resource.r1"},
+		out.Find("resource.comp-a/resource.r2").DependsOn)
+	require.Equal(t, []string{"resource.comp-a/resource.r2"},
+		out.Find("resource.comp-b/resource.r3").DependsOn)
+	require.NotNil(t, out.FindScope("resource.comp-a"))
+	require.NotNil(t, out.FindScope("resource.comp-b"))
+}
+
+func TestApplyEntryMovesScopeOnlyComposite(t *testing.T) {
+	snap := moveSnapshot()
+	snap.Scopes = []*state.Scope{{
+		Address:  "resource.old",
+		Category: "resource",
+		Binding:  &state.Binding{Alias: "net", LibraryPath: "example.com/net", Export: "box"},
+	}}
+	dag := moveDAG(
+		moveCompositeNodeWithBinding("resource.new", NodeResource, "net", "box"),
+	)
+
+	out, results, err := ApplyEntryMoves(
+		snap, dag, stateMovesLibs(),
+		[]EntryMoveSpec{moveSpec(t, "resource.old", "resource.new")},
+		EntryMoveStrict,
+	)
+	require.NoError(t, err)
+	require.Nil(t, out.FindScope("resource.old"))
+	require.NotNil(t, out.FindScope("resource.new"))
+	require.Len(t, results, 1)
+	require.Equal(t, "resource.old", results[0].From.String())
+	require.Equal(t, "resource.new", results[0].To.String())
+}
+
+func TestApplyEntryMovesRejectsCompositeCategoryMismatch(t *testing.T) {
+	t.Run("composite entry", func(t *testing.T) {
+		snap := moveSnapshot(
+			moveEntryWithBinding(t, "resource.old", true, "resource", "net", "box"),
+		)
+		dag := moveDAG(
+			moveCompositeNodeWithBinding("data-source.new", NodeDataSource, "net", "box"),
+		)
+		_, _, err := ApplyEntryMoves(
+			snap, dag, stateMovesLibs(),
+			[]EntryMoveSpec{moveSpec(t, "resource.old", "data-source.new")},
+			EntryMoveStrict,
+		)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "cannot move to data-source")
+	})
+
+	t.Run("composite scope", func(t *testing.T) {
+		snap := moveSnapshot()
+		snap.Scopes = []*state.Scope{{
+			Address:  "resource.old",
+			Category: "resource",
+			Binding:  &state.Binding{Alias: "net", LibraryPath: "example.com/net", Export: "box"},
+		}}
+		dag := moveDAG(
+			moveCompositeNodeWithBinding("data-source.new", NodeDataSource, "net", "box"),
+		)
+		_, _, err := ApplyEntryMoves(
+			snap, dag, stateMovesLibs(),
+			[]EntryMoveSpec{moveSpec(t, "resource.old", "data-source.new")},
+			EntryMoveStrict,
+		)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "cannot move to data-source")
+	})
+}
+
+func TestApplyEntryMovesChainedOuterPrefixAndInnerMove(t *testing.T) {
+	tests := []struct {
+		name  string
+		specs []EntryMoveSpec
+	}{
+		{
+			name: "outer prefix then inner destination move",
+			specs: []EntryMoveSpec{
+				moveSpec(t, "resource.a", "resource.b"),
+				moveSpec(t, "resource.b/resource.x", "resource.b/resource.y"),
+			},
+		},
+		{
+			name: "inner source move then outer prefix",
+			specs: []EntryMoveSpec{
+				moveSpec(t, "resource.a/resource.x", "resource.a/resource.y"),
+				moveSpec(t, "resource.a", "resource.b"),
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			snap := moveSnapshot(
+				moveEntryWithBinding(t, "resource.a", true, "resource", "net", "box"),
+				moveEntry(t, "resource.a/resource.x", false, "resource"),
+				moveEntry(t, "resource.a/resource.other", false, "resource"),
+			)
+			dag := moveDAG(
+				moveCompositeNodeWithBinding("resource.b", NodeResource, "net", "box"),
+				moveNode("resource.b/resource.y", NodeResource),
+				moveNode("resource.b/resource.other", NodeResource),
+			)
+
+			out, _, err := ApplyEntryMoves(
+				snap, dag, stateMovesLibs(), tt.specs, EntryMoveIdempotent,
+			)
+			require.NoError(t, err)
+			assert.ElementsMatch(t, []string{
+				"resource.b",
+				"resource.b/resource.y",
+				"resource.b/resource.other",
+			}, entryRefStrings(t, out))
+		})
+	}
+}
