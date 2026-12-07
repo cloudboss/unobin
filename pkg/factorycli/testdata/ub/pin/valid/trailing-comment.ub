@@ -1,0 +1,11 @@
+stack: {
+  factory: {
+    pin: {
+      supported-versions: [
+        { version: 'v1', content-revision: 'rev1' } # keep v1
+      ]
+    }
+  }
+  state: local { path: '.unobin/state' }
+  encryption: noop {}
+}

@@ -162,7 +162,7 @@ func renderPlanTree(out io.Writer, t *planTree, parent string, depth int, ascii 
 			i += n
 			continue
 		}
-		if !isChange(child.Decision) {
+		if !isPlanChange(child) {
 			i++
 			continue
 		}
@@ -282,7 +282,7 @@ func renderForEachGroup(
 	group := children[start:end]
 	var changing []*runtime.PlanStep
 	for _, g := range group {
-		if isChange(g.Decision) {
+		if isPlanChange(g) {
 			changing = append(changing, g)
 		}
 	}
@@ -338,7 +338,7 @@ func anyChangeRecursive(t *planTree, parent string) bool {
 			}
 			continue
 		}
-		if isChange(child.Decision) {
+		if isPlanChange(child) {
 			return true
 		}
 	}
@@ -378,10 +378,14 @@ func collectChangedLeaves(t *planTree, parent string, into *[]*runtime.PlanStep)
 			collectChangedLeaves(t, child.Address, into)
 			continue
 		}
-		if isChange(child.Decision) {
+		if isPlanChange(child) {
 			*into = append(*into, child)
 		}
 	}
+}
+
+func isPlanChange(step *runtime.PlanStep) bool {
+	return isChange(step.Decision) || len(step.AllowedDecisions) > 1
 }
 
 // relTo returns addr with the parent prefix removed. Top-level steps

@@ -1,0 +1,8 @@
+stack: {
+  locals: {
+    workers: 4
+  }
+  parallelism: local.workers
+  state: local { path: '.unobin/state' }
+  encryption: noop {}
+}

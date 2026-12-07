@@ -251,7 +251,13 @@ func renderInputsTemplate(out io.Writer, parsed *parsedFactory) error {
 			return err
 		}
 		if input.description != "" {
-			fmt.Fprintf(out, "# %s\n", input.description)
+			for line := range strings.SplitSeq(strings.TrimSuffix(input.description, "\n"), "\n") {
+				if line == "" {
+					fmt.Fprintln(out, "#")
+				} else {
+					fmt.Fprintf(out, "# %s\n", line)
+				}
+			}
 		}
 		fmt.Fprintf(out, "%s: %s  # type: %s\n",
 			input.name,
@@ -274,9 +280,9 @@ func placeholderForType(e lang.Expr) string {
 		case "boolean":
 			return "false"
 		}
-	case *lang.TypeList:
+	case *lang.TypeList, *lang.TypeTuple:
 		return "[]"
-	case *lang.TypeMap, *lang.TypeObject:
+	case *lang.TypeMap, *lang.TypeObject, *lang.TypeLibraryConfig:
 		return "{}"
 	case *lang.Ident:
 		switch v.Name {
@@ -290,9 +296,9 @@ func placeholderForType(e lang.Expr) string {
 	case *lang.Call:
 		if v.Callee != nil {
 			switch v.Callee.Name {
-			case "list":
+			case "list", "tuple":
 				return "[]"
-			case "map":
+			case "map", "object", "library-config":
 				return "{}"
 			}
 		}

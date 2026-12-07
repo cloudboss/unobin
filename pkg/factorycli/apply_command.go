@@ -172,6 +172,12 @@ func prepareApplyCommand(
 	if err != nil {
 		return nil, runtime.NewApplyFailure(runtime.ApplyFailureSetup, err)
 	}
+	if parallelismOverride < 0 {
+		return nil, runtime.NewApplyFailure(
+			runtime.ApplyFailureSetup,
+			fmt.Errorf("--parallelism must be positive, got %d", parallelismOverride),
+		)
+	}
 	parallelism := plan.Parallelism
 	if parallelismOverride > 0 {
 		parallelism = parallelismOverride

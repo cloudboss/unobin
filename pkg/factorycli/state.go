@@ -660,7 +660,7 @@ func newStateListCmd(info Info) *cobra.Command {
 			}
 			var snapshot *state.Snapshot
 			if revision != nil {
-				snapshot, err = metadata.Store.Current()
+				snapshot, err = metadata.Store.Get(*revision)
 				if err != nil {
 					return commandResultFailure(cmd, format, collector.Diagnostics(), err)
 				}
@@ -775,7 +775,7 @@ func newStateShowCmd(info Info) *cobra.Command {
 					cmd, format, collector.Diagnostics(), state.ErrNoCurrent,
 				)
 			}
-			snap, err := metadata.Store.Current()
+			snap, err := metadata.Store.Get(*revision)
 			if err != nil {
 				return commandResultFailure(cmd, format, collector.Diagnostics(), err)
 			}

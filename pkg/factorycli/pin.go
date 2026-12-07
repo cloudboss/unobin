@@ -235,10 +235,10 @@ func fillPinBlock(
 ) ([]byte, string, error) {
 	var b strings.Builder
 	if libraryPath != "" && findField(pinObj, "library-path") == nil {
-		fmt.Fprintf(&b, "library-path: '%s'\n", libraryPath)
+		fmt.Fprintf(&b, "library-path: %s\n", lang.Render(libraryPath))
 	}
-	fmt.Fprintf(&b, "supported-versions: [\n{ version: '%s', content-revision: '%s' },\n]\n",
-		version, revision)
+	fmt.Fprintf(&b, "supported-versions: [\n{ version: %s, content-revision: %s },\n]\n",
+		lang.Render(version), lang.Render(revision))
 	out, err := spliceIntoBlock(src, pinObj, b.String(), "pin block")
 	if err != nil {
 		return nil, "", err
@@ -297,11 +297,58 @@ func appendVersionEntry(
 	for prev > openIdx && isBlank(src[prev]) {
 		prev--
 	}
-	insert := fmt.Sprintf("\n{ version: '%s', content-revision: '%s' },", version, revision)
-	if src[prev] != '[' && src[prev] != ',' {
-		insert = "," + insert
+	lastCode := lastNonCommentByte(src, openIdx, closeIdx)
+	entry := fmt.Sprintf("\n{ version: %s, content-revision: %s },",
+		lang.Render(version), lang.Render(revision))
+	if lastCode > openIdx && src[lastCode] != ',' {
+		// Insert the missing comma on the last code token before any trailing
+		// comment so the comma is not swallowed by a `#` comment.
+		out := make([]byte, 0, len(src)+1+len(entry))
+		out = append(out, src[:lastCode+1]...)
+		out = append(out, ',')
+		out = append(out, src[lastCode+1:prev+1]...)
+		out = append(out, entry...)
+		out = append(out, src[prev+1:]...)
+		return out, pinActionAppendedEntry, nil
 	}
-	return spliceBefore(src, prev+1, insert), pinActionAppendedEntry, nil
+	return spliceBefore(src, prev+1, entry), pinActionAppendedEntry, nil
+}
+
+// lastNonCommentByte returns the index of the last non-blank byte inside
+// src[openIdx+1:closeIdx] that is outside `#` line comments, or openIdx
+// when no such byte exists.
+func lastNonCommentByte(src []byte, openIdx, closeIdx int) int {
+	last := openIdx
+	for i := openIdx + 1; i < closeIdx; {
+		switch src[i] {
+		case ' ', '\t', '\r', '\n':
+			i++
+		case '#':
+			for i < closeIdx && src[i] != '\n' {
+				i++
+			}
+		case '\'':
+			last = i
+			i++
+			for i < closeIdx && src[i] != '\'' {
+				if src[i] == '\\' && i+1 < closeIdx {
+					last = i + 1
+					i += 2
+					continue
+				}
+				last = i
+				i++
+			}
+			if i < closeIdx {
+				last = i
+				i++
+			}
+		default:
+			last = i
+			i++
+		}
+	}
+	return last
 }
 
 // entryMatches reports whether el is an object literal whose `version`
@@ -416,10 +463,10 @@ func renderPinBlock(libraryPath, version, revision string) string {
 	var b strings.Builder
 	b.WriteString("pin: {\n")
 	if libraryPath != "" {
-		fmt.Fprintf(&b, "library-path: '%s'\n", libraryPath)
+		fmt.Fprintf(&b, "library-path: %s\n", lang.Render(libraryPath))
 	}
-	fmt.Fprintf(&b, "supported-versions: [\n{ version: '%s', content-revision: '%s' },\n]\n",
-		version, revision)
+	fmt.Fprintf(&b, "supported-versions: [\n{ version: %s, content-revision: %s },\n]\n",
+		lang.Render(version), lang.Render(revision))
 	b.WriteString("}\n")
 	return b.String()
 }

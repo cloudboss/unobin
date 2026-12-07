@@ -1060,6 +1060,9 @@ func doPlanWithFormat(
 	if err != nil {
 		return fail(err)
 	}
+	if parallelismOverride < 0 {
+		return fail(fmt.Errorf("--parallelism must be positive, got %d", parallelismOverride))
+	}
 	parallelism, err := loadParallelism(config, configPath)
 	if err != nil {
 		return fail(err)
@@ -1293,7 +1296,7 @@ func loadParallelism(config *parsedStack, path string) (int, error) {
 	if stack == nil || stack.Parallelism == nil {
 		return 0, nil
 	}
-	val, err := runtime.Eval(stack.Parallelism, &runtime.EvalContext{})
+	val, err := runtime.Eval(stack.Parallelism, stackEvalContext(config))
 	if err != nil {
 		return 0, diagnostic.Context(fmt.Sprintf(
 			"stack file %s: parallelism", path,
