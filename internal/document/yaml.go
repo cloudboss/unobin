@@ -207,8 +207,14 @@ func yamlNodeError(node *yaml.Node, message string) error {
 	return fmt.Errorf("line %d, column %d: %s", node.Line, node.Column, message)
 }
 
+type activeYAMLContainer struct {
+	isSlice bool
+	ptr     uintptr
+	length  int
+}
+
 func EncodeYAML(value any) (string, error) {
-	node, err := encodeYAMLNode(value, 0, &yamlBudget{}, map[uintptr]bool{})
+	node, err := encodeYAMLNode(value, 0, &yamlBudget{}, map[activeYAMLContainer]bool{})
 	if err != nil {
 		return "", err
 	}
@@ -227,9 +233,12 @@ func EncodeYAML(value any) (string, error) {
 	return out.String(), nil
 }
 
-func encodeYAMLNode(value any, depth int, budget *yamlBudget, active map[uintptr]bool) (
-	*yaml.Node, error,
-) {
+func encodeYAMLNode(
+	value any,
+	depth int,
+	budget *yamlBudget,
+	active map[activeYAMLContainer]bool,
+) (*yaml.Node, error) {
 	if err := budget.take(depth, 0); err != nil {
 		return nil, err
 	}
@@ -256,12 +265,31 @@ func encodeYAMLNode(value any, depth int, budget *yamlBudget, active map[uintptr
 		budget.bytes += len(v)
 		node.Tag, node.Value = "!!str", v
 	case map[string]any, []any:
-		pointer := reflect.ValueOf(v).Pointer()
-		if active[pointer] {
-			return nil, errors.New("YAML values must not contain cycles")
+		var key activeYAMLContainer
+		track := false
+		switch c := v.(type) {
+		case map[string]any:
+			if len(c) > 0 {
+				key = activeYAMLContainer{ptr: reflect.ValueOf(c).Pointer()}
+				track = true
+			}
+		case []any:
+			if len(c) > 0 {
+				key = activeYAMLContainer{
+					isSlice: true,
+					ptr:     reflect.ValueOf(c).Pointer(),
+					length:  len(c),
+				}
+				track = true
+			}
 		}
-		active[pointer] = true
-		defer delete(active, pointer)
+		if track {
+			if active[key] {
+				return nil, errors.New("YAML values must not contain cycles")
+			}
+			active[key] = true
+			defer delete(active, key)
+		}
 		if values, ok := v.(map[string]any); ok {
 			node.Kind, node.Tag = yaml.MappingNode, "!!map"
 			keys := make([]string, 0, len(values))

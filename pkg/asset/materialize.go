@@ -65,7 +65,8 @@ func (c *Cache) materialize(finalDir string, reference *Reference) error {
 		return fmt.Errorf("asset %s: finalize temporary cache: %w",
 			DisplayReference(reference.Token), err)
 	}
-	if err := os.Rename(tempDir, finalDir); err == nil {
+	renameErr := os.Rename(tempDir, finalDir)
+	if renameErr == nil {
 		renamed = true
 		return nil
 	}
@@ -77,8 +78,8 @@ func (c *Cache) materialize(finalDir string, reference *Reference) error {
 	if _, err := readCompletion(finalDir, parsed); err == nil {
 		return nil
 	}
-	return fmt.Errorf("asset %s: publish cache entry: destination already exists",
-		DisplayReference(reference.Token))
+	return fmt.Errorf("asset %s: publish cache entry: %w",
+		DisplayReference(reference.Token), renameErr)
 }
 
 func (c *Cache) writePayload(tempDir string, reference *Reference) (string, error) {

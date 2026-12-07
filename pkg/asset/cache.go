@@ -255,6 +255,10 @@ func readCompletedValue(
 	}
 	switch marker.ReferenceKind {
 	case ReferenceKindPath:
+		if marker.Payload != "tree" && !strings.HasPrefix(marker.Payload, "file/") {
+			return nil, fmt.Errorf(
+				"invalid payload %q for path reference", marker.Payload)
+		}
 		if marker.Payload == "tree" {
 			if !info.IsDir() {
 				return nil, fmt.Errorf("tree payload is not a directory")
@@ -276,6 +280,10 @@ func readCompletedValue(
 		}
 		return payloadPath, nil
 	case ReferenceKindContent:
+		if marker.Payload != "content.bin" && marker.Payload != "content.zip" {
+			return nil, fmt.Errorf(
+				"invalid payload %q for content reference", marker.Payload)
+		}
 		if !info.Mode().IsRegular() {
 			return nil, fmt.Errorf("content payload is not a regular file")
 		}

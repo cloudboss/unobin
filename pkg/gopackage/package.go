@@ -64,13 +64,18 @@ func CurrentContext() (Context, error) {
 		return Context{}, err
 	}
 	toolFlags := map[string]bool{}
-	for _, flag := range flags {
+	for i := 0; i < len(flags); i++ {
+		flag := flags[i]
 		name, value, hasValue := strings.Cut(strings.TrimPrefix(flag, "-"), "=")
 		name = strings.TrimPrefix(name, "-")
 		switch name {
 		case "tags":
 			if !hasValue {
-				return Context{}, fmt.Errorf("GOFLAGS: tags requires a value")
+				if i+1 >= len(flags) {
+					return Context{}, fmt.Errorf("GOFLAGS: tags requires a value")
+				}
+				i++
+				value = flags[i]
 			}
 			context.Build.BuildTags = strings.Fields(strings.ReplaceAll(value, ",", " "))
 		case "race", "msan", "asan":
@@ -83,6 +88,13 @@ func CurrentContext() (Context, error) {
 			}
 			toolFlags[name] = enabled
 		case "compiler":
+			if !hasValue {
+				if i+1 >= len(flags) {
+					return Context{}, fmt.Errorf("GOFLAGS: compiler requires a value")
+				}
+				i++
+				value = flags[i]
+			}
 			context.Build.Compiler = value
 		}
 	}
@@ -195,23 +207,44 @@ func envOr(name, fallback string) string {
 
 func splitGoFlags(flags string) ([]string, error) {
 	var out []string
-	for flags = strings.TrimSpace(flags); flags != ""; flags = strings.TrimSpace(flags) {
-		if quote := flags[0]; quote == '\'' || quote == '"' {
-			end := strings.IndexByte(flags[1:], quote)
-			if end < 0 {
-				return nil, fmt.Errorf("GOFLAGS: unterminated quote")
+	var cur strings.Builder
+	var quote byte
+	inToken := false
+	for i := 0; i < len(flags); i++ {
+		c := flags[i]
+		if quote != 0 {
+			if c == quote {
+				quote = 0
+				continue
 			}
-			out = append(out, flags[1:end+1])
-			flags = flags[end+2:]
+			if quote == '"' && c == '\\' && i+1 < len(flags) {
+				i++
+				cur.WriteByte(flags[i])
+				continue
+			}
+			cur.WriteByte(c)
 			continue
 		}
-		end := strings.IndexAny(flags, " \t\n\r")
-		if end < 0 {
-			out = append(out, flags)
-			break
+		switch c {
+		case ' ', '\t', '\n', '\r':
+			if inToken {
+				out = append(out, cur.String())
+				cur.Reset()
+				inToken = false
+			}
+		case '\'', '"':
+			quote = c
+			inToken = true
+		default:
+			inToken = true
+			cur.WriteByte(c)
 		}
-		out = append(out, flags[:end])
-		flags = flags[end:]
+	}
+	if quote != 0 {
+		return nil, fmt.Errorf("GOFLAGS: unterminated quote")
+	}
+	if inToken {
+		out = append(out, cur.String())
 	}
 	return out, nil
 }
