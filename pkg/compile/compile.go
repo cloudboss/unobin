@@ -15,7 +15,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	goruntime "runtime"
-	"slices"
 	"strings"
 
 	"github.com/cloudboss/unobin/pkg/check"
@@ -441,17 +440,17 @@ func run(opts Options, resultOut **Result) error {
 		}
 		schema := libs[res.LocalAlias].Schema
 		goSchemas[res.LocalAlias] = schema
-		if c := constraintsFromSchema(schema); len(c) > 0 {
+		if c := program.ConstraintsFromSchema(schema); len(c) > 0 {
 			goConstraints[res.LocalAlias] = c
 		}
-		if d := defaultsFromSchema(schema); len(d) > 0 {
+		if d := program.DefaultsFromSchema(schema); len(d) > 0 {
 			goDefaults[res.LocalAlias] = d
 		}
 	}
 	// Embed only the specs for types the factory declares; a node hits
 	// the rules and defaults for its own type alone, so an imported
 	// library's other types are dead weight in the generated code.
-	used := usedSyntaxLibraryTypes(sf.Factory.Body)
+	used := program.UsedSyntaxLibraryTypes(sf.Factory.Body)
 	pruneUnusedSpecs(goConstraints, used)
 	pruneUnusedSpecs(goDefaults, used)
 	pruneUnusedSchemas(goSchemas, used)
@@ -1199,73 +1198,6 @@ func absReplacePath(root, path string) (string, error) {
 	return filepath.Abs(path)
 }
 
-// constraintsFromSchema flattens a Go library's per-type constraints into
-// one map keyed by "<kind>.<type>", the form codegen embeds and the plan
-// looks up. Returns nil when no type in the library declares a constraint.
-func constraintsFromSchema(schema *ubruntime.LibrarySchema) map[string][]lang.ConstraintSpec {
-	return typeSpecsFromSchema(schema, func(ts *ubruntime.TypeSchema) []lang.ConstraintSpec {
-		return ts.Constraints
-	})
-}
-
-// defaultsFromSchema flattens a Go library's per-type declared defaults
-// the same way constraintsFromSchema flattens constraints.
-func defaultsFromSchema(schema *ubruntime.LibrarySchema) map[string][]lang.DefaultSpec {
-	return typeSpecsFromSchema(schema, func(ts *ubruntime.TypeSchema) []lang.DefaultSpec {
-		return ts.Defaults
-	})
-}
-
-// typeSpecsFromSchema flattens one kind of per-type spec into a map
-// keyed by "<kind>.<type>". Returns nil when no type declares any.
-func typeSpecsFromSchema[T any](
-	schema *ubruntime.LibrarySchema, pick func(*ubruntime.TypeSchema) []T,
-) map[string][]T {
-	if schema == nil {
-		return nil
-	}
-	out := map[string][]T{}
-	add := func(kind ubruntime.NodeKind, types map[string]*ubruntime.TypeSchema) {
-		for typ, ts := range types {
-			if specs := pick(ts); len(specs) > 0 {
-				out[string(kind)+"."+typ] = specs
-			}
-		}
-	}
-	add(ubruntime.NodeResource, schema.Resources)
-	add(ubruntime.NodeDataSource, schema.DataSources)
-	add(ubruntime.NodeAction, schema.Actions)
-	if len(out) == 0 {
-		return nil
-	}
-	return out
-}
-
-func usedSyntaxLibraryTypes(body syntax.FactoryBody) map[string]map[string]bool {
-	used := map[string]map[string]bool{}
-	add := func(kind string, decls []syntax.NodeDecl) {
-		for _, decl := range decls {
-			addUsedLibraryType(
-				used,
-				decl.Selector.Alias.Name,
-				kind,
-				decl.Selector.Export.Name,
-			)
-		}
-	}
-	add("resource", body.Resources)
-	add(string(ubruntime.NodeDataSource), body.Data)
-	add("action", body.Actions)
-	return used
-}
-
-func addUsedLibraryType(used map[string]map[string]bool, alias, kind, export string) {
-	if used[alias] == nil {
-		used[alias] = map[string]bool{}
-	}
-	used[alias][kind+"."+export] = true
-}
-
 // pruneUnusedSpecs removes, per alias, the spec entries whose
 // "<kind>.<type>" key the factory does not declare, and removes an alias
 // left with no entries.
@@ -1273,29 +1205,12 @@ func pruneUnusedSpecs[T any](
 	specs map[string]map[string][]T, used map[string]map[string]bool,
 ) {
 	for alias, byType := range specs {
-		if kept := keepUsedTypes(byType, used[alias]); kept != nil {
+		if kept := program.KeepUsedTypes(byType, used[alias]); kept != nil {
 			specs[alias] = kept
 		} else {
 			delete(specs, alias)
 		}
 	}
-}
-
-// keepUsedTypes returns the entries of m whose "<kind>.<type>" key is in
-// used, or nil when none remain. Nil mirrors how typeSpecsFromSchema
-// reports an empty result, so the codegen input stays absent rather than
-// an empty map.
-func keepUsedTypes[T any](m map[string][]T, used map[string]bool) map[string][]T {
-	out := map[string][]T{}
-	for key, specs := range m {
-		if used[key] {
-			out[key] = specs
-		}
-	}
-	if len(out) == 0 {
-		return nil
-	}
-	return out
 }
 
 func schemaOnlyLibraryConfigSchemas(
@@ -1328,48 +1243,12 @@ func pruneUnusedSchemas(
 	used map[string]map[string]bool,
 ) {
 	for alias, schema := range schemas {
-		if kept := keepUsedSchema(schema, used[alias]); kept != nil {
+		if kept := program.KeepUsedSchema(schema, used[alias]); kept != nil {
 			schemas[alias] = kept
 		} else {
 			delete(schemas, alias)
 		}
 	}
-}
-
-func keepUsedSchema(
-	schema *ubruntime.LibrarySchema,
-	used map[string]bool,
-) *ubruntime.LibrarySchema {
-	if schema == nil {
-		return nil
-	}
-	out := &ubruntime.LibrarySchema{
-		Resources:   program.RuntimeTypeSchemas(schema.Resources, used, ubruntime.NodeResource),
-		DataSources: program.RuntimeTypeSchemas(schema.DataSources, used, ubruntime.NodeDataSource),
-		Actions:     program.RuntimeTypeSchemas(schema.Actions, used, ubruntime.NodeAction),
-	}
-	copyConfigurationSchema(out, schema)
-	if len(out.Resources)+len(out.DataSources)+len(out.Actions) == 0 &&
-		!out.HasConfiguration {
-		return nil
-	}
-	return out
-}
-
-func copyConfigurationSchema(dst, src *ubruntime.LibrarySchema) {
-	if src == nil || !src.HasConfiguration {
-		return
-	}
-	dst.HasConfiguration = src.HasConfiguration
-	dst.Configuration = maps.Clone(src.Configuration)
-	dst.ConfigurationFields = slices.Clone(src.ConfigurationFields)
-	dst.ConfigurationDefaults = slices.Clone(src.ConfigurationDefaults)
-	dst.ConfigurationConstraints = slices.Clone(src.ConfigurationConstraints)
-	dst.ConfigurationNonpersistentPaths = slices.Clone(src.ConfigurationNonpersistentPaths)
-	dst.ConfigurationIdentity = src.ConfigurationIdentity
-	dst.ConfigurationDigest = src.ConfigurationDigest
-	dst.ConfigurationOpen = src.ConfigurationOpen
-	dst.ConfigurationEmpty = src.ConfigurationEmpty
 }
 
 // ReadGoSchema reads a fetched Go library's source from sourcePath

@@ -42,9 +42,23 @@ func TestLibrarySpecRetainsRuntimeMetadata(t *testing.T) {
 		{name: "empty configuration", spec: LibrarySpec{Schema: &runtime.LibrarySchema{
 			ConfigurationEmpty: true,
 		}}},
+		{name: "open configuration", spec: LibrarySpec{Schema: &runtime.LibrarySchema{
+			ConfigurationOpen: true,
+		}}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			require.Equal(t, test.empty, test.spec.Empty())
 		})
 	}
+}
+
+func TestKeepUsedSchemaPreservesConfigurationOpen(t *testing.T) {
+	src := &runtime.LibrarySchema{
+		HasConfiguration:  true,
+		ConfigurationOpen: true,
+	}
+	kept := KeepUsedSchema(src, nil)
+	require.NotNil(t, kept)
+	require.True(t, kept.HasConfiguration)
+	require.True(t, kept.ConfigurationOpen)
 }

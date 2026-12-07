@@ -5,14 +5,12 @@ import (
 	"fmt"
 	"maps"
 	"os"
-	"slices"
 
 	"github.com/cloudboss/unobin/pkg/asset"
 	"github.com/cloudboss/unobin/pkg/codegen"
 	"github.com/cloudboss/unobin/pkg/deps"
 	"github.com/cloudboss/unobin/pkg/diagnostic"
 	"github.com/cloudboss/unobin/pkg/golibrary"
-	"github.com/cloudboss/unobin/pkg/lang"
 	"github.com/cloudboss/unobin/pkg/lang/syntax"
 	"github.com/cloudboss/unobin/pkg/program"
 	"github.com/cloudboss/unobin/pkg/resolve"
@@ -323,7 +321,7 @@ func (v *importVisitor) buildCompiledComposites(
 		if set != nil {
 			composite.data.AssetSetID = set.ID
 		}
-		bodyUsed := usedSyntaxLibraryTypes(entry.SyntaxBody)
+		bodyUsed := program.UsedSyntaxLibraryTypes(entry.SyntaxBody)
 		for _, res := range resols {
 			switch res.Kind {
 			case resolve.ResolutionGo:
@@ -369,21 +367,22 @@ func (v *importVisitor) addCompiledGoImport(
 	reportSchemaWarnings(v.reporter, res.LocalAlias, warnings)
 	composite.data.Libraries[res.LocalAlias] = &runtime.Library{Schema: schema}
 	specs := program.LibrarySpec{
-		Constraints: constraintsFromSchema(schema), Defaults: defaultsFromSchema(schema),
-		Schema: schema,
+		Constraints: program.ConstraintsFromSchema(schema),
+		Defaults:    program.DefaultsFromSchema(schema),
+		Schema:      schema,
 	}
 	if specs.Empty() {
 		return nil
 	}
 	used := bodyUsed[res.LocalAlias]
-	specs.Constraints = keepUsedTypes(specs.Constraints, used)
-	specs.Defaults = keepUsedTypes(specs.Defaults, used)
-	specs.Schema = keepUsedSchema(schema, used)
+	specs.Constraints = program.KeepUsedTypes(specs.Constraints, used)
+	specs.Defaults = program.KeepUsedTypes(specs.Defaults, used)
+	specs.Schema = program.KeepUsedSchema(schema, used)
 	if !specs.Empty() {
 		if composite.goSpecs == nil {
 			composite.goSpecs = map[string]program.LibrarySpec{}
 		}
-		composite.goSpecs[res.Path] = specs
+		mergeGoLibrarySpecs(composite.goSpecs, res.Path, specs)
 	}
 	return nil
 }
@@ -485,7 +484,7 @@ func mergeLibrarySchema(
 	dst.Resources = mergeTypeSchemaMap(dst.Resources, src.Resources)
 	dst.DataSources = mergeTypeSchemaMap(dst.DataSources, src.DataSources)
 	dst.Actions = mergeTypeSchemaMap(dst.Actions, src.Actions)
-	copyConfigurationSchema(dst, src)
+	program.CopyConfigurationSchema(dst, src)
 	return dst
 }
 
@@ -501,113 +500,4 @@ func mergeTypeSchemaMap(
 	}
 	maps.Copy(dst, src)
 	return dst
-}
-
-func constraintsFromSchema(schema *runtime.LibrarySchema) map[string][]lang.ConstraintSpec {
-	return typeSpecsFromSchema(schema, func(ts *runtime.TypeSchema) []lang.ConstraintSpec {
-		return ts.Constraints
-	})
-}
-
-func defaultsFromSchema(schema *runtime.LibrarySchema) map[string][]lang.DefaultSpec {
-	return typeSpecsFromSchema(schema, func(ts *runtime.TypeSchema) []lang.DefaultSpec {
-		return ts.Defaults
-	})
-}
-
-func typeSpecsFromSchema[T any](
-	schema *runtime.LibrarySchema,
-	pick func(*runtime.TypeSchema) []T,
-) map[string][]T {
-	if schema == nil {
-		return nil
-	}
-	out := map[string][]T{}
-	add := func(kind runtime.NodeKind, types map[string]*runtime.TypeSchema) {
-		for typ, ts := range types {
-			if specs := pick(ts); len(specs) > 0 {
-				out[string(kind)+"."+typ] = specs
-			}
-		}
-	}
-	add(runtime.NodeResource, schema.Resources)
-	add(runtime.NodeDataSource, schema.DataSources)
-	add(runtime.NodeAction, schema.Actions)
-	if len(out) == 0 {
-		return nil
-	}
-	return out
-}
-
-func usedSyntaxLibraryTypes(body syntax.FactoryBody) map[string]map[string]bool {
-	used := map[string]map[string]bool{}
-	add := func(kind string, decls []syntax.NodeDecl) {
-		for _, decl := range decls {
-			addUsedLibraryType(
-				used,
-				decl.Selector.Alias.Name,
-				kind,
-				decl.Selector.Export.Name,
-			)
-		}
-	}
-	add("resource", body.Resources)
-	add(string(runtime.NodeDataSource), body.Data)
-	add("action", body.Actions)
-	return used
-}
-
-func addUsedLibraryType(used map[string]map[string]bool, alias, kind, export string) {
-	if used[alias] == nil {
-		used[alias] = map[string]bool{}
-	}
-	used[alias][kind+"."+export] = true
-}
-
-func keepUsedTypes[T any](m map[string][]T, used map[string]bool) map[string][]T {
-	out := map[string][]T{}
-	for key, specs := range m {
-		if used[key] {
-			out[key] = specs
-		}
-	}
-	if len(out) == 0 {
-		return nil
-	}
-	return out
-}
-
-func keepUsedSchema(
-	schema *runtime.LibrarySchema,
-	used map[string]bool,
-) *runtime.LibrarySchema {
-	if schema == nil {
-		return nil
-	}
-	out := &runtime.LibrarySchema{
-		Resources:   program.RuntimeTypeSchemas(schema.Resources, used, runtime.NodeResource),
-		DataSources: program.RuntimeTypeSchemas(schema.DataSources, used, runtime.NodeDataSource),
-		Actions:     program.RuntimeTypeSchemas(schema.Actions, used, runtime.NodeAction),
-	}
-	copyConfigurationSchema(out, schema)
-	if len(out.Resources)+len(out.DataSources)+len(out.Actions) == 0 &&
-		!out.HasConfiguration {
-		return nil
-	}
-	return out
-}
-
-func copyConfigurationSchema(dst, src *runtime.LibrarySchema) {
-	if src == nil || !src.HasConfiguration {
-		return
-	}
-	dst.HasConfiguration = src.HasConfiguration
-	dst.Configuration = maps.Clone(src.Configuration)
-	dst.ConfigurationFields = slices.Clone(src.ConfigurationFields)
-	dst.ConfigurationDefaults = slices.Clone(src.ConfigurationDefaults)
-	dst.ConfigurationConstraints = slices.Clone(src.ConfigurationConstraints)
-	dst.ConfigurationNonpersistentPaths = slices.Clone(src.ConfigurationNonpersistentPaths)
-	dst.ConfigurationIdentity = src.ConfigurationIdentity
-	dst.ConfigurationDigest = src.ConfigurationDigest
-	dst.ConfigurationEmpty = src.ConfigurationEmpty
 }

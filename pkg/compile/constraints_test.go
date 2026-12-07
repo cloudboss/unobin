@@ -8,6 +8,7 @@ import (
 	"github.com/cloudboss/unobin/internal/ubtest"
 	"github.com/cloudboss/unobin/pkg/lang"
 	"github.com/cloudboss/unobin/pkg/lang/syntax"
+	"github.com/cloudboss/unobin/pkg/program"
 	ubruntime "github.com/cloudboss/unobin/pkg/runtime"
 )
 
@@ -28,7 +29,7 @@ func TestConstraintsFromSchema(t *testing.T) {
 			"run": {}, // no constraints: omitted
 		},
 	}
-	got := constraintsFromSchema(schema)
+	got := program.ConstraintsFromSchema(schema)
 	require.Equal(t, map[string][]lang.ConstraintSpec{
 		"resource.vpc":    {{Kind: "exactly-one-of", Fields: []string{"cidr-block", "cidr-blocks"}}},
 		"data-source.ami": {{Kind: "predicate", When: "true", Require: "(input.owner != null)"}},
@@ -36,8 +37,8 @@ func TestConstraintsFromSchema(t *testing.T) {
 }
 
 func TestConstraintsFromSchemaEmpty(t *testing.T) {
-	require.Nil(t, constraintsFromSchema(nil))
-	require.Nil(t, constraintsFromSchema(&ubruntime.LibrarySchema{}))
+	require.Nil(t, program.ConstraintsFromSchema(nil))
+	require.Nil(t, program.ConstraintsFromSchema(&ubruntime.LibrarySchema{}))
 }
 
 func TestUsedSyntaxLibraryTypes(t *testing.T) {
@@ -47,7 +48,7 @@ func TestUsedSyntaxLibraryTypes(t *testing.T) {
 	require.Equal(t, map[string]map[string]bool{
 		"aws":  {"resource.vpc": true, "resource.subnet": true, "data-source.ami": true},
 		"core": {"action.command": true},
-	}, usedSyntaxLibraryTypes(f.Factory.Body))
+	}, program.UsedSyntaxLibraryTypes(f.Factory.Body))
 }
 
 func TestPruneUnusedSpecs(t *testing.T) {
@@ -79,7 +80,7 @@ func TestKeepUsedTypes(t *testing.T) {
 	}
 	require.Equal(t, map[string][]lang.ConstraintSpec{
 		"resource.vpc": {{Kind: "exactly-one-of"}},
-	}, keepUsedTypes(m, map[string]bool{"resource.vpc": true}))
-	require.Nil(t, keepUsedTypes(m, map[string]bool{"resource.absent": true}))
-	require.Nil(t, keepUsedTypes(m, nil))
+	}, program.KeepUsedTypes(m, map[string]bool{"resource.vpc": true}))
+	require.Nil(t, program.KeepUsedTypes(m, map[string]bool{"resource.absent": true}))
+	require.Nil(t, program.KeepUsedTypes(m, nil))
 }
