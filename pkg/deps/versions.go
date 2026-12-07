@@ -67,7 +67,7 @@ func ResolveVersion(dep Dependency, query string, tags []string) (string, error)
 	if !semver.IsValid(query) {
 		return "", fmt.Errorf("%s: %q is not a version", dep, query)
 	}
-	if semver.Canonical(query) == query {
+	if isExactSemver(query) {
 		for _, v := range available {
 			if v == query {
 				return v, nil
@@ -92,7 +92,7 @@ func VersionCandidates(dep Dependency, query string, tags []string) ([]string, e
 	if err != nil {
 		return nil, err
 	}
-	if query != "" && semver.Canonical(query) == strings.TrimSuffix(query, semver.Build(query)) {
+	if query != "" && isExactSemver(query) {
 		return []string{version}, nil
 	}
 	available := Versions(dep, tags)
@@ -106,4 +106,8 @@ func VersionCandidates(dep Dependency, query string, tags []string) ([]string, e
 	candidates = slices.Compact(candidates)
 	slices.Reverse(candidates)
 	return candidates, nil
+}
+
+func isExactSemver(query string) bool {
+	return semver.Canonical(query) == strings.TrimSuffix(query, semver.Build(query))
 }

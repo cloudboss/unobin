@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"github.com/cloudboss/unobin/pkg/compile"
+	"github.com/cloudboss/unobin/pkg/deps"
 	"github.com/cloudboss/unobin/pkg/diagnostic"
 	"github.com/cloudboss/unobin/pkg/lang/syntax"
 	"github.com/cloudboss/unobin/pkg/resolve"
@@ -160,6 +161,21 @@ func parseAndValidateSource(path string) (*syntax.File, error) {
 	}
 	if errs := syntax.ValidateFile(file); errs.Len() > 0 {
 		return nil, errs.Err()
+	}
+	dirFS := os.DirFS(filepath.Dir(path))
+	switch file.Kind {
+	case syntax.FileProject:
+		if filepath.Base(path) == deps.ProjectFileName {
+			if _, err := deps.ReadProject(dirFS); err != nil {
+				return nil, err
+			}
+		}
+	case syntax.FileProjectLock:
+		if filepath.Base(path) == deps.ProjectLockFileName {
+			if _, err := deps.ReadProjectLock(dirFS); err != nil {
+				return nil, err
+			}
+		}
 	}
 	return file, nil
 }

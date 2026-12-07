@@ -42,14 +42,14 @@ func ubProjectHashPaths(fsys fs.FS) ([]string, error) {
 		if p == "." {
 			return nil
 		}
-		if d.Type()&fs.ModeSymlink != 0 {
-			return fmt.Errorf("%s: symlink is not supported", p)
-		}
 		if hiddenPath(p) {
 			if d.IsDir() {
 				return fs.SkipDir
 			}
 			return nil
+		}
+		if d.Type()&fs.ModeSymlink != 0 {
+			return fmt.Errorf("%s: symlink is not supported", p)
 		}
 		if d.IsDir() {
 			marker, err := projectmarker.Classify(fsys, p)

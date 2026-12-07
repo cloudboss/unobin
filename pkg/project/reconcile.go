@@ -23,7 +23,7 @@ func reconcileProject(
 	if err != nil {
 		return err
 	}
-	reachable, err := reachableRequirements(direct, m.Replace, resolver)
+	reachable, err := reachableRequirements(direct, m.Requires, m.Replace, resolver)
 	if err != nil {
 		return err
 	}
@@ -120,6 +120,7 @@ func directRequirementsForImports(
 
 func reachableRequirements(
 	direct map[deps.Dependency]string,
+	existing map[deps.Dependency]deps.Requirement,
 	replace map[deps.Dependency]string,
 	resolver resolve.Resolver,
 ) (map[deps.Dependency]bool, error) {
@@ -130,15 +131,29 @@ func reachableRequirements(
 	for dep, version := range direct {
 		project.SetRequire(dep, version, false)
 	}
-	selection, err := deps.Resolve(project, deps.NewFetcher(resolver))
-	if err != nil {
-		return nil, err
+	for {
+		chosen, err := deps.Resolve(project, deps.NewFetcher(resolver))
+		if err != nil {
+			return nil, err
+		}
+		added := false
+		for dep := range chosen {
+			if _, ok := project.Requires[dep]; ok {
+				continue
+			}
+			if req, ok := existing[dep]; ok {
+				project.SetRequire(dep, req.Version, true)
+				added = true
+			}
+		}
+		if !added {
+			reachable := map[deps.Dependency]bool{}
+			for dep := range chosen {
+				reachable[dep] = true
+			}
+			return reachable, nil
+		}
 	}
-	reachable := map[deps.Dependency]bool{}
-	for dep := range selection {
-		reachable[dep] = true
-	}
-	return reachable, nil
 }
 
 func dependencyOwnsImportedPackage(
@@ -244,7 +259,7 @@ func blockedByNestedProject(
 		Version:       deps.ProjectTag(owner.Project, version),
 	})
 	if err != nil {
-		return false, nil
+		return false, err
 	}
 	if err := deps.CheckPackageBoundary(src, owner, pkg); err != nil {
 		if strings.Contains(err.Error(), "does not own package") {

@@ -132,7 +132,11 @@ func sourceProjectDir(sourceDir string) (string, error) {
 		return projectDir, nil
 	}
 	if errors.Is(err, fs.ErrNotExist) {
-		return sourceDir, nil
+		abs, absErr := filepath.Abs(sourceDir)
+		if absErr != nil {
+			return sourceDir, nil
+		}
+		return abs, nil
 	}
 	return "", err
 }

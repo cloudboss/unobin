@@ -134,7 +134,10 @@ func absoluteLocalImportError(path string) error {
 }
 
 func checkLocalPathSymlinks(importerDir, importPath string) error {
-	cur := importerDir
+	cur, err := filepath.Abs(importerDir)
+	if err != nil {
+		return err
+	}
 	for part := range strings.SplitSeq(filepath.Clean(importPath), string(filepath.Separator)) {
 		switch part {
 		case "", ".":

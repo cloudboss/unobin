@@ -913,10 +913,10 @@ func addSourceDeclaredLibraryFile(
 	}
 	sf, serrs := syntax.LowerFile(f)
 	if serrs.Len() > 0 {
-		if isReservedSourceFileName(filename) {
-			return false, serrs.Err()
+		if sf.Kind == syntax.FileUnknown && !isReservedSourceFileName(filename) {
+			return false, fmt.Errorf("library file %q must contain composite declarations", filename)
 		}
-		return false, fmt.Errorf("library file %q must contain composite declarations", filename)
+		return false, serrs.Err()
 	}
 	if sf.Kind != syntax.FileLibrary || sf.Library == nil {
 		if skippableLibraryPackageFile(sf.Kind) {

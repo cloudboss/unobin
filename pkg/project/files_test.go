@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -42,7 +43,10 @@ func TestDependencyWritePartialGolden(t *testing.T) {
 		Indirect:    result.Indirect,
 		Selected:    result.Selected,
 		Files:       result.Files,
-		Error:       strings.ReplaceAll(writeErr.Error(), dir, "$TMP"),
+		Error: regexp.MustCompile(`\.tmp-[0-9]+`).ReplaceAllString(
+			strings.ReplaceAll(writeErr.Error(), dir, "$TMP"),
+			".tmp",
+		),
 	}
 	body, err := json.MarshalIndent(view, "", "  ")
 	require.NoError(t, err)
