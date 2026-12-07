@@ -1,6 +1,7 @@
 package filechange
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -13,22 +14,113 @@ import (
 
 // WriteFile atomically writes content and reports the resulting file action.
 func WriteFile(path string, content []byte, mode fs.FileMode) (Change, error) {
-	before, err := snapshotFile(path)
-	if err != nil {
+	beforeInfo, err := os.Lstat(path)
+	beforeExists := true
+	if errors.Is(err, fs.ErrNotExist) {
+		beforeExists = false
+	} else if err != nil {
 		return Change{}, err
 	}
-	if before.exists && before.kind.IsRegular() &&
-		before.perm == mode.Perm() &&
-		before.size == int64(len(content)) && before.digest == sha256.Sum256(content) {
-		return Change{Path: path, Action: ActionUnchanged}, nil
+	if beforeExists && beforeInfo.Mode().IsRegular() &&
+		beforeInfo.Mode().Perm() == mode.Perm() &&
+		beforeInfo.Size() == int64(len(content)) {
+		_, digest, err := hashFile(path)
+		if err != nil {
+			return Change{}, err
+		}
+		if digest == sha256.Sum256(content) {
+			return Change{Path: path, Action: ActionUnchanged}, nil
+		}
 	}
-	writeErr := ufs.WriteFileAtomic(path, content, mode)
-	after, observeErr := snapshotFile(path)
-	if observeErr != nil {
-		return Change{}, errors.Join(writeErr, observeErr)
+	if writeErr := ufs.WriteFileAtomic(path, content, mode); writeErr != nil {
+		before, beforeErr := snapshotFile(path)
+		if beforeErr != nil {
+			return Change{}, errors.Join(writeErr, beforeErr)
+		}
+		action := ActionUnchanged
+		if !beforeExists && before.exists {
+			action = ActionCreated
+		} else if !beforeExists {
+			return Change{}, writeErr
+		}
+		return Change{Path: path, Action: action}, writeErr
 	}
-	change := observedChange(path, before, after)
-	return change, writeErr
+	if beforeExists {
+		return Change{Path: path, Action: ActionUpdated}, nil
+	}
+	return Change{Path: path, Action: ActionCreated}, nil
+}
+
+// PublishFile atomically replaces destPath with stagedPath and reports the
+// resulting file action without re-reading destPath after the rename.
+func PublishFile(stagedPath, destPath string) (Change, error) {
+	stagedInfo, err := os.Lstat(stagedPath)
+	if err != nil {
+		return Change{}, fmt.Errorf("stat staged file %q: %w", stagedPath, err)
+	}
+	beforeInfo, err := os.Lstat(destPath)
+	if errors.Is(err, fs.ErrNotExist) {
+		if err := os.Rename(stagedPath, destPath); err != nil {
+			return Change{}, err
+		}
+		return Change{Path: destPath, Action: ActionCreated}, nil
+	}
+	if err != nil {
+		return Change{}, fmt.Errorf("observe %q before publish: %w", destPath, err)
+	}
+	if beforeInfo.Mode().IsRegular() && stagedInfo.Mode().IsRegular() &&
+		beforeInfo.Mode().Perm() == stagedInfo.Mode().Perm() &&
+		beforeInfo.Size() == stagedInfo.Size() {
+		equal, err := filesEqual(destPath, stagedPath)
+		if err != nil {
+			return Change{}, err
+		}
+		if equal {
+			return Change{Path: destPath, Action: ActionUnchanged}, nil
+		}
+	}
+	if err := os.Rename(stagedPath, destPath); err != nil {
+		return Change{}, err
+	}
+	return Change{Path: destPath, Action: ActionUpdated}, nil
+}
+
+func filesEqual(aPath, bPath string) (bool, error) {
+	aFile, err := os.Open(aPath)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = aFile.Close() }()
+	bFile, err := os.Open(bPath)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = bFile.Close() }()
+
+	const chunkSize = 32 * 1024
+	aBuf := make([]byte, chunkSize)
+	bBuf := make([]byte, chunkSize)
+	for {
+		aN, aErr := io.ReadFull(aFile, aBuf)
+		bN, bErr := io.ReadFull(bFile, bBuf)
+		if aN != bN || !bytes.Equal(aBuf[:aN], bBuf[:bN]) {
+			return false, nil
+		}
+		aEOF := errors.Is(aErr, io.EOF) || errors.Is(aErr, io.ErrUnexpectedEOF)
+		bEOF := errors.Is(bErr, io.EOF) || errors.Is(bErr, io.ErrUnexpectedEOF)
+		if aEOF && bEOF {
+			return true, nil
+		}
+		if aErr != nil && !aEOF {
+			return false, aErr
+		}
+		if bErr != nil && !bEOF {
+			return false, bErr
+		}
+		if aEOF != bEOF {
+			return false, nil
+		}
+	}
 }
 
 // Observe runs mutate once and reports the resulting actions for paths.

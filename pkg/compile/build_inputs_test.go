@@ -288,3 +288,18 @@ func TestBuildInputInventoryDeduplicatesModuleReads(t *testing.T) {
 	require.Contains(t, inventory.digests, "package:example.com/mod/one")
 	require.Contains(t, inventory.digests, "package:example.com/mod/two")
 }
+
+func TestBuildInputInventoryCachesFileDigests(t *testing.T) {
+	dir := t.TempDir()
+	mainPath := filepath.Join(dir, "main.go")
+	require.NoError(t, os.WriteFile(mainPath, []byte("package main\n"), 0o644))
+
+	inventory := buildInputInventory{
+		digests:  map[string][32]byte{},
+		overlays: map[string]string{},
+	}
+	require.NoError(t, inventory.readFile("package:demo/main.go", mainPath))
+	require.NoError(t, os.Remove(mainPath))
+	require.NoError(t, inventory.readFile("factory/main.go", mainPath))
+	require.Equal(t, inventory.digests["package:demo/main.go"], inventory.digests["factory/main.go"])
+}

@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
 	"golang.org/x/mod/modfile"
 
@@ -29,23 +30,44 @@ type buildInputs struct {
 }
 
 func readBuildInputs(goBin, dir string) (buildInputs, error) {
-	packages, err := readBuildPackages(goBin, dir)
-	if err != nil {
-		return buildInputs{}, err
+	var (
+		packages []buildPackage
+		pkgErr   error
+		context  map[string]string
+		ctxErr   error
+		wg       sync.WaitGroup
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		packages, pkgErr = readBuildPackages(goBin, dir)
+	}()
+	go func() {
+		defer wg.Done()
+		context, ctxErr = readBuildContext(goBin, dir)
+	}()
+	wg.Wait()
+	if pkgErr != nil {
+		return buildInputs{}, pkgErr
 	}
-	context, err := readBuildContext(goBin, dir)
-	if err != nil {
-		return buildInputs{}, err
+	if ctxErr != nil {
+		return buildInputs{}, ctxErr
 	}
 	inventory := buildInputInventory{
-		digests: map[string][32]byte{}, roots: map[string]string{}, overlays: map[string]string{},
-		nativeRoots: map[string]bool{}, seenModules: map[string]bool{},
+		digests:     map[string][32]byte{},
+		roots:       map[string]string{},
+		overlays:    map[string]string{},
+		nativeRoots: map[string]bool{},
+		seenModules: map[string]bool{},
+		fileDigests: map[fileDigestKey][32]byte{},
 	}
 	for _, pkg := range packages {
 		if pkg.Module != nil && pkg.Module.local() {
 			inventory.roots[pkg.Module.Dir] = pkg.Module.Path
 		}
 	}
+	inventory.orderedRoots = slices.Sorted(maps.Keys(inventory.roots))
+	slices.SortFunc(inventory.orderedRoots, func(a, b string) int { return len(b) - len(a) })
 	flags, err := (gopackage.Context{GOFLAGS: context["GOFLAGS"]}).Flags()
 	if err != nil {
 		return buildInputs{}, err
@@ -148,7 +170,11 @@ func publishCheckedBinary(
 		return nil, err
 	}
 	path := filepath.Join(dir, name)
-	return filechange.Observe([]string{path}, func() error { return os.Rename(staged.Name(), path) })
+	change, err := filechange.PublishFile(staged.Name(), path)
+	if err != nil {
+		return nil, err
+	}
+	return []filechange.Change{change}, nil
 }
 
 func validateBinaryName(name string) error {
@@ -232,12 +258,19 @@ func readBuildContext(goBin, dir string) (map[string]string, error) {
 	return context, nil
 }
 
+type fileDigestKey struct {
+	path  string
+	goMod bool
+}
+
 type buildInputInventory struct {
-	digests     map[string][32]byte
-	roots       map[string]string
-	overlays    map[string]string
-	nativeRoots map[string]bool
-	seenModules map[string]bool
+	digests      map[string][32]byte
+	roots        map[string]string
+	orderedRoots []string
+	overlays     map[string]string
+	nativeRoots  map[string]bool
+	seenModules  map[string]bool
+	fileDigests  map[fileDigestKey][32]byte
 }
 
 func (inventory *buildInputInventory) add(key string, body []byte) {
@@ -254,8 +287,12 @@ func (inventory *buildInputInventory) addJSON(key string, value any) error {
 }
 
 func (inventory *buildInputInventory) normalize(value string) string {
-	roots := slices.Sorted(maps.Keys(inventory.roots))
-	slices.SortFunc(roots, func(a, b string) int { return len(b) - len(a) })
+	roots := inventory.orderedRoots
+	if len(roots) != len(inventory.roots) {
+		roots = slices.Sorted(maps.Keys(inventory.roots))
+		slices.SortFunc(roots, func(a, b string) int { return len(b) - len(a) })
+		inventory.orderedRoots = roots
+	}
 	for _, root := range roots {
 		value = strings.ReplaceAll(value, root, "<"+inventory.roots[root]+">")
 	}
@@ -269,11 +306,18 @@ func (inventory *buildInputInventory) readFile(key, path string) error {
 		}
 		path = replacement
 	}
-	body, err := os.ReadFile(path)
-	if err != nil {
-		return fmt.Errorf("read build input %s: %w", key, err)
+	isGoMod := filepath.Base(path) == "go.mod" || strings.HasSuffix(key, "/go.mod")
+	cacheKey := fileDigestKey{path: filepath.Clean(path), goMod: isGoMod}
+	if digest, ok := inventory.fileDigests[cacheKey]; ok {
+		inventory.digests[key] = digest
+		return nil
 	}
-	if filepath.Base(path) == "go.mod" || strings.HasSuffix(key, "/go.mod") {
+	var digest [32]byte
+	if isGoMod {
+		body, err := os.ReadFile(path)
+		if err != nil {
+			return fmt.Errorf("read build input %s: %w", key, err)
+		}
 		module, err := modfile.Parse(path, body, nil)
 		if err != nil {
 			return fmt.Errorf("read build module %s: %w", key, err)
@@ -291,8 +335,28 @@ func (inventory *buildInputInventory) readFile(key, path string) error {
 		if err != nil {
 			return err
 		}
+		digest = sha256.Sum256(body)
+	} else {
+		f, err := os.Open(path)
+		if err != nil {
+			return fmt.Errorf("read build input %s: %w", key, err)
+		}
+		h := sha256.New()
+		_, copyErr := io.Copy(h, f)
+		closeErr := f.Close()
+		if copyErr != nil {
+			return fmt.Errorf("read build input %s: %w", key, copyErr)
+		}
+		if closeErr != nil {
+			return fmt.Errorf("read build input %s: %w", key, closeErr)
+		}
+		copy(digest[:], h.Sum(nil))
 	}
-	inventory.add(key, body)
+	if inventory.fileDigests == nil {
+		inventory.fileDigests = map[fileDigestKey][32]byte{}
+	}
+	inventory.fileDigests[cacheKey] = digest
+	inventory.digests[key] = digest
 	return nil
 }
 

@@ -25,3 +25,48 @@ func TestWriteFileUpdatesModeWhenContentUnchanged(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0o755), info.Mode().Perm())
 }
+
+func TestPublishFileActions(t *testing.T) {
+	dir := t.TempDir()
+	dest := filepath.Join(dir, "factory")
+
+	stage := func(body []byte, mode os.FileMode) string {
+		f, err := os.CreateTemp(dir, ".stage-*")
+		require.NoError(t, err)
+		_, err = f.Write(body)
+		require.NoError(t, err)
+		require.NoError(t, f.Chmod(mode))
+		require.NoError(t, f.Close())
+		t.Cleanup(func() { _ = os.Remove(f.Name()) })
+		return f.Name()
+	}
+
+	change, err := PublishFile(stage([]byte("abcd"), 0o755), dest)
+	require.NoError(t, err)
+	assert.Equal(t, Change{Path: dest, Action: ActionCreated}, change)
+
+	change, err = PublishFile(stage([]byte("abcd"), 0o755), dest)
+	require.NoError(t, err)
+	assert.Equal(t, Change{Path: dest, Action: ActionUnchanged}, change)
+
+	change, err = PublishFile(stage([]byte("abce"), 0o755), dest)
+	require.NoError(t, err)
+	assert.Equal(t, Change{Path: dest, Action: ActionUpdated}, change)
+	got, err := os.ReadFile(dest)
+	require.NoError(t, err)
+	assert.Equal(t, []byte("abce"), got)
+
+	change, err = PublishFile(stage([]byte("abce"), 0o644), dest)
+	require.NoError(t, err)
+	assert.Equal(t, Change{Path: dest, Action: ActionUpdated}, change)
+	info, err := os.Stat(dest)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o644), info.Mode().Perm())
+
+	change, err = PublishFile(stage([]byte("longer-binary"), 0o755), dest)
+	require.NoError(t, err)
+	assert.Equal(t, Change{Path: dest, Action: ActionUpdated}, change)
+	got, err = os.ReadFile(dest)
+	require.NoError(t, err)
+	assert.Equal(t, []byte("longer-binary"), got)
+}
