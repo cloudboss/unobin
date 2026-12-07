@@ -175,6 +175,7 @@ func TestApplyTextLockedWriterSerializesConcurrentOutput(t *testing.T) {
 	}
 	close(events)
 	<-renderDone
+	<-controller.Drain()
 	controller.Stop()
 	<-noticesDone
 
