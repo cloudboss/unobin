@@ -57,25 +57,6 @@ func readSelectedLibraryModules(
 	return modules, nil
 }
 
-func verifySelectedLibraries(
-	goBin, dir string,
-	compatibility *golibrary.CompatibilityContext,
-	manifest []golibrary.PackageMetadata,
-) error {
-	var linked bool
-	for _, metadata := range manifest {
-		linked = linked || metadata.Source.Linked
-	}
-	if !linked {
-		return nil
-	}
-	modules, err := readSelectedLibraryModules(goBin, dir)
-	if err != nil {
-		return err
-	}
-	return checkSelectedLibraryModules(compatibility, manifest, modules)
-}
-
 func checkSelectedLibraryModules(
 	compatibility *golibrary.CompatibilityContext,
 	manifest []golibrary.PackageMetadata,

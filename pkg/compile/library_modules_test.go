@@ -165,15 +165,13 @@ func TestVerifySelectedLibrariesReadsActualGoModules(t *testing.T) {
 			Dir: library, Version: "v0.1.0", Replacement: library,
 		},
 	}))
-	require.NoError(t, verifySelectedLibraries(goBin, main, context, context.Manifest()))
+	require.NoError(t, checkSelectedLibraryModules(context, context.Manifest(), modules))
 	manifest := context.Manifest()
 	manifest[0].Source.Module.Replacement = t.TempDir()
-	err = verifySelectedLibraries(goBin, main, context, manifest)
+	err = checkSelectedLibraryModules(context, manifest, modules)
 	var selection *libraryModuleError
 	require.ErrorAs(t, err, &selection)
 
-	manifest[0].Source.Linked = false
-	require.NoError(t, verifySelectedLibraries("unavailable-go", main, context, manifest))
 	_, err = readSelectedLibraryModules("unavailable-go", main)
 	require.ErrorIs(t, err, exec.ErrNotFound)
 }

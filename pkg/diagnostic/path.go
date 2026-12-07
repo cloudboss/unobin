@@ -37,11 +37,6 @@ func (m PathMapper) Display(path string) string {
 		}
 		return filepath.ToSlash(relative)
 	}
-	for _, hidden := range m.HiddenRoots {
-		if _, ok := bestRelative(clean, pathAliases(hidden, m.WorkingDir)); ok {
-			return filepath.ToSlash(filepath.Base(clean))
-		}
-	}
 	return filepath.ToSlash(filepath.Base(clean))
 }
 
