@@ -917,10 +917,7 @@ func (c *referenceChecker) checkConstraintTypeExprs(values []lang.Expr, scope st
 						continue
 					}
 					t := typecheck.Infer(f.Value, typecheck.TUnknown(), &withBindings, c.errs)
-					if bareConstraintIterableInScope(f.Value, binds) {
-						checkConstraintIterable(t, f.Value.Span().Start, c.errs)
-					}
-					eb := eachBindingFor(t)
+					eb := eachBindingFor(t.Unwrap())
 					binds[f.Key.Name] = typecheck.TObject([]typecheck.ObjectField{
 						{Name: "key", Type: eb.Key},
 						{Name: "value", Type: eb.Value},
@@ -970,19 +967,11 @@ func (c *referenceChecker) checkConstraintTypeExprs(values []lang.Expr, scope st
 // outside input already failed the inputs-only rule, so typing it on
 // top would report the same mistake twice.
 func bareConstraintIterable(forEach lang.Expr) bool {
-	return bareConstraintIterableInScope(forEach, nil)
-}
-
-func bareConstraintIterableInScope(forEach lang.Expr, binds map[string]typecheck.Type) bool {
 	switch fe := forEach.(type) {
 	case *lang.ArrayLit:
 		return false
 	case *lang.DotPath:
-		if fe.Root == nil || fe.Root.Name == "input" {
-			return true
-		}
-		_, bound := binds[fe.Root.Name]
-		return bound
+		return fe.Root == nil || fe.Root.Name == "input"
 	}
 	return true
 }
