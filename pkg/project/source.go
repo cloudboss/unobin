@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/cloudboss/unobin/pkg/compile"
 	"github.com/cloudboss/unobin/pkg/deps"
 	"github.com/cloudboss/unobin/pkg/diagnostic"
 	"github.com/cloudboss/unobin/pkg/lang/syntax"
@@ -54,18 +53,19 @@ func sourceCheckOptions(
 	if err != nil {
 		return sourcecheck.Options{}, err
 	}
-	resolver = compile.WrapProjectLockSources(resolver, projectLock)
-	resolver, err = compile.WrapReplaces(resolver, projectDir, options.ReplaceUnobin, replaceMap)
+	resolver = WrapUnobinImportGuard(resolver)
+	resolver = WrapProjectLockSources(resolver, projectLock)
+	resolver, err = WrapReplaces(resolver, projectDir, options.ReplaceUnobin, replaceMap)
 	if err != nil {
 		return sourcecheck.Options{}, err
 	}
-	repoVersions, err := compile.ProjectLockVersions(projectDir)
+	repoVersions, err := ProjectLockVersions(projectDir)
 	if err != nil {
 		return sourcecheck.Options{}, err
 	}
 	repoVersions = replacedVersions(
 		repoVersions, options.ReplaceUnobin != "", replaceMap)
-	schemaRoots := compile.UnobinSchemaRoots(
+	schemaRoots := UnobinSchemaRoots(
 		options.toolOutput(), replaceUnobinAbs, options.UnobinVersion)
 	return sourcecheck.Options{
 		ProjectDir:  projectDir,

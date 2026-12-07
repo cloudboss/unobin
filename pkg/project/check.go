@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/cloudboss/unobin/pkg/compile"
 	"github.com/cloudboss/unobin/pkg/deps"
 	"github.com/cloudboss/unobin/pkg/diagnostic"
 	"github.com/cloudboss/unobin/pkg/lang/syntax"
@@ -26,7 +25,7 @@ func CheckSource(
 ) (SourceTarget, error) {
 	path := options.Path
 	if options.NewResolver == nil {
-		options.NewResolver = compile.NewProjectResolver
+		options.NewResolver = NewProjectResolver
 	}
 	info, err := os.Stat(path)
 	if err != nil {

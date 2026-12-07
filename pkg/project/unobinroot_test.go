@@ -1,4 +1,4 @@
-package compile
+package project
 
 import (
 	"errors"
@@ -101,7 +101,7 @@ func TestUnobinSourceRootFromFileFindsModule(t *testing.T) {
 	root := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(root, "go.mod"), []byte(
 		"module "+toolchain.UnobinModulePath+"\n"), 0o644))
-	subdir := filepath.Join(root, "pkg", "compile")
+	subdir := filepath.Join(root, "pkg", "project")
 	require.NoError(t, os.MkdirAll(subdir, 0o755))
 
 	got, ok := unobinSourceRootFromFile(filepath.Join(subdir, "unobinroot.go"))
@@ -122,8 +122,8 @@ func TestGoModCacheDirPrecedence(t *testing.T) {
 	t.Setenv("GOMODCACHE", "/explicit/cache")
 	require.Equal(t, "/explicit/cache", goModCacheDir())
 
-	t.Setenv("GOMODCACHE", "")
 	t.Setenv("GOPATH", "/first"+string(os.PathListSeparator)+"/second")
+	t.Setenv("GOMODCACHE", "")
 	require.Equal(t, filepath.Join("/first", "pkg", "mod"), goModCacheDir())
 
 	t.Setenv("GOPATH", "")

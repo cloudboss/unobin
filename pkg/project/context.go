@@ -5,7 +5,6 @@ import (
 	"io"
 	"path/filepath"
 
-	"github.com/cloudboss/unobin/pkg/compile"
 	"github.com/cloudboss/unobin/pkg/deps"
 	"github.com/cloudboss/unobin/pkg/git"
 	"github.com/cloudboss/unobin/pkg/golibrary"
@@ -84,11 +83,11 @@ func (o Options) resolver(
 ) (resolve.Resolver, error) {
 	factory := o.NewResolver
 	if factory == nil {
-		factory = compile.NewProjectResolver
+		factory = NewProjectResolver
 	}
 	resolver, err := factory(root)
 	if err != nil {
 		return nil, err
 	}
-	return compile.WrapReplaces(resolver, root, replaceUnobin, replace)
+	return WrapReplaces(resolver, root, replaceUnobin, replace)
 }

@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cloudboss/unobin/pkg/compile"
 	"github.com/cloudboss/unobin/pkg/deps"
 	"github.com/cloudboss/unobin/pkg/resolve"
 )
@@ -70,7 +69,7 @@ func stubCompileResolver(t *testing.T, remotes map[string]*resolve.Source) {
 	t.Cleanup(func() { newCompileResolver = prev })
 }
 
-var newCompileResolver = compile.NewProjectResolver
+var newCompileResolver = NewProjectResolver
 var depsListTags func(string) ([]string, error)
 
 func SetDepsListTagsForTest(list func(string) ([]string, error)) func() {

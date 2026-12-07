@@ -5,7 +5,6 @@ import (
 	"maps"
 	"os"
 
-	"github.com/cloudboss/unobin/pkg/compile"
 	"github.com/cloudboss/unobin/pkg/deps"
 	"github.com/cloudboss/unobin/pkg/diagnostic"
 	"github.com/cloudboss/unobin/pkg/golibrary"
@@ -60,7 +59,7 @@ func prepareDependencies(
 			dependencyTrialDiagnostics(err, "", "", "", resolution)...)
 	}
 	selection := resolution.Selection
-	schemaRoots := compile.UnobinSchemaRoots(toolOutput, unobinReplace, options.UnobinVersion)
+	schemaRoots := UnobinSchemaRoots(toolOutput, unobinReplace, options.UnobinVersion)
 	prepared, err := deps.PrepareProjectLock(os.DirFS(root), selection, resolver, project.Replace,
 		deps.ProjectLockOptions{SchemaRoots: schemaRoots, Compatibility: compatibility})
 	if err != nil {

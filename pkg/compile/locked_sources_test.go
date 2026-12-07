@@ -12,6 +12,7 @@ import (
 
 	"github.com/cloudboss/unobin/internal/ubtest"
 	"github.com/cloudboss/unobin/pkg/deps"
+	projectpkg "github.com/cloudboss/unobin/pkg/project"
 	"github.com/cloudboss/unobin/pkg/resolve"
 	"github.com/cloudboss/unobin/pkg/toolchain"
 )
@@ -138,14 +139,17 @@ func TestUnobinImportGuardPreservesCachedSource(t *testing.T) {
 		Kind: deps.ProjectLockKindUB, Version: "v1.0.0", Commit: "locked", Hash: hash,
 	}
 
-	guard := &unobinImportGuard{wrapped: backend}
+	guard := projectpkg.WrapUnobinImportGuard(backend)
 	resolver := WrapProjectLockSources(guard, lock)
 	_, err = resolver.Resolve(&resolve.RemoteImport{URL: "example.com/repo", Version: "v1.0.0"})
 	require.NoError(t, err)
 	assert.Empty(t, backend.calls)
 	assert.Equal(t, []string{"locked", "locked"}, backend.cacheCommits)
 
-	cache, ok := any(guard).(cachedSourceResolver)
+	type cachedSourceResolver interface {
+		CachedSource(*resolve.RemoteImport, string) (*resolve.Source, bool, error)
+	}
+	cache, ok := guard.(cachedSourceResolver)
 	require.True(t, ok, "unobinImportGuard should implement CachedSource")
 	_, found, err := cache.CachedSource(
 		&resolve.RemoteImport{URL: toolchain.UnobinModulePath}, "locked",
@@ -174,6 +178,9 @@ func TestReplaceResolverPreservesCachedSource(t *testing.T) {
 	})
 	require.NoError(t, err)
 
+	type cachedSourceResolver interface {
+		CachedSource(*resolve.RemoteImport, string) (*resolve.Source, bool, error)
+	}
 	cache, ok := wrapped.(cachedSourceResolver)
 	require.True(t, ok, "replaceResolver should implement CachedSource")
 
