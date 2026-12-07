@@ -30,7 +30,7 @@ var _ sdkstate.Backend = (*Store)(nil)
 // Layout is as follows:
 //
 //	<Root>/<Factory>/<Stack>/
-//	  current             // File containing the SHA of the current snapshot.
+//	  current             // File containing the revision of the current snapshot.
 //	  snapshots/
 //	    <rev>.json.enc    // rev is an RFC3339Nano timestamp
 //	    ...

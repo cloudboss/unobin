@@ -71,7 +71,7 @@ Use `.txt` for raw Go benchmark output because the repository ignores generic `.
 
 The implementation and evidence commits are one work package. Do not merge or mark a performance package complete without both. Keep terminology changes separate from measured optimizations.
 
-Use a task-owned checkout/worktree when the main workspace has unrelated changes. Keep source and benchmark fixtures clean at the measured revision; pending evidence files are allowed. Prefer the same absolute working path when measuring B and C, and describe any unavoidable differences in metadata. Preserve other workspace files.
+Use a task-owned checkout/worktree when the main workspace has unrelated changes. Keep source and benchmark fixtures clean at the measured revision; pending evidence files are allowed. Use the same absolute repository path when measuring B and C, because comparison validation requires matching repository paths. Preserve other workspace files.
 
 ## Measurement controls
 

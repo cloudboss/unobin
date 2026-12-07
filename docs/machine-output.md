@@ -54,7 +54,7 @@ After invocation validation succeeds, machine output uses stdout. Response encod
 
 ## Encoding and values
 
-Every document and record starts with `kind` and `format-version`. All contracts in this reference currently use format version `1`. Single-document results have no timestamps.
+Every document and record starts with `kind` and `format-version`. Most contracts in this reference use format version `1`; `plan-summary`, `state-list`, and `state-entry` use format version `2`. Single-document results have no timestamps.
 
 JSON documents are UTF-8, compact JSON with HTML escaping disabled and one trailing newline. They are encoded completely before the first write. Apply JSON is JSON Lines: one complete compact object per line, no blank lines, and a trailing newline after every record.
 

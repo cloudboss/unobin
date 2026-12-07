@@ -65,10 +65,9 @@ type Expr interface {
 	exprNode()
 }
 
-// ObjectLit is a brace delimited map: `{ key1: value1 key2: value2 }`.
-// Fields are whitespace separated (newlines or spaces); the language has
-// no commas. Keys preserve source order (operators and humans both rely on
-// that).
+// ObjectLit is a brace-delimited map: `{ key1: value1, key2: value2 }`.
+// Fields are separated by optional commas or whitespace (newlines or
+// spaces). Keys preserve source order.
 type ObjectLit struct {
 	S      Span
 	Fields []*Field
@@ -146,8 +145,8 @@ const (
 	FieldPath
 )
 
-// ArrayLit is a bracket-delimited list: `[ v1 v2 v3 ]`. Elements are
-// whitespace separated.
+// ArrayLit is a bracket-delimited list: `[v1, v2, v3]`. Elements are
+// comma-separated, with an optional trailing comma.
 type ArrayLit struct {
 	S        Span
 	Elements []Expr
@@ -305,7 +304,7 @@ func (n *Ident) exprNode()  {}
 // DotPath is a dot-separated address like `input.region`,
 // `resource.app.id`, or `data-source.ami.id`. Segments after the root navigate
 // by name (`.id`), by a string key or integer position
-// (`["alpha"]`, `[0]`), or project over a list with a splat (`[*]`). The
+// (`['alpha']`, `[0]`), or project over a list with a splat (`[*]`). The
 // first segment (Root) is one of the reserved address roots: input,
 // data-source, resource, action, @each.
 type DotPath struct {
@@ -318,7 +317,7 @@ func (n *DotPath) Span() Span { return n.S }
 func (n *DotPath) exprNode()  {}
 
 // DotSegment is one piece of a DotPath following the root: a name
-// (`.foo`), an index (`["alpha"]` or `[0]`), or a splat (`[*]`) that
+// (`.foo`), an index (`['alpha']` or `[0]`), or a splat (`[*]`) that
 // projects the segments to its right over each element of a list.
 type DotSegment struct {
 	S     Span
@@ -331,10 +330,10 @@ type DotSegment struct {
 	Guarded bool
 }
 
-// Call is a function call: `format('%s-%s' a b)`. Args are whitespace-
-// separated. The callee is either a bare identifier (built-in: `range`,
-// `format`, etc.) or a qualified dotted function name. For now we model
-// the callee as its raw text; the resolver disambiguates.
+// Call is a function call: `format('%s-%s', a, b)`. Args are
+// comma-separated, with an optional trailing comma. The callee is either
+// a bare identifier (built-in: `range`, `format`, etc.) or a qualified
+// dotted function name.
 type Call struct {
 	S       Span
 	Callee  *Ident // Simple name; nil if Library is set.

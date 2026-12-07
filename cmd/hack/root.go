@@ -1,6 +1,7 @@
 // Command hack is the build-time developer tooling for the unobin repo:
 // tasks that run from a source checkout, not features of the shipped
-// unobin binary. Today it generates reference documentation.
+// unobin binary. Today it generates reference documentation and builds
+// module zip archives.
 package main
 
 import (

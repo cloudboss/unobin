@@ -43,7 +43,7 @@ or files. The harness compiles the factory directly using the caller's Unobin
 dependency and the local library. It handles stack pinning, command execution,
 and comparisons of output, files, plans, and state. Use `WithEnv` for values such
 as a local HTTP test server URL. See the
-[framework README](https://github.com/cloudboss/unobin/blob/replacement-constructs/pkg/e2etest/README.md)
+[framework README](https://github.com/cloudboss/unobin/blob/main/pkg/e2etest/README.md)
 for the case format and options.
 
 Run `go test -short ./...` for fast checks; cases with `"build": true` are skipped.

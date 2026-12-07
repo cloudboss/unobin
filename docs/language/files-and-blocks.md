@@ -12,6 +12,7 @@ factory: {
   inputs: {}
   imports: {}
   library-configs: {}
+  assets: {}
   locals: {}
   constraints: []
   state-moves: []
@@ -30,6 +31,7 @@ A dependency project file is called `project.ub` and records direct requirements
 
 ```
 project: {
+  unobin-version: 'v0.2.0'
   requires: {
     'github.com/cloudboss/unobin-library-std': { version: 'v0.2.1' }
   }

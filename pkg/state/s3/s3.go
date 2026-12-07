@@ -209,9 +209,7 @@ func (s *Store) SetCurrent(rev string) error {
 	return nil
 }
 
-// List returns the revs of every stored snapshot in chronological
-// order. S3 lists keys lexically, which is chronological for
-// RFC3339Nano revs.
+// List returns the revs of every stored snapshot in chronological order.
 func (s *Store) List() ([]string, error) {
 	prefix := s.key("snapshots") + "/"
 	var out []string

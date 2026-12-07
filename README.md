@@ -102,7 +102,7 @@ A factory author can declare idempotent state moves in source:
 ```ub
 factory: {
   state-moves: [
-    { from: 'resource.old', to: 'resource.web' },
+    { from: resource.old, to: resource.web },
   ]
 
   resources: {
@@ -116,7 +116,7 @@ A UB composite can declare moves relative to each call site:
 ```ub
 web-cluster: resource {
   state-moves: [
-    { from: 'resource.sg', to: 'resource.web-sg' },
+    { from: resource.sg, to: resource.web-sg },
   ]
 
   resources: {
@@ -130,7 +130,7 @@ A composite boundary move also relocates matching children below that boundary:
 ```ub
 factory: {
   state-moves: [
-    { from: 'resource.web', to: 'resource.app' },
+    { from: resource.web, to: resource.app },
   ]
 
   resources: {
