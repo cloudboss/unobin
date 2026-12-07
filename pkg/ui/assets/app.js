@@ -17,6 +17,7 @@ const state = {
   selected: null,
   runStartedAt: 0,
   es: null,
+  timer: null,
 };
 
 function $(id) {
@@ -53,7 +54,7 @@ function initGraph(f) {
   state.steps = new Map();
   state.complete = null;
   state.selected = null;
-  state.runStartedAt = Date.now();
+  if (!state.runStartedAt) state.runStartedAt = Date.now();
 
   const hidden = new Set();
   const depsOf = new Map();
@@ -374,6 +375,10 @@ function finishRun(f) {
     }
   }
   updateStatus();
+  if (state.timer) {
+    clearInterval(state.timer);
+    state.timer = null;
+  }
   if (state.es) state.es.close();
 }
 
@@ -460,4 +465,4 @@ $('detail-close').addEventListener('click', () => {
 });
 
 connect();
-setInterval(tick, 500);
+state.timer = setInterval(tick, 500);

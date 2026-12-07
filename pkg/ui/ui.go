@@ -50,6 +50,7 @@ type stepState struct {
 	started  time.Time
 	elapsed  time.Duration
 	err      string
+	hidden   bool
 }
 
 // frame is one marshaled SSE payload. complete marks the
@@ -110,7 +111,10 @@ func Start(cfg Config) (*Server, error) {
 		served: make(chan struct{}),
 	}
 	for _, n := range cfg.Graph {
-		s.steps[n.Address] = &stepState{decision: n.Decision}
+		s.steps[n.Address] = &stepState{
+			decision: n.Decision,
+			hidden:   n.Kind == runtime.NodeOutput,
+		}
 	}
 	s.hsrv = &http.Server{Handler: s.routes()}
 	go func() { _ = s.hsrv.Serve(ln) }()
@@ -174,8 +178,12 @@ func (s *Server) Complete(ok bool, message string) {
 	if ok {
 		message = ""
 	}
-	var done, failed int
+	var total, done, failed int
 	for _, st := range s.steps {
+		if st.hidden {
+			continue
+		}
+		total++
 		switch st.stage {
 		case "done":
 			done++
@@ -191,7 +199,7 @@ func (s *Server) Complete(ok bool, message string) {
 		Message:   message,
 		Succeeded: done,
 		Failed:    failed,
-		NotRun:    len(s.steps) - done - failed,
+		NotRun:    total - done - failed,
 		ElapsedMS: s.now().Sub(s.began).Milliseconds(),
 	}
 	s.broadcastLocked(frame{data: marshalFrame(*s.result), complete: true})

@@ -41,7 +41,9 @@ func openBrowserContext(
 func browserCommands() [][]string {
 	var cmds [][]string
 	if b := os.Getenv("BROWSER"); b != "" {
-		cmds = append(cmds, []string{b})
+		if parts := splitBrowserCommand(b); len(parts) > 0 {
+			cmds = append(cmds, parts)
+		}
 	}
 	switch runtime.GOOS {
 	case "darwin":
@@ -59,6 +61,55 @@ func browserCommands() [][]string {
 		[]string{"chromium"},
 		[]string{"firefox"},
 	)
+}
+
+func splitBrowserCommand(raw string) []string {
+	var args []string
+	var cur []byte
+	var quote byte
+	inToken := false
+	for i := 0; i < len(raw); i++ {
+		c := raw[i]
+		if quote != 0 {
+			if c == quote {
+				quote = 0
+				continue
+			}
+			if quote == '"' && c == '\\' && i+1 < len(raw) {
+				i++
+				cur = append(cur, raw[i])
+				continue
+			}
+			cur = append(cur, c)
+			continue
+		}
+		switch c {
+		case ' ', '\t', '\r', '\n':
+			if inToken {
+				args = append(args, string(cur))
+				cur = cur[:0]
+				inToken = false
+			}
+		case '\'', '"':
+			quote = c
+			inToken = true
+		case '\\':
+			inToken = true
+			if i+1 < len(raw) {
+				i++
+				cur = append(cur, raw[i])
+			} else {
+				cur = append(cur, c)
+			}
+		default:
+			inToken = true
+			cur = append(cur, c)
+		}
+	}
+	if inToken {
+		args = append(args, string(cur))
+	}
+	return args
 }
 
 // appearsSuccessfulContext reports nil when the command exits cleanly within
