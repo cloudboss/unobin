@@ -19,9 +19,10 @@ type analysisPackageCheck struct {
 }
 
 type compatibilityAnalysis struct {
-	sources map[string]analysisSourceRevision
-	checks  map[string]analysisPackageCheck
-	walker  *configurationWalker
+	sources  map[string]analysisSourceRevision
+	checks   map[string]analysisPackageCheck
+	packages map[string]*parsedPackage
+	walker   *configurationWalker
 }
 
 // ForAnalysis returns an independent context for one import analysis.
@@ -31,7 +32,9 @@ func (c *CompatibilityContext) ForAnalysis() *CompatibilityContext {
 	clone.options.Modules = slices.Clone(c.options.Modules)
 	clone.entries = map[string]PackageMetadata{}
 	clone.analysis = &compatibilityAnalysis{
-		sources: map[string]analysisSourceRevision{}, checks: map[string]analysisPackageCheck{},
+		sources:  map[string]analysisSourceRevision{},
+		checks:   map[string]analysisPackageCheck{},
+		packages: map[string]*parsedPackage{},
 	}
 	return &clone
 }

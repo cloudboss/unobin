@@ -41,7 +41,7 @@ func Analyze(dir string, extra ...ModuleRoot) (*Analysis, error) {
 	if err != nil {
 		return nil, err
 	}
-	return ctx.run()
+	return ctx.run(true)
 }
 
 // Read parses the Go library rooted at dir and returns its schema
@@ -53,7 +53,11 @@ func Analyze(dir string, extra ...ModuleRoot) (*Analysis, error) {
 // read source from when a referenced type lives outside the
 // library's own module.
 func Read(dir string, extra ...ModuleRoot) (*runtime.LibrarySchema, []string, error) {
-	analysis, err := Analyze(dir, extra...)
+	ctx, err := newAnalysisContext(dir, extra...)
+	if err != nil {
+		return nil, nil, err
+	}
+	analysis, err := ctx.run(false)
 	if err != nil {
 		if analysis == nil {
 			return nil, nil, err
@@ -92,6 +96,7 @@ type analysisContext struct {
 	root                  *indexedPackage
 	packages              map[string]*indexedPackage
 	configurationPackages map[string]*indexedPackage
+	importNames           map[string]string
 	warnings              []string
 	errs                  []error
 }
@@ -101,7 +106,8 @@ func newAnalysisContext(dir string, extra ...ModuleRoot) (*analysisContext, erro
 	roots := make([]ModuleRoot, 0, 1+len(extra))
 	roots = append(roots, root)
 	roots = append(roots, extra...)
-	rootPkg, err := parseIndexedPackageDir(dir, importPath, roots...)
+	importNames := map[string]string{}
+	rootPkg, err := parseIndexedPackageDirWithCache(dir, importPath, importNames, roots...)
 	if err != nil {
 		return nil, err
 	}
@@ -110,14 +116,16 @@ func newAnalysisContext(dir string, extra ...ModuleRoot) (*analysisContext, erro
 		packages[rootPkg.importPath] = rootPkg
 	}
 	return &analysisContext{
-		dir:      dir,
-		roots:    roots,
-		root:     rootPkg,
-		packages: packages, configurationPackages: map[string]*indexedPackage{},
+		dir:                   dir,
+		roots:                 roots,
+		root:                  rootPkg,
+		packages:              packages,
+		configurationPackages: map[string]*indexedPackage{},
+		importNames:           importNames,
 	}, nil
 }
 
-func (c *analysisContext) run() (*Analysis, error) {
+func (c *analysisContext) run(includeIndex bool) (*Analysis, error) {
 	libraryFunc := findModuleFunc(c.root.files)
 	if libraryFunc == nil {
 		return nil, fmt.Errorf("no Library() function in %s", c.dir)
@@ -128,6 +136,12 @@ func (c *analysisContext) run() (*Analysis, error) {
 	}
 	if err := c.checkForwardedConfigurations(); err != nil {
 		return &Analysis{Warnings: slices.Clone(c.warnings)}, err
+	}
+	if !includeIndex {
+		return &Analysis{
+			Schema:   schema,
+			Warnings: slices.Clone(c.warnings),
+		}, nil
 	}
 	index, err := c.buildSourceIndex(libraryFunc)
 	if err != nil {
@@ -379,14 +393,17 @@ func (c *analysisContext) configurationIdentity(ref typeRef) string {
 }
 
 func (c *analysisContext) newWalker() *walker {
-	return newWalker(c.roots, c.root, c.packages, &c.errs, &c.warnings)
+	w := newWalker(c.roots, c.root, c.packages, &c.errs, &c.warnings)
+	w.importNames = c.importNames
+	return w
 }
 
 func (c *analysisContext) buildSourceIndex(libraryFunc *ast.FuncDecl) (*SourceIndex, error) {
 	indexer := &sourceIndexer{
-		roots:    c.roots,
-		packages: c.packages,
-		root:     c.root,
+		roots:       c.roots,
+		packages:    c.packages,
+		importNames: c.importNames,
+		root:        c.root,
 	}
 	return indexer.build(libraryFunc)
 }
@@ -395,9 +412,10 @@ func (c *analysisContext) buildLibraryConfigurationSourceIndex(
 	fn *ast.FuncDecl,
 ) (*SourceIndex, error) {
 	indexer := &sourceIndexer{
-		roots:    c.roots,
-		packages: c.packages,
-		root:     c.root,
+		roots:       c.roots,
+		packages:    c.packages,
+		importNames: c.importNames,
+		root:        c.root,
 	}
 	return indexer.buildLibraryConfiguration(fn)
 }
@@ -505,6 +523,7 @@ type walker struct {
 	permissionPath     []string
 	roots              []ModuleRoot
 	packageCache       map[string]*indexedPackage
+	importNames        map[string]string
 	visiting           map[string]bool
 	errs               *[]error
 	warns              *[]string
@@ -571,8 +590,8 @@ func (w *walker) loadPackage(importPath string) ([]*ast.File, bool) {
 		return nil, false
 	}
 	rel := strings.TrimPrefix(strings.TrimPrefix(importPath, root.Path), "/")
-	pkg, err := parseIndexedPackageWithContext(
-		filepath.Join(root.Dir, rel), importPath, w.pkg.target, w.roots...)
+	pkg, err := parseIndexedPackageWithContextAndCache(
+		filepath.Join(root.Dir, rel), importPath, w.pkg.target, w.importNames, w.roots...)
 	if err != nil {
 		return nil, false
 	}

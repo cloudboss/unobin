@@ -82,7 +82,7 @@ func (s *sourceSnapshot) readPackage(dir string) error {
 		return nil
 	}
 	s.seen[dir] = true
-	pkg, err := gopackage.Read(dir, s.target)
+	pkg, err := gopackage.ReadImports(dir, s.target)
 	if err != nil {
 		return err
 	}

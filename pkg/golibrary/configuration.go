@@ -177,9 +177,10 @@ func (w *configurationWalker) importedPackage(
 		root := selectedSourceModule(roots, importPath)
 		if root.Dir != "" {
 			rel := strings.TrimPrefix(strings.TrimPrefix(importPath, root.Path), "/")
-			target, err := gopackage.Load(filepath.Join(root.Dir, filepath.FromSlash(rel)), pkg.target)
+			name, err := gopackage.PackageName(
+				filepath.Join(root.Dir, filepath.FromSlash(rel)), pkg.target)
 			if err == nil {
-				return target.Name
+				return name
 			}
 		}
 		return path.Base(importPath)

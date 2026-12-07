@@ -194,9 +194,20 @@ func (c *CompatibilityContext) inspectPackage(source PackageSource) (*packageIns
 			break
 		}
 	}
-	pkg, err := parsePackage(source.Dir)
-	if err != nil {
-		return nil, err
+	var pkg *parsedPackage
+	if c.analysis != nil {
+		if cached, ok := c.analysis.packages[source.Dir]; ok {
+			pkg = cached
+		}
+	}
+	if pkg == nil {
+		pkg, err = parsePackage(source.Dir)
+		if err != nil {
+			return nil, err
+		}
+		if c.analysis != nil {
+			c.analysis.packages[source.Dir] = pkg
+		}
 	}
 	metadata.HasConfigurationEntryPoint = packageFunction(pkg, "LibraryConfiguration") != nil
 	inspection := &packageInspection{

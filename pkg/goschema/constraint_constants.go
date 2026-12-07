@@ -163,7 +163,8 @@ func (w *walker) constantPackage(path string) *walker {
 		return nil
 	}
 	dir := filepath.Join(w.pkg.target.Build.GOROOT, "src", path)
-	pkg, err := parseIndexedPackageWithContext(dir, path, w.pkg.target, w.roots...)
+	pkg, err := parseIndexedPackageWithContextAndCache(
+		dir, path, w.pkg.target, w.importNames, w.roots...)
 	if err != nil {
 		return nil
 	}

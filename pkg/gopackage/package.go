@@ -156,6 +156,61 @@ func Load(dir string, context Context) (*Package, error) {
 }
 
 func Read(dir string, context Context) (*Package, error) {
+	return read(dir, context, 0, true)
+}
+
+// ReadImports reads raw sources for all non-test Go files in dir and parses
+// only active files up to their import declarations.
+func ReadImports(dir string, context Context) (*Package, error) {
+	return read(dir, context, parser.ImportsOnly, false)
+}
+
+// PackageName returns the Go package name declared by active files in dir
+// without parsing function bodies or type declarations.
+func PackageName(dir string, context Context) (string, error) {
+	mode := parser.PackageClauseOnly
+	if !context.Build.CgoEnabled {
+		mode = parser.ImportsOnly
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return "", err
+	}
+	fset := token.NewFileSet()
+	pkgName := ""
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		active, err := context.Build.MatchFile(dir, name)
+		if err != nil {
+			return "", fmt.Errorf("select %s: %w", filepath.Join(dir, name), err)
+		}
+		if !active {
+			continue
+		}
+		path := filepath.Join(dir, name)
+		file, err := parser.ParseFile(fset, path, nil, mode)
+		if err != nil {
+			return "", fmt.Errorf("parse %s: %w", path, err)
+		}
+		if !isActiveFile(file, context.Build.CgoEnabled) {
+			continue
+		}
+		if pkgName == "" {
+			pkgName = file.Name.Name
+		} else if file.Name.Name != pkgName {
+			return "", fmt.Errorf("more than one Go package found in %s", dir)
+		}
+	}
+	if pkgName == "" {
+		return "", fmt.Errorf("no Go package found in %s", dir)
+	}
+	return pkgName, nil
+}
+
+func read(dir string, context Context, mode parser.Mode, parseInactive bool) (*Package, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, err
@@ -175,18 +230,16 @@ func Read(dir string, context Context) (*Package, error) {
 		if err != nil {
 			return nil, err
 		}
-		file, err := parser.ParseFile(pkg.FSet, path, body, parser.ParseComments)
-		if err != nil {
-			return nil, fmt.Errorf("parse %s: %w", path, err)
-		}
-		if file.Name.Name == "documentation" {
-			active = false
-		}
-		if !context.Build.CgoEnabled {
-			for _, spec := range file.Imports {
-				importPath, err := strconv.Unquote(spec.Path.Value)
-				if err == nil && importPath == "C" {
-					active = false
+		var file *ast.File
+		if active || parseInactive {
+			file, err = parser.ParseFile(pkg.FSet, path, body, mode)
+			if err != nil {
+				return nil, fmt.Errorf("parse %s: %w", path, err)
+			}
+			if active && !isActiveFile(file, context.Build.CgoEnabled) {
+				active = false
+				if !parseInactive {
+					file = nil
 				}
 			}
 		}
@@ -196,6 +249,21 @@ func Read(dir string, context Context) (*Package, error) {
 		pkg.Files = append(pkg.Files, File{Name: name, Source: body, Syntax: file, Active: active})
 	}
 	return pkg, nil
+}
+
+func isActiveFile(file *ast.File, cgoEnabled bool) bool {
+	if file.Name.Name == "documentation" {
+		return false
+	}
+	if !cgoEnabled {
+		for _, spec := range file.Imports {
+			importPath, err := strconv.Unquote(spec.Path.Value)
+			if err == nil && importPath == "C" {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func envOr(name, fallback string) string {

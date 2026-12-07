@@ -315,9 +315,10 @@ func (p *indexedPackage) location(pos token.Pos) GoLocation {
 }
 
 type sourceIndexer struct {
-	roots    []ModuleRoot
-	packages map[string]*indexedPackage
-	root     *indexedPackage
+	roots       []ModuleRoot
+	packages    map[string]*indexedPackage
+	importNames map[string]string
+	root        *indexedPackage
 }
 
 func (i *sourceIndexer) loadImportedPackage(
@@ -344,8 +345,8 @@ func (i *sourceIndexer) loadPackage(importPath string) (*indexedPackage, bool) {
 		return nil, false
 	}
 	rel := strings.TrimPrefix(strings.TrimPrefix(importPath, root.Path), "/")
-	pkg, err := parseIndexedPackageWithContext(
-		filepath.Join(root.Dir, rel), importPath, i.root.target, i.roots...)
+	pkg, err := parseIndexedPackageWithContextAndCache(
+		filepath.Join(root.Dir, rel), importPath, i.root.target, i.importNames, i.roots...)
 	if err != nil {
 		return nil, false
 	}
@@ -647,15 +648,27 @@ func sourceIndexKind(field string) (string, bool) {
 func parseIndexedPackageDir(
 	dir string, importPath string, roots ...ModuleRoot,
 ) (*indexedPackage, error) {
+	return parseIndexedPackageDirWithCache(dir, importPath, nil, roots...)
+}
+
+func parseIndexedPackageDirWithCache(
+	dir string, importPath string, importNames map[string]string, roots ...ModuleRoot,
+) (*indexedPackage, error) {
 	target, err := gopackage.CurrentContext()
 	if err != nil {
 		return nil, err
 	}
-	return parseIndexedPackageWithContext(dir, importPath, target, roots...)
+	return parseIndexedPackageWithContextAndCache(dir, importPath, target, importNames, roots...)
 }
 
 func parseIndexedPackageWithContext(
 	dir, importPath string, target gopackage.Context, roots ...ModuleRoot,
+) (*indexedPackage, error) {
+	return parseIndexedPackageWithContextAndCache(dir, importPath, target, nil, roots...)
+}
+
+func parseIndexedPackageWithContextAndCache(
+	dir, importPath string, target gopackage.Context, importNames map[string]string, roots ...ModuleRoot,
 ) (*indexedPackage, error) {
 	pkg, err := gopackage.Load(dir, target)
 	if err != nil {
@@ -672,7 +685,7 @@ func parseIndexedPackageWithContext(
 		files:      files,
 		dir:        dir,
 		importPath: importPath,
-		imports:    buildImportMaps(files, target, roots...),
+		imports:    buildImportMapsWithCache(files, target, importNames, roots...),
 		target:     target,
 	}, nil
 }

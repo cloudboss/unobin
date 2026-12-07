@@ -14,15 +14,24 @@ import (
 func buildImportMaps(
 	files []*ast.File, target gopackage.Context, roots ...ModuleRoot,
 ) map[*ast.File]map[string]string {
+	return buildImportMapsWithCache(files, target, nil, roots...)
+}
+
+func buildImportMapsWithCache(
+	files []*ast.File, target gopackage.Context, names map[string]string, roots ...ModuleRoot,
+) map[*ast.File]map[string]string {
+	if names == nil {
+		names = map[string]string{}
+	}
 	imports := make(map[*ast.File]map[string]string, len(files))
 	for _, file := range files {
-		imports[file] = buildImportMap(file, target, roots...)
+		imports[file] = buildImportMap(file, target, names, roots...)
 	}
 	return imports
 }
 
 func buildImportMap(
-	file *ast.File, target gopackage.Context, roots ...ModuleRoot,
+	file *ast.File, target gopackage.Context, names map[string]string, roots ...ModuleRoot,
 ) map[string]string {
 	imports := make(map[string]string, len(file.Imports))
 	for _, spec := range file.Imports {
@@ -37,7 +46,12 @@ func buildImportMap(
 				continue
 			}
 		} else {
-			name = declaredImportName(importPath, target, roots)
+			if cached, ok := names[importPath]; ok {
+				name = cached
+			} else {
+				name = declaredImportName(importPath, target, roots)
+				names[importPath] = name
+			}
 		}
 		imports[name] = importPath
 	}
@@ -45,21 +59,21 @@ func buildImportMap(
 }
 
 func declaredImportName(importPath string, target gopackage.Context, roots []ModuleRoot) string {
-	var selected ModuleRoot
+	var best ModuleRoot
 	for _, root := range roots {
 		if importPath != root.Path && !strings.HasPrefix(importPath, root.Path+"/") {
 			continue
 		}
-		if len(root.Path) > len(selected.Path) {
-			selected = root
+		if len(root.Path) > len(best.Path) {
+			best = root
 		}
 	}
-	if selected.Dir != "" {
-		rel := strings.TrimPrefix(strings.TrimPrefix(importPath, selected.Path), "/")
-		dir := filepath.Join(selected.Dir, filepath.FromSlash(rel))
-		pkg, err := gopackage.Load(dir, target)
+	if best.Dir != "" {
+		rel := strings.TrimPrefix(strings.TrimPrefix(importPath, best.Path), "/")
+		dir := filepath.Join(best.Dir, filepath.FromSlash(rel))
+		name, err := gopackage.PackageName(dir, target)
 		if err == nil {
-			return pkg.Name
+			return name
 		}
 	}
 	return path.Base(importPath)

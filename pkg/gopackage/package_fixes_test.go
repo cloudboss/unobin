@@ -22,3 +22,35 @@ func TestCurrentContextParsesQuotedAndSpaceSeparatedGoFlags(t *testing.T) {
 		assert.Equal(t, []string{"gamma", "delta"}, ctx.Build.BuildTags)
 	})
 }
+
+func TestPackageNameAndReadImportsMatchLoad(t *testing.T) {
+	t.Setenv("GOOS", "linux")
+	t.Setenv("GOARCH", "amd64")
+	t.Setenv("CGO_ENABLED", "0")
+	t.Setenv("GOFLAGS", "")
+
+	ctx, err := CurrentContext()
+	require.NoError(t, err)
+
+	name, err := PackageName("testdata/buildcontext", ctx)
+	require.NoError(t, err)
+	assert.Equal(t, "buildcontext", name)
+
+	loaded, err := Load("testdata/buildcontext", ctx)
+	require.NoError(t, err)
+	imported, err := ReadImports("testdata/buildcontext", ctx)
+	require.NoError(t, err)
+	assert.Equal(t, loaded.Name, imported.Name)
+	require.Len(t, imported.Files, len(loaded.Files))
+	for i := range loaded.Files {
+		assert.Equal(t, loaded.Files[i].Name, imported.Files[i].Name)
+		assert.Equal(t, loaded.Files[i].Active, imported.Files[i].Active)
+		assert.Equal(t, loaded.Files[i].Source, imported.Files[i].Source)
+		if loaded.Files[i].Active {
+			require.NotNil(t, imported.Files[i].Syntax)
+			assert.Len(t, imported.Files[i].Syntax.Imports, len(loaded.Files[i].Syntax.Imports))
+		} else {
+			assert.Nil(t, imported.Files[i].Syntax)
+		}
+	}
+}
