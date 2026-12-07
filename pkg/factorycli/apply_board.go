@@ -247,6 +247,13 @@ func sortedKeys(m map[string]*runningStep) []string {
 // an *os.File (a buffer in tests, a pipe, a file) is not a terminal, so the
 // renderer falls back to plain lines and the cursor moves stay off.
 func isTerminal(out io.Writer) bool {
+	for {
+		unwrapper, ok := out.(interface{ Unwrap() io.Writer })
+		if !ok {
+			break
+		}
+		out = unwrapper.Unwrap()
+	}
 	f, ok := out.(*os.File)
 	if !ok {
 		return false

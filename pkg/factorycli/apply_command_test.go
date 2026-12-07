@@ -1,11 +1,15 @@
 package factorycli
 
 import (
+	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -134,4 +138,46 @@ func TestApplyRejectsNoopPlanByDefault(t *testing.T) {
 	prepared, failure = prepareApplyCommand(info, envPlan, 0, false)
 	require.Nil(t, failure)
 	require.NotNil(t, prepared)
+}
+
+func TestApplyTextLockedWriterSerializesConcurrentOutput(t *testing.T) {
+	var buf bytes.Buffer
+	stderr := &lockedWriter{w: &buf}
+	require.False(t, isTerminal(stderr))
+
+	signals := make(chan os.Signal, 1)
+	controller := newApplySignalController(
+		context.Background(), signals, time.Hour, time.After,
+	)
+	noticesDone := forwardApplyTextNotices(stderr, controller)
+
+	events := make(chan runtime.ApplyEvent, 16)
+	renderDone := make(chan struct{})
+	go func() {
+		defer close(renderDone)
+		consumeApplyEvents(events, stderr, FormatText)
+	}()
+
+	signals <- syscall.SIGINT
+	for range 10 {
+		events <- runtime.ApplyEvent{
+			Address:  "resource.item",
+			Kind:     runtime.NodeResource,
+			Decision: runtime.DecisionCreate,
+			Stage:    runtime.StageStart,
+		}
+		events <- runtime.ApplyEvent{
+			Address:  "resource.item",
+			Kind:     runtime.NodeResource,
+			Decision: runtime.DecisionCreate,
+			Stage:    runtime.StageDone,
+		}
+	}
+	close(events)
+	<-renderDone
+	controller.Stop()
+	<-noticesDone
+
+	require.Contains(t, buf.String(), applyDrainMessage)
+	require.Contains(t, buf.String(), "resource.item")
 }

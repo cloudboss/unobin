@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"sync"
 	"time"
@@ -209,7 +210,8 @@ func runApplyTextCommand(
 			return err
 		}
 	}
-	noticesDone := forwardApplyTextNotices(command, controller)
+	stderr := &lockedWriter{w: command.ErrOrStderr()}
+	noticesDone := forwardApplyTextNotices(stderr, controller)
 	defer func() {
 		controller.Stop()
 		<-noticesDone
@@ -221,18 +223,33 @@ func runApplyTextCommand(
 	if failure != nil {
 		return failure
 	}
-	return executeApplyText(command, info, prepared, withUI, controller)
+	return executeApplyText(command, stderr, info, prepared, withUI, controller)
+}
+
+type lockedWriter struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func (l *lockedWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(p)
+}
+
+func (l *lockedWriter) Unwrap() io.Writer {
+	return l.w
 }
 
 func forwardApplyTextNotices(
-	command *cobra.Command,
+	stderr io.Writer,
 	controller *applySignalController,
 ) <-chan struct{} {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		for notice := range controller.Notices() {
-			fmt.Fprintln(command.ErrOrStderr(), notice.Message)
+			fmt.Fprintln(stderr, notice.Message)
 		}
 	}()
 	return done
@@ -240,6 +257,7 @@ func forwardApplyTextNotices(
 
 func executeApplyText(
 	command *cobra.Command,
+	stderr io.Writer,
 	info Info,
 	prepared *preparedApplyCommand,
 	withUI bool,
@@ -259,7 +277,7 @@ func executeApplyText(
 			view.WaitServed(uiLingerTimeout)
 			view.Close()
 		}()
-		fmt.Fprintf(command.ErrOrStderr(), "Run view: %s\n", view.URL())
+		fmt.Fprintf(stderr, "Run view: %s\n", view.URL())
 		browser = startApplyBrowser(ui.OpenBrowserContext, view.URL())
 		rendererEvents = make(chan runtime.ApplyEvent, cap(events))
 		go teeApplyEvents(events, rendererEvents, view)
@@ -267,7 +285,7 @@ func executeApplyText(
 	rendererDone := make(chan struct{})
 	go func() {
 		defer close(rendererDone)
-		consumeApplyEvents(rendererEvents, command.ErrOrStderr(), FormatText)
+		consumeApplyEvents(rendererEvents, stderr, FormatText)
 	}()
 	executor := newApplyExecutor(info, prepared, controller, events)
 	result, err := executor.ApplyPlan(controller.Context(), prepared.plan)
@@ -275,7 +293,7 @@ func executeApplyText(
 	<-rendererDone
 	if browser != nil {
 		if notice := <-browser; notice != nil {
-			fmt.Fprintln(command.ErrOrStderr(), notice.Message)
+			fmt.Fprintln(stderr, notice.Message)
 		}
 	}
 	if view != nil {
@@ -283,7 +301,7 @@ func executeApplyText(
 	}
 	if err != nil {
 		if applyError, ok := errors.AsType[*runtime.ApplyError](err); ok {
-			renderApplyError(command.ErrOrStderr(), applyError, FormatText)
+			renderApplyError(stderr, applyError, FormatText)
 		}
 		return err
 	}
