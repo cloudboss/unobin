@@ -19,6 +19,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 	ststypes "github.com/aws/aws-sdk-go-v2/service/sts/types"
 	"golang.org/x/net/http/httpproxy"
+
+	"github.com/cloudboss/unobin/pkg/ptr"
 )
 
 // Load builds an aws.Config from c through the SDK's default
@@ -57,10 +59,10 @@ func Load(ctx context.Context, c *Configuration) (aws.Config, error) {
 
 func loadOptions(c *Configuration) ([]func(*sdkconfig.LoadOptions) error, error) {
 	var opts []func(*sdkconfig.LoadOptions) error
-	if v := stringValue(c.Region); v != "" {
+	if v := ptr.Value(c.Region); v != "" {
 		opts = append(opts, sdkconfig.WithRegion(v))
 	}
-	if v := stringValue(c.Profile); v != "" {
+	if v := ptr.Value(c.Profile); v != "" {
 		opts = append(opts, sdkconfig.WithSharedConfigProfile(v))
 	}
 	if vs := listValues(c.SharedConfigFiles); len(vs) > 0 {
@@ -75,25 +77,25 @@ func loadOptions(c *Configuration) ([]func(*sdkconfig.LoadOptions) error, error)
 		}
 		opts = append(opts, sdkconfig.WithRetryMaxAttempts(int(*c.MaxAttempts)))
 	}
-	if v := stringValue(c.RetryMode); v != "" {
+	if v := ptr.Value(c.RetryMode); v != "" {
 		mode, err := retryMode(v)
 		if err != nil {
 			return nil, err
 		}
 		opts = append(opts, sdkconfig.WithRetryMode(mode))
 	}
-	if v := stringValue(c.EndpointURL); v != "" {
+	if v := ptr.Value(c.EndpointURL); v != "" {
 		opts = append(opts, sdkconfig.WithBaseEndpoint(v))
 	}
-	if v := stringValue(c.CustomCABundle); v != "" {
+	if v := ptr.Value(c.CustomCABundle); v != "" {
 		pemBytes, err := os.ReadFile(v)
 		if err != nil {
 			return nil, fmt.Errorf("aws: custom-ca-bundle: %w", err)
 		}
 		opts = append(opts, sdkconfig.WithCustomCABundle(bytes.NewReader(pemBytes)))
 	}
-	if stringValue(c.HTTPProxy) != "" || stringValue(c.HTTPSProxy) != "" ||
-		stringValue(c.NoProxy) != "" {
+	if ptr.Value(c.HTTPProxy) != "" || ptr.Value(c.HTTPSProxy) != "" ||
+		ptr.Value(c.NoProxy) != "" {
 		opts = append(opts, sdkconfig.WithHTTPClient(proxyHTTPClient(c)))
 	}
 	if c.S3Endpoint() != "" {
@@ -119,13 +121,13 @@ func retryMode(v string) (aws.RetryMode, error) {
 // override keeps the env behavior for the rest.
 func proxyConfig(c *Configuration) *httpproxy.Config {
 	pc := httpproxy.FromEnvironment()
-	if v := stringValue(c.HTTPProxy); v != "" {
+	if v := ptr.Value(c.HTTPProxy); v != "" {
 		pc.HTTPProxy = v
 	}
-	if v := stringValue(c.HTTPSProxy); v != "" {
+	if v := ptr.Value(c.HTTPSProxy); v != "" {
 		pc.HTTPSProxy = v
 	}
-	if v := stringValue(c.NoProxy); v != "" {
+	if v := ptr.Value(c.NoProxy); v != "" {
 		pc.NoProxy = v
 	}
 	return pc
@@ -147,23 +149,23 @@ func applyAssumeRole(awsCfg *aws.Config, c *Configuration) error {
 	}
 	provider := stscreds.NewAssumeRoleProvider(stsClient(*awsCfg, c), ar.RoleArn,
 		func(o *stscreds.AssumeRoleOptions) {
-			if v := stringValue(ar.RoleSessionName); v != "" {
+			if v := ptr.Value(ar.RoleSessionName); v != "" {
 				o.RoleSessionName = v
 			}
-			if v := stringValue(ar.ExternalId); v != "" {
+			if v := ptr.Value(ar.ExternalId); v != "" {
 				o.ExternalID = aws.String(v)
 			}
 			if ar.DurationSeconds != nil && *ar.DurationSeconds > 0 {
 				o.Duration = time.Duration(*ar.DurationSeconds) * time.Second
 			}
-			if v := stringValue(ar.Policy); v != "" {
+			if v := ptr.Value(ar.Policy); v != "" {
 				o.Policy = aws.String(v)
 			}
 			for _, arn := range listValues(ar.PolicyArns) {
 				o.PolicyARNs = append(o.PolicyARNs,
 					ststypes.PolicyDescriptorType{Arn: aws.String(arn)})
 			}
-			if v := stringValue(ar.SourceIdentity); v != "" {
+			if v := ptr.Value(ar.SourceIdentity); v != "" {
 				o.SourceIdentity = aws.String(v)
 			}
 			tags := mapValues(ar.Tags)
@@ -190,13 +192,13 @@ func applyWebIdentity(awsCfg *aws.Config, c *Configuration) error {
 	provider := stscreds.NewWebIdentityRoleProvider(stsClient(*awsCfg, c),
 		wi.RoleArn, stscreds.IdentityTokenFile(wi.WebIdentityTokenFile),
 		func(o *stscreds.WebIdentityRoleOptions) {
-			if v := stringValue(wi.RoleSessionName); v != "" {
+			if v := ptr.Value(wi.RoleSessionName); v != "" {
 				o.RoleSessionName = v
 			}
 			if wi.DurationSeconds != nil && *wi.DurationSeconds > 0 {
 				o.Duration = time.Duration(*wi.DurationSeconds) * time.Second
 			}
-			if v := stringValue(wi.Policy); v != "" {
+			if v := ptr.Value(wi.Policy); v != "" {
 				o.Policy = aws.String(v)
 			}
 			for _, arn := range listValues(wi.PolicyArns) {

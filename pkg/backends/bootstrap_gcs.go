@@ -9,6 +9,8 @@ import (
 
 	"google.golang.org/api/googleapi"
 	"google.golang.org/api/storage/v1"
+
+	"github.com/cloudboss/unobin/pkg/ptr"
 )
 
 type GCSBootstrapConfig struct {
@@ -86,7 +88,7 @@ func bootstrapGCSBucket(
 	}
 	if iam := config.IAMConfiguration; iam != nil {
 		input.IamConfiguration = &storage.BucketIamConfiguration{
-			PublicAccessPrevention: optString(iam.PublicAccessPrevention),
+			PublicAccessPrevention: ptr.Value(iam.PublicAccessPrevention),
 		}
 		if access := iam.UniformBucketLevelAccess; access != nil {
 			input.IamConfiguration.UniformBucketLevelAccess =

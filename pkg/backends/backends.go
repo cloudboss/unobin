@@ -20,6 +20,7 @@ import (
 	"github.com/cloudboss/unobin/pkg/awscfg"
 	localbackend "github.com/cloudboss/unobin/pkg/backends/local"
 	"github.com/cloudboss/unobin/pkg/gcpcfg"
+	"github.com/cloudboss/unobin/pkg/ptr"
 	"github.com/cloudboss/unobin/pkg/sdk/cfg"
 	sdkencrypt "github.com/cloudboss/unobin/pkg/sdk/encrypt"
 	sdkstate "github.com/cloudboss/unobin/pkg/sdk/state"
@@ -113,8 +114,8 @@ func newS3Backend(
 			o.UsePathStyle = *c.UsePathStyle
 		}
 	})
-	store, err := s3store.NewStore(client, c.Bucket, optString(c.Prefix),
-		optString(c.KMSKeyID), factory, stack, enc)
+	store, err := s3store.NewStore(client, c.Bucket, ptr.Value(c.Prefix),
+		ptr.Value(c.KMSKeyID), factory, stack, enc)
 	if err != nil {
 		return nil, err
 	}
@@ -170,8 +171,8 @@ func newGCSBackend(
 		return nil, fmt.Errorf("gcs backend: %w", err)
 	}
 	client := gcsstore.NewClient(service, c.Bucket)
-	store, err := gcsstore.NewStore(client, c.Bucket, optString(c.Prefix),
-		optString(c.KMSKeyName), factory, stack, enc)
+	store, err := gcsstore.NewStore(client, c.Bucket, ptr.Value(c.Prefix),
+		ptr.Value(c.KMSKeyName), factory, stack, enc)
 	if err != nil {
 		return nil, err
 	}
@@ -181,11 +182,4 @@ func newGCSBackend(
 		return nil, err
 	}
 	return store, nil
-}
-
-func optString(p *string) string {
-	if p == nil {
-		return ""
-	}
-	return *p
 }

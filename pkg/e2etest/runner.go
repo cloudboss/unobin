@@ -7,10 +7,11 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sort"
+	"slices"
 	"testing"
 	"time"
 )
@@ -161,12 +162,7 @@ func commandDir(workspace, rel string) (string, error) {
 
 func commandEnv(workspace string, env map[string]string) []string {
 	out := append([]string{}, os.Environ()...)
-	keys := make([]string, 0, len(env))
-	for key := range env {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	for _, key := range keys {
+	for _, key := range slices.Sorted(maps.Keys(env)) {
 		out = append(out, key+"="+expandValue(workspace, env[key]))
 	}
 	return out

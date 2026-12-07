@@ -1,10 +1,11 @@
 package e2etest
 
 import (
+	"cmp"
 	"fmt"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -133,11 +134,12 @@ func workspaceAliases(workspace string) []string {
 		}
 		if strings.HasPrefix(alias, "/private/var/") {
 			add(strings.TrimPrefix(alias, "/private"))
+			// macOS symlink resolution can also produce a double /private prefix.
 			add("/private" + alias)
 		}
 	}
-	sort.Slice(aliases, func(i, j int) bool {
-		return len(aliases[i]) > len(aliases[j])
+	slices.SortFunc(aliases, func(a, b string) int {
+		return cmp.Compare(len(b), len(a))
 	})
 	return aliases
 }

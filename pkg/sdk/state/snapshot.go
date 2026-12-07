@@ -85,23 +85,6 @@ type entryJSON struct {
 	DependsOn        []string       `json:"depends-on,omitempty"`
 }
 
-func (e *Entry) MarshalJSON() ([]byte, error) {
-	return json.Marshal(entryJSON{
-		Address:          e.Address,
-		Category:         e.Category,
-		Composite:        e.Composite,
-		Binding:          e.Binding,
-		SchemaVersion:    e.SchemaVersion,
-		SensitiveInputs:  e.SensitiveInputs,
-		SensitiveOutputs: e.SensitiveOutputs,
-		TriggerHash:      e.TriggerHash,
-		Inputs:           e.Inputs,
-		Outputs:          e.Outputs,
-		Configuration:    e.Configuration,
-		DependsOn:        e.DependsOn,
-	})
-}
-
 func (e *Entry) UnmarshalJSON(b []byte) error {
 	var raw struct {
 		entryJSON

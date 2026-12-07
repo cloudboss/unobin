@@ -2,6 +2,7 @@ package e2etest
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,7 +10,7 @@ import (
 	"net"
 	"net/url"
 	"regexp"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -236,8 +237,8 @@ func replaceJSONAliases(value, repoRoot, workspace string) string {
 	for _, alias := range workspaceAliases(workspace) {
 		replacements = append(replacements, replacement{from: alias, to: "<workspace>"})
 	}
-	sort.SliceStable(replacements, func(i, j int) bool {
-		return len(replacements[i].from) > len(replacements[j].from)
+	slices.SortStableFunc(replacements, func(a, b replacement) int {
+		return cmp.Compare(len(b.from), len(a.from))
 	})
 	for _, replacement := range replacements {
 		value = strings.ReplaceAll(value, replacement.from, replacement.to)

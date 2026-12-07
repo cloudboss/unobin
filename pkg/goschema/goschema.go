@@ -190,8 +190,8 @@ func (c *analysisContext) readSchema(
 			OutputsOpen:      outputsOpen,
 			Inputs:           objectFieldsToMap(inputFields),
 			Outputs:          outputs,
-			SensitiveInputs:  sortedKeys(sensitiveIn),
-			SensitiveOutputs: sortedKeys(sensitiveOut),
+			SensitiveInputs:  slices.Sorted(maps.Keys(sensitiveIn)),
+			SensitiveOutputs: slices.Sorted(maps.Keys(sensitiveOut)),
 			Constraints:      constraints,
 			Defaults:         defaultSpecs,
 		}
@@ -438,18 +438,6 @@ func (c *analysisContext) loadImportedPackage(
 		return nil, false
 	}
 	return c.packages[importPath], true
-}
-
-func sortedKeys(m map[string]bool) []string {
-	if len(m) == 0 {
-		return nil
-	}
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	slices.Sort(out)
-	return out
 }
 
 func registrationKindLabel(field string) string {

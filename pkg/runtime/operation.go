@@ -83,17 +83,15 @@ func (op *operationContext) acquire(
 		}
 		slot = &acquisitionSlot{done: make(chan struct{})}
 		op.acquisitions[key] = slot
-		op.workers.Add(1)
-		op.internalMu.Unlock()
-		go func() {
-			defer op.workers.Done()
+		op.workers.Go(func() {
 			defer close(slot.done)
 			val, err := guard("reading data source", true, func() (*evaluatedValue, error) {
 				return run(op.ctx)
 			})
 			slot.value = val
 			slot.err = err
-		}()
+		})
+		op.internalMu.Unlock()
 	} else {
 		op.internalMu.Unlock()
 	}

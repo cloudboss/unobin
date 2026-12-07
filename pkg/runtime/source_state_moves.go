@@ -1,8 +1,9 @@
 package runtime
 
 import (
+	"cmp"
 	"fmt"
-	"sort"
+	"slices"
 
 	"github.com/cloudboss/unobin/pkg/diagnostic"
 	"github.com/cloudboss/unobin/pkg/lang/syntax"
@@ -93,7 +94,9 @@ func (e *Executor) compositeEntryMoveSpecs(
 			nodes = append(nodes, n)
 		}
 	}
-	sort.Slice(nodes, func(i, j int) bool { return nodes[i].Address < nodes[j].Address })
+	slices.SortFunc(nodes, func(a, b *Node) int {
+		return cmp.Compare(a.Address, b.Address)
+	})
 	for _, n := range nodes {
 		relative, err := syntaxEntryMoveSpecs(n.CompositeSyntaxBody.StateMoves)
 		if err != nil {
@@ -195,11 +198,8 @@ func (e *Executor) compositeEntryMovePrefixes(
 		}
 		add(compositeEntryMovePrefix{from: fromAddress, to: spec.To.Address + suffix})
 	}
-	sort.Slice(prefixes, func(i, j int) bool {
-		if prefixes[i].from == prefixes[j].from {
-			return prefixes[i].to < prefixes[j].to
-		}
-		return prefixes[i].from < prefixes[j].from
+	slices.SortFunc(prefixes, func(a, b compositeEntryMovePrefix) int {
+		return cmp.Or(cmp.Compare(a.from, b.from), cmp.Compare(a.to, b.to))
 	})
 	return prefixes, nil
 }

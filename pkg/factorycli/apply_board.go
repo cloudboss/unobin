@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"slices"
 	"time"
@@ -147,7 +148,7 @@ func (r *applyRenderer) stopRunning(addr string) {
 // a long pause does not produce a burst of catch-up lines.
 func (r *applyRenderer) heartbeat() {
 	now := r.now()
-	for _, addr := range sortedKeys(r.running) {
+	for _, addr := range slices.Sorted(maps.Keys(r.running)) {
 		s := r.running[addr]
 		elapsed := now.Sub(s.start)
 		if elapsed < s.nextBeat {
@@ -232,15 +233,6 @@ func renderBoard(running []boardEntry) []string {
 			decisionGerund(e.decision), e.address, formatDuration(e.elapsed)))
 	}
 	return lines
-}
-
-func sortedKeys(m map[string]*runningStep) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	return keys
 }
 
 // isTerminal reports whether out is a character device. A writer that is not

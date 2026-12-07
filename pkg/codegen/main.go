@@ -192,7 +192,7 @@ type aliasImport struct {
 }
 
 func aliasImports(m map[string]string, used map[string]bool) []aliasImport {
-	aliases := sortedKeys(m)
+	aliases := slices.Sorted(maps.Keys(m))
 	out := make([]aliasImport, 0, len(aliases))
 	for _, alias := range aliases {
 		base := "lib_" + sanitizeIdent(alias)
@@ -204,15 +204,6 @@ func aliasImports(m map[string]string, used map[string]bool) []aliasImport {
 		out = append(out, aliasImport{LocalAlias: alias, GoIdent: ident, Path: m[alias]})
 	}
 	return out
-}
-
-func sortedKeys(m map[string]string) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	return keys
 }
 
 func quote(s string) string {
@@ -379,20 +370,11 @@ func injectSchema(alias string, all map[string]*runtime.LibrarySchema) string {
 func libraryConfigSchemasLiteral(m map[string]runtime.LibraryConfigSchema) string {
 	var b strings.Builder
 	b.WriteString("map[string]runtime.LibraryConfigSchema{\n")
-	for _, path := range sortedLibraryConfigSchemaKeys(m) {
+	for _, path := range slices.Sorted(maps.Keys(m)) {
 		fmt.Fprintf(&b, "%q: %s,\n", path, libraryConfigSchemaLiteral(m[path]))
 	}
 	b.WriteString("}")
 	return b.String()
-}
-
-func sortedLibraryConfigSchemaKeys(m map[string]runtime.LibraryConfigSchema) []string {
-	keys := make([]string, 0, len(m))
-	for path := range m {
-		keys = append(keys, path)
-	}
-	slices.Sort(keys)
-	return keys
 }
 
 func libraryConfigSchemaLiteral(schema runtime.LibraryConfigSchema) string {
@@ -452,7 +434,7 @@ func constraintSpecsLiteral(specs []lang.ConstraintSpec) string {
 func constraintsAssign(target string, byType map[string][]lang.ConstraintSpec) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s.Constraints = map[string][]lang.ConstraintSpec{\n", target)
-	for _, typ := range sortedSpecKeys(byType) {
+	for _, typ := range slices.Sorted(maps.Keys(byType)) {
 		fmt.Fprintf(&b, "%q: {\n", typ)
 		for _, s := range byType[typ] {
 			b.WriteString(specLiteral(s))
@@ -469,7 +451,7 @@ func constraintsAssign(target string, byType map[string][]lang.ConstraintSpec) s
 func defaultsAssign(target string, byType map[string][]lang.DefaultSpec) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s.Defaults = map[string][]lang.DefaultSpec{\n", target)
-	for _, typ := range sortedSpecKeys(byType) {
+	for _, typ := range slices.Sorted(maps.Keys(byType)) {
 		fmt.Fprintf(&b, "%q: {\n", typ)
 		for _, s := range byType[typ] {
 			b.WriteString(defaultLiteral(s))
@@ -726,15 +708,6 @@ func specLiteral(s lang.ConstraintSpec) string {
 			strings.Join(levels, ", ")+"}")
 	}
 	return "{" + strings.Join(parts, ", ") + "}"
-}
-
-func sortedSpecKeys[T any](m map[string][]T) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	return keys
 }
 
 var mainTemplate = template.Must(template.New("main.go").Funcs(template.FuncMap{

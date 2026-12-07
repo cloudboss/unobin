@@ -10,6 +10,8 @@ package awscfg
 import (
 	"maps"
 	"slices"
+
+	"github.com/cloudboss/unobin/pkg/ptr"
 )
 
 // Configuration selects how a component reaches AWS. Every field is
@@ -78,11 +80,11 @@ func (c *Configuration) S3Endpoint() string {
 		return ""
 	}
 	if c.Endpoints != nil {
-		if v := stringValue(c.Endpoints.S3); v != "" {
+		if v := ptr.Value(c.Endpoints.S3); v != "" {
 			return v
 		}
 	}
-	return stringValue(c.EndpointURL)
+	return ptr.Value(c.EndpointURL)
 }
 
 // STSEndpoint returns the endpoint override an STS client should use:
@@ -92,11 +94,11 @@ func (c *Configuration) STSEndpoint() string {
 		return ""
 	}
 	if c.Endpoints != nil {
-		if v := stringValue(c.Endpoints.STS); v != "" {
+		if v := ptr.Value(c.Endpoints.STS); v != "" {
 			return v
 		}
 	}
-	return stringValue(c.EndpointURL)
+	return ptr.Value(c.EndpointURL)
 }
 
 // KMSEndpoint returns the endpoint override a KMS client should use:
@@ -106,18 +108,11 @@ func (c *Configuration) KMSEndpoint() string {
 		return ""
 	}
 	if c.Endpoints != nil {
-		if v := stringValue(c.Endpoints.KMS); v != "" {
+		if v := ptr.Value(c.Endpoints.KMS); v != "" {
 			return v
 		}
 	}
-	return stringValue(c.EndpointURL)
-}
-
-func stringValue(p *string) string {
-	if p == nil {
-		return ""
-	}
-	return *p
+	return ptr.Value(c.EndpointURL)
 }
 
 func listValues(p *[]string) []string {

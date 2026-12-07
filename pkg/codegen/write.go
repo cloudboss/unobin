@@ -7,6 +7,7 @@ import (
 	"go/token"
 	"maps"
 	"slices"
+	"strings"
 
 	"golang.org/x/mod/modfile"
 
@@ -148,7 +149,7 @@ func renderGoMod(
 	slices.Sort(paths)
 
 	for _, p := range paths {
-		if p == "github.com/cloudboss/unobin" || hasPrefix(p, "github.com/cloudboss/unobin/") {
+		if p == "github.com/cloudboss/unobin" || strings.HasPrefix(p, "github.com/cloudboss/unobin/") {
 			continue
 		}
 		b = append(b, "\t"+modfile.AutoQuote(p)+" "+goModules[p]+"\n"...)
@@ -156,20 +157,11 @@ func renderGoMod(
 	b = append(b, ")\n"...)
 
 	if len(replaces) > 0 {
-		replaceKeys := make([]string, 0, len(replaces))
-		for k := range replaces {
-			replaceKeys = append(replaceKeys, k)
-		}
-		slices.Sort(replaceKeys)
 		b = append(b, "\nreplace (\n"...)
-		for _, k := range replaceKeys {
+		for _, k := range slices.Sorted(maps.Keys(replaces)) {
 			b = append(b, "\t"+modfile.AutoQuote(k)+" => "+modfile.AutoQuote(replaces[k])+"\n"...)
 		}
 		b = append(b, ")\n"...)
 	}
 	return b, nil
-}
-
-func hasPrefix(s, prefix string) bool {
-	return len(s) >= len(prefix) && s[:len(prefix)] == prefix
 }

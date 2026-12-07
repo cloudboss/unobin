@@ -1,12 +1,13 @@
 package e2etest
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"testing"
 
@@ -222,8 +223,8 @@ func DiscoverCompiledCases(dir string) ([]CompiledCase, error) {
 		}
 		cases = append(cases, c)
 	}
-	sort.Slice(cases, func(i, j int) bool {
-		return cases[i].Name < cases[j].Name
+	slices.SortFunc(cases, func(a, b CompiledCase) int {
+		return cmp.Compare(a.Name, b.Name)
 	})
 	if err := rejectDuplicateNames(compiledNames(cases)); err != nil {
 		return nil, err
@@ -249,8 +250,8 @@ func DiscoverSourceCases(dir string) ([]SourceCase, error) {
 		}
 		cases = append(cases, c)
 	}
-	sort.Slice(cases, func(i, j int) bool {
-		return cases[i].Name < cases[j].Name
+	slices.SortFunc(cases, func(a, b SourceCase) int {
+		return cmp.Compare(a.Name, b.Name)
 	})
 	if err := rejectDuplicateNames(sourceNames(cases)); err != nil {
 		return nil, err
@@ -276,7 +277,7 @@ func discoverCaseDirs(dir string) ([]string, error) {
 	if len(dirs) == 0 {
 		return nil, fmt.Errorf("no cases under %s", dir)
 	}
-	sort.Strings(dirs)
+	slices.Sort(dirs)
 	return dirs, nil
 }
 

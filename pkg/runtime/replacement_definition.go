@@ -1,11 +1,12 @@
 package runtime
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -146,8 +147,8 @@ func resolveInputEqualityRules[In any](
 			compare: rule.compare,
 		})
 	}
-	sort.Slice(resolved, func(i, j int) bool {
-		return resolved[i].field.path < resolved[j].field.path
+	slices.SortFunc(resolved, func(a, b resolvedInputEqualityRule[In]) int {
+		return cmp.Compare(a.field.path, b.field.path)
 	})
 	return resolved, nil
 }
@@ -212,8 +213,8 @@ func resolveReplacementRules[In any](
 			predicate: rule.predicate,
 		})
 	}
-	sort.Slice(resolved, func(i, j int) bool {
-		return resolved[i].field.path < resolved[j].field.path
+	slices.SortFunc(resolved, func(a, b resolvedReplacementRule[In]) int {
+		return cmp.Compare(a.field.path, b.field.path)
 	})
 	return resolved, nil
 }
@@ -292,8 +293,8 @@ func resolveDriftRules[Out any](
 			predicate: rule.predicate,
 		})
 	}
-	sort.Slice(resolved, func(i, j int) bool {
-		return resolved[i].field.path < resolved[j].field.path
+	slices.SortFunc(resolved, func(a, b resolvedDriftRule[Out]) int {
+		return cmp.Compare(a.field.path, b.field.path)
 	})
 	return resolved, nil
 }
@@ -354,8 +355,8 @@ func validateInputRuleOverlaps[In any](
 }
 
 func sortFieldMetadata[Root any](fields []fieldMetadata[Root]) {
-	sort.Slice(fields, func(i, j int) bool {
-		return fields[i].path < fields[j].path
+	slices.SortFunc(fields, func(a, b fieldMetadata[Root]) int {
+		return cmp.Compare(a.path, b.path)
 	})
 }
 
@@ -457,15 +458,7 @@ func (definition resolvedResourceDefinition[In, Out, Config]) knownReplacementRe
 		}
 	}
 
-	result := make([]string, 0, len(reasons))
-	for reason := range reasons {
-		result = append(result, reason)
-	}
-	if len(result) == 0 {
-		return nil, nil
-	}
-	sort.Strings(result)
-	return result, nil
+	return slices.Sorted(maps.Keys(reasons)), nil
 }
 
 func (definition resolvedResourceDefinition[In, Out, Config]) inputFieldEqual(

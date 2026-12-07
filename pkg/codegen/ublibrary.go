@@ -3,6 +3,7 @@ package codegen
 import (
 	"fmt"
 	"go/token"
+	"maps"
 	"path"
 	"slices"
 	"strconv"
@@ -154,7 +155,7 @@ func generateUBLibraryPackage(
 				AssetSetID:           assetSetIDs[category][name],
 				LibraryConfigSchemas: libraryConfigSchemas[category][name],
 			}
-			aliases := sortedAliases(imports[category][name])
+			aliases := slices.Sorted(maps.Keys(imports[category][name]))
 			composite.Imports = make([]resolve.Resolution, 0, len(aliases))
 			for _, alias := range aliases {
 				composite.Imports = append(composite.Imports, resolve.Resolution{
@@ -444,15 +445,6 @@ func hasSyntaxBodies(groups []*compositeGroup) bool {
 		}
 	}
 	return false
-}
-
-func sortedAliases(m map[string]string) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	slices.Sort(out)
-	return out
 }
 
 var ubLibraryTemplate = template.Must(template.New("ublibrary.go").Funcs(template.FuncMap{

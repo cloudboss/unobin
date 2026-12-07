@@ -1,6 +1,7 @@
 package graphprint
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 
@@ -95,10 +96,7 @@ func BuildDocument(
 		document.Edges = append(document.Edges, edge)
 	}
 	slices.SortFunc(document.Edges, func(a, b Edge) int {
-		if byFrom := compareString(a.From, b.From); byFrom != 0 {
-			return byFrom
-		}
-		return compareString(a.To, b.To)
+		return cmp.Or(cmp.Compare(a.From, b.From), cmp.Compare(a.To, b.To))
 	})
 	return document
 }
@@ -114,23 +112,11 @@ func graphBinding(node *runtime.Node) *Binding {
 	}
 	var libraryPath *string
 	if node.LibraryPath != "" {
-		value := node.LibraryPath
-		libraryPath = &value
+		libraryPath = new(node.LibraryPath)
 	}
 	return &Binding{
 		LibraryPath: libraryPath,
 		Alias:       node.Alias,
 		Export:      node.Type,
-	}
-}
-
-func compareString(a, b string) int {
-	switch {
-	case a < b:
-		return -1
-	case a > b:
-		return 1
-	default:
-		return 0
 	}
 }
