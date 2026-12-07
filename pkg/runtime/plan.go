@@ -1085,6 +1085,7 @@ func (e *Executor) newCompositePlanStep(
 	return &PlanStep{
 		Address:          address,
 		Kind:             n.Category(),
+		Binding:          bindingForNode(n),
 		Composite:        true,
 		Nonpersistent:    isNonpersistentDataNode(e.DAG, n),
 		Decision:         DecisionEval,
@@ -1507,6 +1508,8 @@ func (e *Executor) finalizeResourceRead(pr *pendingRead) error {
 		case errors.Is(pr.fallbackErr, ErrNotFound):
 			pr.step.Decision = DecisionCreate
 			pr.step.ReplacementReasons = nil
+			pr.step.PendingReplacementReasons = nil
+			pr.step.AllowedDecisions = nil
 			pr.step.regeneratesOutputs = true
 			pr.step.mayChangeOutputs = true
 			return nil

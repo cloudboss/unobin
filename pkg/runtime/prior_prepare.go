@@ -574,7 +574,7 @@ func (e *Executor) preparePriorDataNode(
 			return diagnostic.Context(node.Address, err)
 		}
 		for _, key := range sortedKeys(instances) {
-			instAddr := fmt.Sprintf("%s['%s']", node.Address, key)
+			instAddr := instanceAddress(node.Address, key)
 			instScope := childScopeWithEach(scope, key, instances[key])
 			if err := e.preparePriorDataInstance(
 				ctx, priorRS, node, instAddr, key, scope, instScope, owners, evalLookups,

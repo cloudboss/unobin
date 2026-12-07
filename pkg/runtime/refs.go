@@ -321,12 +321,13 @@ func segmentNames(segs []lang.DotSegment) string {
 }
 
 // pairKeyDeps returns the set of template addresses an expression
-// references with an `[@each.key]` index segment. For each entry in
-// the result, the body says "depend on a specific instance of this
-// template, the instance whose key matches my own for-each key,"
+// references exclusively with an `[@each.key]` index segment. For each
+// entry in the result, the body says "depend on a specific instance of
+// this template, the instance whose key matches my own for-each key,"
 // which lets the apply scheduler narrow a cartesian fan-out down to
-// a same-key pair. Refs that do not have an `[@each.key]` index segment
-// are not included even if their template appears elsewhere indexed.
+// a same-key pair. Any non-paired reference (a literal key, computed
+// key, unindexed ref, or `@depends-on`) disqualifies that template from
+// narrowing so the full dependency set stays intact.
 func pairKeyDeps(
 	e lang.Expr,
 	nodes map[string]*Node,
@@ -335,40 +336,53 @@ func pairKeyDeps(
 	if e == nil {
 		return nil
 	}
-	out := map[string]bool{}
+	paired := map[string]bool{}
+	unpaired := map[string]bool{}
 	lang.ScanExpr(e, lang.ScanCallbacks{
 		DotPath: func(dp *lang.DotPath, _ lang.ScanContext) lang.ScanDecision {
 			match, ok := RefMatchInScope(dp, nodes, scope)
 			if !ok {
 				return lang.ScanContinue
 			}
-			if !strings.HasPrefix(match.Address, "resource.") &&
-				!strings.HasPrefix(match.Address, "data-source.") &&
-				!strings.HasPrefix(match.Address, "action.") {
+			target := nodes[match.Address]
+			if target == nil {
 				return lang.ScanContinue
 			}
-			if len(dp.Segments) <= match.Segments {
+			switch target.Kind {
+			case NodeResource, NodeDataSource, NodeAction:
+			default:
 				return lang.ScanContinue
 			}
-			seg := dp.Segments[match.Segments]
-			if seg.Index == nil {
-				return lang.ScanContinue
+			if isEachKeyIndex(dp, match.Segments) {
+				paired[match.Address] = true
+			} else {
+				unpaired[match.Address] = true
 			}
-			idx, ok := seg.Index.(*lang.DotPath)
-			if !ok || idx.Root == nil || idx.Root.Name != "@each" {
-				return lang.ScanContinue
-			}
-			if len(idx.Segments) != 1 || idx.Segments[0].Name != "key" {
-				return lang.ScanContinue
-			}
-			out[match.Address] = true
 			return lang.ScanContinue
 		},
 	})
-	if len(out) == 0 {
+	for addr := range unpaired {
+		delete(paired, addr)
+	}
+	if len(paired) == 0 {
 		return nil
 	}
-	return out
+	return paired
+}
+
+func isEachKeyIndex(dp *lang.DotPath, segIndex int) bool {
+	if len(dp.Segments) <= segIndex {
+		return false
+	}
+	seg := dp.Segments[segIndex]
+	if seg.Index == nil {
+		return false
+	}
+	idx, ok := seg.Index.(*lang.DotPath)
+	if !ok || idx.Root == nil || idx.Root.Name != "@each" {
+		return false
+	}
+	return len(idx.Segments) == 1 && idx.Segments[0].Name == "key"
 }
 
 func dedupe(s []string) []string {

@@ -172,13 +172,17 @@ func computeDeps(
 	directChildren []string,
 ) []string {
 	if n.IsComposite() {
-		if len(directChildren) == 0 && n.Body != nil {
-			refs := refsWithLocalsInScope(
-				n.Body, sl.forScope(n.Composite), nodes, n.Composite,
-			)
-			if n.Composite != "" {
-				refs = withoutInputs(refs)
+		if len(directChildren) == 0 {
+			var refs []string
+			if n.Body != nil {
+				refs = refsWithLocalsInScope(
+					n.Body, sl.forScope(n.Composite), nodes, n.Composite,
+				)
+				if n.Composite != "" {
+					refs = withoutInputs(refs)
+				}
 			}
+			refs = appendBoundaryRefs(refs, n.Composite, nodes, sl, boundaryRefs)
 			return dedupe(refs)
 		}
 		return dedupe(directChildren)
@@ -187,7 +191,21 @@ func computeDeps(
 	if n.Composite != "" {
 		deps = withoutInputs(deps)
 	}
-	for current := n.Composite; current != ""; {
+	deps = appendBoundaryRefs(deps, n.Composite, nodes, sl, boundaryRefs)
+	if dep, ok := configurationDep(n, nodes); ok {
+		deps = append(deps, dep)
+	}
+	return dedupe(deps)
+}
+
+func appendBoundaryRefs(
+	deps []string,
+	startComposite string,
+	nodes map[string]*Node,
+	sl *scopeLocals,
+	boundaryRefs map[string][]string,
+) []string {
+	for current := startComposite; current != ""; {
 		boundary, ok := nodes[current]
 		if !ok {
 			break
@@ -200,15 +218,15 @@ func computeDeps(
 				nodes,
 				boundary.Composite,
 			)
+			if boundary.Composite != "" {
+				refs = withoutInputs(refs)
+			}
 			boundaryRefs[current] = refs
 		}
 		deps = append(deps, refs...)
 		current = boundary.Composite
 	}
-	if dep, ok := configurationDep(n, nodes); ok {
-		deps = append(deps, dep)
-	}
-	return dedupe(deps)
+	return deps
 }
 
 func withoutInputs(refs []string) []string {

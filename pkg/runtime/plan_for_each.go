@@ -76,6 +76,11 @@ func (e *Executor) planForEachComposite(
 			return nil, diagnostic.Context(fmt.Sprintf("@for-each[%q]", key), err)
 		}
 		for _, internal := range internals {
+			if e.pendingReadBlocksNode(rs, internal) {
+				if err := e.finishPendingReads(ctx, rs); err != nil {
+					return nil, err
+				}
+			}
 			rewritten := rewriteAddress(internal.Address, boundary.Address, instAddr)
 			subSteps, err := e.planInternalUnder(ctx, rs, internal, rewritten)
 			if err != nil {
@@ -87,6 +92,11 @@ func (e *Executor) planForEachComposite(
 				}
 			}
 			steps = append(steps, subSteps...)
+		}
+		if e.pendingReadBlocksNode(rs, boundary) {
+			if err := e.finishPendingReads(ctx, rs); err != nil {
+				return nil, err
+			}
 		}
 		scope, _ := e.ensureCompositeScope(rs, instAddr)
 		var priorOut map[string]any
