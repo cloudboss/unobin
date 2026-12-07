@@ -7,6 +7,7 @@ import (
 	"os"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -323,4 +324,52 @@ type stateGCLock struct {
 func (l *stateGCLock) Unlock() error {
 	l.calls++
 	return l.err
+}
+
+func TestRemoveStateMetadataCleansDependsOnTimestampAndCompositeChildren(t *testing.T) {
+	store, err := local.NewStore(t.TempDir(), "appdeploy", "dev", encrypters.Noop{})
+	require.NoError(t, err)
+	initialTime := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+	snap := state.NewSnapshot(state.FactoryInfo{Name: "appdeploy", Version: "v1"}, "dev")
+	snap.GeneratedAt = initialTime
+	snap.Scopes = []*state.Scope{{
+		Address:  "resource.app",
+		Category: "resource",
+		Binding:  &state.Binding{Alias: "net", LibraryPath: "example.com/net", Export: "box"},
+	}}
+	snap.Entries = []*state.Entry{
+		{
+			Address:  "resource.app/resource.child",
+			Category: "resource",
+			Binding:  &state.Binding{Alias: "std", LibraryPath: "example.com/std", Export: "file"},
+		},
+		{
+			Address:   "resource.downstream",
+			Category:  "resource",
+			Binding:   &state.Binding{Alias: "std", LibraryPath: "example.com/std", Export: "file"},
+			DependsOn: []string{"resource.app/resource.child", "resource.keep"},
+		},
+		{
+			Address:  "resource.keep",
+			Category: "resource",
+			Binding:  &state.Binding{Alias: "std", LibraryPath: "example.com/std", Export: "file"},
+		},
+	}
+	rev, err := store.Write(snap)
+	require.NoError(t, err)
+	require.NoError(t, store.SetCurrent(rev))
+
+	_, err = removeStateMetadata(
+		stateMetadata{Store: store, Stack: "dev"},
+		mustStateOperationRef(t, "resource.app"),
+	)
+	require.NoError(t, err)
+
+	after, err := store.Current()
+	require.NoError(t, err)
+	require.True(t, after.GeneratedAt.After(initialTime))
+	require.Nil(t, after.FindScope("resource.app"))
+	require.Nil(t, after.Find("resource.app/resource.child"))
+	require.NotNil(t, after.Find("resource.downstream"))
+	require.Equal(t, []string{"resource.keep"}, after.Find("resource.downstream").DependsOn)
 }

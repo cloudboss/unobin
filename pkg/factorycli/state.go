@@ -7,6 +7,7 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/cloudboss/unobin/internal/cmdout"
 	"github.com/cloudboss/unobin/pkg/diagnostic"
@@ -476,18 +477,13 @@ func removeStateMetadata(
 	if err != nil {
 		return nil, err
 	}
-	idx := -1
-	for i, e := range snap.Entries {
-		entryRef, ok := runtime.EntryRefFromEntry(e)
-		if ok && runtime.SameEntryRef(entryRef, ref) {
-			idx = i
-			break
-		}
+	if err := removeSnapshotTarget(snap, ref); err != nil {
+		return nil, err
 	}
-	if idx < 0 {
-		return nil, fmt.Errorf("no entry at %s", ref.String())
+	snap.GeneratedAt = time.Now().UTC()
+	if err := snap.Validate(); err != nil {
+		return nil, err
 	}
-	snap.Entries = append(snap.Entries[:idx], snap.Entries[idx+1:]...)
 
 	rev, err := metadata.Store.Write(snap)
 	if err != nil {
@@ -499,6 +495,64 @@ func removeStateMetadata(
 	return &stateRemoveMutation{
 		Stack: metadata.Stack, Address: ref.String(), StateRev: rev,
 	}, nil
+}
+
+func removeSnapshotTarget(snap *state.Snapshot, ref runtime.EntryRef) error {
+	isComposite := snap.FindScope(ref.Address) != nil
+	if !isComposite {
+		for _, e := range snap.Entries {
+			entryRef, ok := runtime.EntryRefFromEntry(e)
+			if ok && runtime.SameEntryRef(entryRef, ref) && e.Composite {
+				isComposite = true
+				break
+			}
+		}
+	}
+	removed := map[string]bool{}
+	keptEntries := make([]*state.Entry, 0, len(snap.Entries))
+	for _, e := range snap.Entries {
+		entryRef, ok := runtime.EntryRefFromEntry(e)
+		matches := ok && runtime.SameEntryRef(entryRef, ref)
+		if !matches && isComposite {
+			matches = strings.HasPrefix(e.Address, ref.Address+"/")
+		}
+		if matches {
+			removed[e.Address] = true
+			continue
+		}
+		keptEntries = append(keptEntries, e)
+	}
+	if isComposite && len(snap.Scopes) > 0 {
+		keptScopes := make([]*state.Scope, 0, len(snap.Scopes))
+		for _, sc := range snap.Scopes {
+			if sc.Address == ref.Address || strings.HasPrefix(sc.Address, ref.Address+"/") {
+				removed[sc.Address] = true
+				continue
+			}
+			keptScopes = append(keptScopes, sc)
+		}
+		if len(keptScopes) == 0 {
+			snap.Scopes = nil
+		} else {
+			snap.Scopes = keptScopes
+		}
+	}
+	if len(removed) == 0 {
+		return fmt.Errorf("no entry at %s", ref.String())
+	}
+	snap.Entries = keptEntries
+	for _, e := range snap.Entries {
+		if len(e.DependsOn) == 0 {
+			continue
+		}
+		e.DependsOn = slices.DeleteFunc(e.DependsOn, func(dep string) bool {
+			return removed[dep]
+		})
+		if len(e.DependsOn) == 0 {
+			e.DependsOn = nil
+		}
+	}
+	return nil
 }
 
 func newStateForceUnlockCmd(info Info) *cobra.Command {
