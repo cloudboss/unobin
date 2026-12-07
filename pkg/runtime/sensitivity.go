@@ -16,12 +16,18 @@ import (
 //
 // Per-composite analysis is memoized so a stack with many call
 // sites of the same composite type pays the inference cost once.
+type syntaxSensKey struct {
+	body     *syntax.FactoryBody
+	scope    string
+	hasNodes bool
+}
+
 type sensitivityAnalyzer struct {
 	rootInputs  map[string]bool
 	rootLocals  map[string]lang.Expr
 	rootMods    map[string]*Library
 	dag         *DAG
-	syntaxCache map[*syntax.FactoryBody]*compositeSensitivity
+	syntaxCache map[syntaxSensKey]*compositeSensitivity
 }
 
 type compositeSensitivity struct {
@@ -56,12 +62,13 @@ func RootSensitiveOutputs(
 // the scope's `locals:` declarations (so a `local.X` can be followed
 // to its expression), and a guard set that breaks cyclic locals.
 type sensScope struct {
-	inputs  map[string]bool
-	libs    map[string]*Library
-	locals  map[string]lang.Expr
-	nodes   map[string]*Node
-	scope   string
-	forcing map[string]bool
+	inputs        map[string]bool
+	libs          map[string]*Library
+	locals        map[string]lang.Expr
+	nodes         map[string]*Node
+	scope         string
+	forcing       map[string]bool
+	eachSensitive bool
 }
 
 func newSensScope(
@@ -111,7 +118,7 @@ func newSensitivityAnalyzerFromSource(
 		rootLocals:  rootLocals,
 		rootMods:    rootMods,
 		dag:         dag,
-		syntaxCache: map[*syntax.FactoryBody]*compositeSensitivity{},
+		syntaxCache: map[syntaxSensKey]*compositeSensitivity{},
 	}
 }
 
@@ -126,13 +133,25 @@ func (s *sensitivityAnalyzer) sensitiveInputs(body lang.Expr, compositeAddr stri
 		return nil
 	}
 	sc := s.scopeFor(compositeAddr)
+	fieldScope := sc
+	for _, fld := range obj.Fields {
+		if fld.Key.Kind == lang.FieldIdent && fld.Key.Name == "@for-each" {
+			if s.exprSensitive(fld.Value, sc) {
+				copied := *sc
+				copied.eachSensitive = true
+				fieldScope = &copied
+			}
+			break
+		}
+	}
 	var names []string
 	for _, fld := range obj.Fields {
-		if fld.Key.Kind != lang.FieldIdent || fld.Key.IsMeta() {
+		name, ok := sensitivityFieldName(fld.Key)
+		if !ok {
 			continue
 		}
-		if s.exprSensitive(fld.Value, sc) {
-			names = append(names, fld.Key.Name)
+		if s.exprSensitive(fld.Value, fieldScope) {
+			names = append(names, name)
 		}
 	}
 	if len(names) == 0 {
@@ -140,6 +159,20 @@ func (s *sensitivityAnalyzer) sensitiveInputs(body lang.Expr, compositeAddr stri
 	}
 	slices.Sort(names)
 	return names
+}
+
+func sensitivityFieldName(k lang.FieldKey) (string, bool) {
+	switch k.Kind {
+	case lang.FieldIdent:
+		if k.IsMeta() {
+			return "", false
+		}
+		return k.Name, true
+	case lang.FieldString:
+		return k.String, true
+	default:
+		return "", false
+	}
 }
 
 func (s *sensitivityAnalyzer) stepSensitiveInputs(n *Node) []string {
@@ -277,14 +310,15 @@ func (s *sensitivityAnalyzer) syntaxCompositeSensitivity(
 	if body == nil {
 		return nil
 	}
-	if cached, ok := s.syntaxCache[body]; ok {
+	key := syntaxSensKey{body: body, scope: scope, hasNodes: nodes != nil}
+	if cached, ok := s.syntaxCache[key]; ok {
 		return cached
 	}
 	cs := &compositeSensitivity{
 		inputs:  syntaxInputsSensitive(body.Inputs),
 		outputs: map[string]bool{},
 	}
-	s.syntaxCache[body] = cs
+	s.syntaxCache[key] = cs
 	sc := newSensScope(cs.inputs, libs, syntaxLocalMap(body.Locals), nodes, scope)
 	for _, decl := range body.Outputs {
 		name := decl.Name.Name
@@ -349,17 +383,23 @@ func (s *sensitivityAnalyzer) exprSensitive(e lang.Expr, sc *sensScope) bool {
 func (s *sensitivityAnalyzer) dotPathSensitive(dp *lang.DotPath, sc *sensScope) bool {
 	switch dp.Root.Name {
 	case "input":
-		if len(dp.Segments) == 0 || dp.Segments[0].Name == "" {
+		if len(dp.Segments) == 0 {
 			return false
 		}
-		return sc.inputs[dp.Segments[0].Name]
+		if name := segmentFieldName(dp.Segments[0]); name != "" {
+			return sc.inputs[name]
+		}
+		return false
+	case "@each":
+		return sc.eachSensitive && len(dp.Segments) > 0 && dp.Segments[0].Name == "value"
 	case "local":
 		return s.localSensitive(dp, sc)
 	case "resource", "data-source", "action":
 		if sc.nodes != nil {
 			if match, ok := RefMatchInScope(dp, sc.nodes, sc.scope); ok {
-				field := referencedNodeField(dp.Segments[match.Segments:])
-				return s.nodeFieldSensitive(sc.libs, sc.nodes[match.Address], dp.Root.Name, field)
+				target := sc.nodes[match.Address]
+				field := referencedNodeField(dp.Segments[match.Segments:], target != nil && target.ForEach != nil)
+				return s.nodeFieldSensitive(sc.libs, target, dp.Root.Name, field)
 			}
 		}
 		if len(dp.Segments) < 4 {
@@ -367,7 +407,7 @@ func (s *sensitivityAnalyzer) dotPathSensitive(dp *lang.DotPath, sc *sensScope) 
 		}
 		alias := dp.Segments[0].Name
 		typ := dp.Segments[1].Name
-		field := referencedNodeField(dp.Segments[3:])
+		field := referencedNodeField(dp.Segments[3:], false)
 		return s.libraryFieldSensitive(sc.libs[alias], dp.Root.Name, typ, field)
 	}
 	return false
@@ -481,11 +521,24 @@ func (s *sensitivityAnalyzer) compositeTypeOutputs(ct *CompositeType) map[string
 }
 
 // Sensitivity is declared on the top-level field, after any instance index.
-func referencedNodeField(segments []lang.DotSegment) string {
+func referencedNodeField(segments []lang.DotSegment, forEach bool) string {
+	if forEach && len(segments) > 0 && segments[0].Name == "" && segments[0].Index != nil {
+		segments = segments[1:]
+	}
 	for _, segment := range segments {
-		if segment.Name != "" {
-			return segment.Name
+		if name := segmentFieldName(segment); name != "" {
+			return name
 		}
+	}
+	return ""
+}
+
+func segmentFieldName(segment lang.DotSegment) string {
+	if segment.Name != "" {
+		return segment.Name
+	}
+	if lit, ok := segment.Index.(*lang.StringLit); ok {
+		return lit.Value
 	}
 	return ""
 }

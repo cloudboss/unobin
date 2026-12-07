@@ -279,6 +279,8 @@ func attachParentMetadata(
 		copied.origins = mergeOrigins(copied.origins, parentOrigins, domainOrigins)
 		if copied.kind == valuePending || copied.pendingDomain {
 			copied.lifetimes |= lifetimeTemporary
+		} else {
+			copied.lifetimes = lifetimeTemporary
 		}
 	}
 	if len(parentEvalPrereqs) > 0 {
@@ -524,6 +526,8 @@ func controlledValue(value *evaluatedValue, controls ...*evaluatedValue) *evalua
 		copied.origins = mergeOrigins(copied.origins, ctrlOrigins)
 		if copied.kind == valuePending || copied.pendingDomain {
 			copied.lifetimes |= lifetimeTemporary
+		} else {
+			copied.lifetimes = lifetimeTemporary
 		}
 	}
 	if len(ctrlPrereqs) > 0 {

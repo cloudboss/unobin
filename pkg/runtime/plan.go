@@ -243,6 +243,10 @@ type PlanStep struct {
 	// target waits for apply while this is set, even with settled
 	// inputs. Plan-walk state only; not part of the plan file.
 	mayChangeOutputs bool
+
+	// constraintInputs holds unredacted inputs for plan-time constraint
+	// checks when step.Inputs contains redacted temporary placeholders.
+	constraintInputs map[string]any
 }
 
 // Drift reports whether the resource's observed outputs differ from
@@ -373,7 +377,11 @@ func (e *Executor) Plan(ctx context.Context) (*Plan, error) {
 				if err := e.notePlannedStep(rs, step); err != nil {
 					return nil, diagnostic.Context(step.Address, err)
 				}
-				for _, err := range e.checkStepConstraints(rs, step, step.Inputs) {
+				constraintInputs := step.Inputs
+				if step.constraintInputs != nil {
+					constraintInputs = step.constraintInputs
+				}
+				for _, err := range e.checkStepConstraints(rs, step, constraintInputs) {
 					constraintErrs = append(constraintErrs, fmt.Errorf("%s: %v", step.Address, err))
 				}
 				constraintErrs = append(constraintErrs, e.checkCompositeConstraints(rs, step)...)
@@ -1726,6 +1734,17 @@ func (e *Executor) planOneData(
 			return nil, err
 		}
 	}
+	var constraintInputs map[string]any
+	if nonpersistent {
+		if plain, err := bodyVal.display(); err == nil {
+			if m, ok := plain.(map[string]any); ok {
+				constraintInputs = m
+				if err := e.prepareDesiredInputs(n, constraintInputs, unresolved); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
 	step := &PlanStep{
 		Address:          addr,
 		Kind:             n.Category(),
@@ -1734,6 +1753,7 @@ func (e *Executor) planOneData(
 		Decision:         DecisionRead,
 		Inputs:           inputs,
 		UnresolvedInputs: unresolved,
+		constraintInputs: constraintInputs,
 	}
 	configAddr, configPending := e.pendingInternalConfig(rs, n, addr)
 	if configPending {

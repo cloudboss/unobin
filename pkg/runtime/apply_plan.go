@@ -130,7 +130,7 @@ func (e *Executor) ApplyPlan(ctx context.Context, pf *PlanFile) (result *ExecRes
 				fmt.Errorf("composite %q: not in DAG", step.Address),
 			)
 		}
-		if e.compositeHasNodeDeps(boundary) {
+		if e.compositeHasNodeDeps(boundary) || boundary.Composite != "" || step.Nonpersistent {
 			continue
 		}
 		scope, err := e.newEvalScope(boundary, step.Inputs)

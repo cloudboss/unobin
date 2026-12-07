@@ -243,11 +243,20 @@ func scrubProjectionFromLive(saved, live state.Projection) state.Projection {
 		}
 		return state.Projection{Kind: state.ProjectionObject, Members: members}
 	}
-	if saved.Kind == state.ProjectionList && live.Kind == state.ProjectionList &&
-		len(saved.Items) == len(live.Items) {
+	if saved.Kind == state.ProjectionList && live.Kind == state.ProjectionList {
 		items := make([]state.Projection, len(saved.Items))
-		for i := range saved.Items {
-			items[i] = scrubProjectionFromLive(saved.Items[i], live.Items[i])
+		if len(saved.Items) == len(live.Items) {
+			for i := range saved.Items {
+				items[i] = scrubProjectionFromLive(saved.Items[i], live.Items[i])
+			}
+		} else {
+			for i := range saved.Items {
+				item := *saved.Items[i].Clone()
+				for _, liveItem := range live.Items {
+					item = scrubProjectionFromLive(item, liveItem)
+				}
+				items[i] = item
+			}
 		}
 		return state.Projection{Kind: state.ProjectionList, Items: items}
 	}

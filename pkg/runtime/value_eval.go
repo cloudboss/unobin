@@ -755,6 +755,7 @@ func evaluateComprehension(
 	members := map[string]*evaluatedValue{}
 	var elements []*evaluatedValue
 	membershipOrigins := mergeOrigins(source.origins, source.domainOrigins)
+	allOrigins := mergeOrigins(membershipOrigins)
 	membershipEvalPrereqs := mergePrereqs(source.evalPrereqs)
 	for _, entry := range entries {
 		child := *scope
@@ -775,11 +776,12 @@ func evaluateComprehension(
 				return nil, err
 			}
 			membershipOrigins = mergeOrigins(membershipOrigins, valueOrigins(filter))
+			allOrigins = mergeOrigins(allOrigins, membershipOrigins)
 			membershipEvalPrereqs = mergePrereqs(membershipEvalPrereqs, valueEvalPrereqs(filter))
 			if filter.isPending() {
 				pending := pendingFromValues(source, filter)
-				pending.origins = mergeOrigins(pending.origins, membershipOrigins)
-				if len(membershipOrigins) > 0 {
+				pending.origins = mergeOrigins(pending.origins, allOrigins)
+				if len(pending.origins) > 0 {
 					pending.lifetimes |= lifetimeTemporary
 				}
 				return pending, nil
@@ -800,11 +802,12 @@ func evaluateComprehension(
 				return nil, err
 			}
 			membershipOrigins = mergeOrigins(membershipOrigins, valueOrigins(keyVal))
+			allOrigins = mergeOrigins(allOrigins, membershipOrigins)
 			membershipEvalPrereqs = mergePrereqs(membershipEvalPrereqs, valueEvalPrereqs(keyVal))
 			if keyVal.isPending() {
 				pending := pendingFromValues(source, keyVal)
-				pending.origins = mergeOrigins(pending.origins, membershipOrigins)
-				if len(membershipOrigins) > 0 {
+				pending.origins = mergeOrigins(pending.origins, allOrigins)
+				if len(pending.origins) > 0 {
 					pending.lifetimes |= lifetimeTemporary
 				}
 				return pending, nil
@@ -818,6 +821,7 @@ func evaluateComprehension(
 		if err != nil {
 			return nil, err
 		}
+		allOrigins = mergeOrigins(allOrigins, valueOrigins(val))
 		if expr.Kind == lang.CompMap {
 			name := keyVal.scalar.(string)
 			if expr.Group {

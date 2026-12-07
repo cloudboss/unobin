@@ -73,7 +73,7 @@ func (e *Executor) Refresh(ctx context.Context) (result *RefreshResult, err erro
 	preserved := []*state.Entry{}
 	for _, ent := range rs.prior.Entries {
 		if ent.Composite || ent.Category != string(NodeResource) {
-			preserved = append(preserved, ent)
+			preserved = append(preserved, cloneEntry(ent))
 			continue
 		}
 		leaves = append(leaves, ent)
@@ -115,7 +115,12 @@ func (e *Executor) Refresh(ctx context.Context) (result *RefreshResult, err erro
 	if err := e.applyRefreshPersistenceTransitions(rs, priorRS); err != nil {
 		return nil, err
 	}
-	rs.next.Outputs = rs.prior.Outputs
+	if rs.prior.Outputs != nil {
+		rs.next.Outputs = make(map[string]any, len(rs.prior.Outputs))
+		for k, v := range rs.prior.Outputs {
+			rs.next.Outputs[k] = v
+		}
+	}
 
 	rev, err := e.persist(rs)
 	if err != nil {
