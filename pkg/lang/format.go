@@ -5,6 +5,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // FormatOptions configures Format behavior. The zero value means
@@ -95,7 +96,7 @@ func (w *formatter) writeFile(file *File) error {
 	if file.Body == nil {
 		return nil
 	}
-	if err := w.writeFields(file.Body.Fields, ""); err != nil {
+	if err := w.writeFields(file.Body.Fields, "", len(w.source)); err != nil {
 		return err
 	}
 	w.flushBefore(math.MaxInt, "")
@@ -106,7 +107,7 @@ func (w *formatter) writeFile(file *File) error {
 // alignment within each group of consecutive single-line fields. A
 // blank line in the source or a multi-line field breaks a group;
 // intervening line comments do not.
-func (w *formatter) writeFields(fields []*Field, indent string) error {
+func (w *formatter) writeFields(fields []*Field, indent string, endOffset int) error {
 	i := 0
 	for i < len(fields) {
 		end, keyCol := w.findAlignmentGroup(fields, i, indent)
@@ -117,10 +118,11 @@ func (w *formatter) writeFields(fields []*Field, indent string) error {
 			if err := w.writeField(field, indent, keyCol); err != nil {
 				return err
 			}
-			w.lastLine = fieldEndLine(field)
+			nextOffset := endOffset
 			if k+1 < len(fields) {
-				w.lastLine = w.fieldSourceEndLine(field, fields[k+1])
+				nextOffset = fields[k+1].S.Start.Offset
 			}
+			w.lastLine = w.fieldSourceEndLine(field, nextOffset)
 			w.flushTrailingOnLine(w.lastLine)
 			w.buf.WriteByte('\n')
 		}
@@ -129,20 +131,20 @@ func (w *formatter) writeFields(fields []*Field, indent string) error {
 	return nil
 }
 
-// fieldSourceEndLine finds the final source line occupied by a field's value.
-// Expression spans omit grouping parentheses, so the next field supplies the
-// reliable upper bound.
-func (w *formatter) fieldSourceEndLine(field, next *Field) int {
+// fieldSourceEndLine finds the final source line occupied by a field's
+// value. Expression spans omit grouping parentheses, so nextOffset
+// provides the upper bound (either the next field or the enclosing
+// delimiter).
+func (w *formatter) fieldSourceEndLine(field *Field, nextOffset int) int {
 	if field.Decl != nil || field.Value == nil || len(w.source) == 0 {
 		return fieldEndLine(field)
 	}
 	start := field.Value.Span().Start
-	end := next.S.Start
-	if start.Offset < 0 || end.Offset <= start.Offset || end.Offset > len(w.source) {
+	if start.Offset < 0 || nextOffset <= start.Offset || nextOffset > len(w.source) {
 		return fieldEndLine(field)
 	}
-	for offset := end.Offset - 1; offset >= start.Offset; offset-- {
-		if commentStart, ok := w.sourceCommentStart(offset, start.Offset, end.Offset); ok {
+	for offset := nextOffset - 1; offset >= start.Offset; offset-- {
+		if commentStart, ok := w.sourceCommentStart(offset, start.Offset, nextOffset); ok {
 			offset = commentStart
 			continue
 		}
@@ -185,6 +187,9 @@ func (w *formatter) findAlignmentGroup(fields []*Field, start int, indent string
 	if !w.isSingleLineField(fields[start]) {
 		return start + 1, maxKey
 	}
+	if !w.fitsAtColumn(fields[start].Value, len(indent)+maxKey+2) {
+		return start + 1, maxKey
+	}
 	end := start + 1
 	for end < len(fields) {
 		if !w.isSingleLineField(fields[end]) {
@@ -221,9 +226,18 @@ func (w *formatter) findAlignmentGroup(fields []*Field, start int, indent string
 // formatter's column budget so they don't expand inside an alignment
 // group that has already padded the short-key siblings.
 func (w *formatter) fitsAtColumn(e Expr, column int) bool {
-	switch e.(type) {
+	switch x := e.(type) {
 	case *ObjectLit, *ArrayLit, *Call, *Infix, *Conditional, *Comprehension:
 		return w.fitsOnLine(e, column)
+	case *StringLit:
+		if w.wrapStrings && x.Form == StringSingleQuoted && canWrapStringValue(x.Value) {
+			return column+stringInlineWidth(x) <= w.maxColumn
+		}
+	case *InterpolatedString:
+		if w.wrapStrings && x.Form == StringSingleQuoted && w.canWrapInterpolated(x) {
+			width := w.interpolatedInlineWidth(x)
+			return width < 0 || column+width <= w.maxColumn
+		}
 	}
 	return true
 }
@@ -326,22 +340,19 @@ func keyWidth(k FieldKey) int {
 	return len(renderFieldKey(k))
 }
 
-// renderFieldKey renders a field key as its source text. A dotted path
-// key joins its segments, each already a bare identifier; the other
-// forms defer to RenderKey, which quotes text that is not a bare
-// identifier.
+// renderFieldKey renders a field key as its source text. Dotted path
+// keys join their segments, string keys stay single-quoted so data
+// keys such as '@type' never turn into meta keys, and identifier keys
+// defer to RenderKey.
 func renderFieldKey(k FieldKey) string {
-	if k.Kind == FieldPath {
+	switch k.Kind {
+	case FieldPath:
 		return strings.Join(k.Path, ".")
+	case FieldString:
+		return renderString(k.String)
+	default:
+		return RenderKey(k.Name)
 	}
-	return RenderKey(fieldKeyString(k))
-}
-
-func fieldKeyString(k FieldKey) string {
-	if k.Kind == FieldString {
-		return k.String
-	}
-	return k.Name
 }
 
 func renderSelector(sel Selector) string {
@@ -589,6 +600,9 @@ func (w *formatter) dotPathWidth(dp *DotPath) int {
 }
 
 func (w *formatter) callInlineWidth(c *Call) int {
+	if w.hasCommentInSpan(c.S.Start.Offset, c.S.End.Offset) {
+		return -1
+	}
 	total := 2
 	switch {
 	case c.Library != nil && c.Func != nil:
@@ -626,7 +640,7 @@ func (w *formatter) typeExprWidth(t TypeExpr) int {
 		}
 		return len("map(") + i + 1
 	case *TypeObject:
-		if len(x.Fields) == 0 {
+		if len(x.Fields) == 0 && !w.hasCommentInSpan(x.S.Start.Offset, x.S.End.Offset) {
 			if x.Open {
 				return len("open(object({}))")
 			}
@@ -747,15 +761,11 @@ func (w *formatter) writeInterpolated(s *InterpolatedString, indent string) erro
 			w.buf.WriteString(esc(part.Lit))
 			continue
 		}
-		w.buf.WriteString("{{ ")
-		if err := w.writeExpr(part.Expr, ""); err != nil {
+		src, err := w.slotSource(part)
+		if err != nil {
 			return err
 		}
-		if part.Verb != "" {
-			w.buf.WriteByte(':')
-			w.buf.WriteString(part.Verb)
-		}
-		w.buf.WriteString(" }}")
+		w.buf.WriteString(src)
 	}
 	w.buf.WriteString(closer)
 	return nil
@@ -793,10 +803,11 @@ func (w *formatter) writeInterpolatedMultiline(
 	return nil
 }
 
-// slotSource renders a slot to its `{{ expr }}` source form, with a
-// `:verb` suffix when the slot carries a printf directive.
+// slotSource renders a slot to its single-line `{{ expr }}` source
+// form, with a `:verb` suffix when the slot has a printf directive.
+// Slots must remain on one line so the output re-parses cleanly.
 func (w *formatter) slotSource(part InterpolatedPart) (string, error) {
-	tmp := &formatter{maxColumn: w.maxColumn, wrapStrings: w.wrapStrings}
+	tmp := &formatter{maxColumn: math.MaxInt, wrapStrings: false, canonicalExpr: true}
 	tmp.buf.WriteString("{{ ")
 	if err := tmp.writeExpr(part.Expr, ""); err != nil {
 		return "", err
@@ -809,17 +820,33 @@ func (w *formatter) slotSource(part InterpolatedPart) (string, error) {
 	return tmp.buf.String(), nil
 }
 
-// shouldWrapInterpolated reports whether an overflowing single-quoted
-// interpolated string may be rewritten as a triple-quote. A literal run
-// holding a triple-quote run or a newline blocks the rewrite.
-func (w *formatter) shouldWrapInterpolated(s *InterpolatedString) bool {
-	for _, part := range s.Parts {
+func (w *formatter) canWrapInterpolated(s *InterpolatedString) bool {
+	for i, part := range s.Parts {
 		if part.Expr != nil {
 			continue
 		}
-		if strings.Contains(part.Lit, "'''") || strings.ContainsAny(part.Lit, "\n\r") {
+		if strings.Contains(part.Lit, "'''") ||
+			strings.Contains(part.Lit, `\}}`) ||
+			strings.Contains(part.Lit, "  ") ||
+			strings.ContainsAny(part.Lit, "\n\r\t\x00\x01") {
 			return false
 		}
+		if i == 0 && strings.HasPrefix(part.Lit, " ") {
+			return false
+		}
+		if i == len(s.Parts)-1 && strings.HasSuffix(part.Lit, " ") {
+			return false
+		}
+	}
+	return true
+}
+
+// shouldWrapInterpolated reports whether an overflowing single-quoted
+// interpolated string may be rewritten as a triple-quote without
+// altering its value.
+func (w *formatter) shouldWrapInterpolated(s *InterpolatedString) bool {
+	if !w.canWrapInterpolated(s) {
+		return false
 	}
 	width := w.interpolatedInlineWidth(s)
 	return width >= 0 && w.column()+width > w.maxColumn
@@ -883,10 +910,6 @@ func substituteSentinels(s string, slotSrc []string) string {
 	}
 	var b strings.Builder
 	for i := 0; i < len(s); {
-		if s[i] == 1 {
-			i++
-			continue
-		}
 		if s[i] != 0 {
 			b.WriteByte(s[i])
 			i++
@@ -896,14 +919,22 @@ func substituteSentinels(s string, slotSrc []string) string {
 		for j < len(s) && s[j] != 0 {
 			j++
 		}
+		if j >= len(s) {
+			b.WriteByte(s[i])
+			i++
+			continue
+		}
 		k := j + 1
 		for k < len(s) && s[k] == 1 {
 			k++
 		}
 		if idx, err := strconv.Atoi(s[i+1 : j]); err == nil && idx >= 0 && idx < len(slotSrc) {
 			b.WriteString(slotSrc[idx])
+			i = k
+			continue
 		}
-		i = k
+		b.WriteByte(s[i])
+		i++
 	}
 	return b.String()
 }
@@ -1009,26 +1040,59 @@ func (w *formatter) writeComprehension(c *Comprehension, indent string) error {
 	inner := indent + fmtStep
 	w.buf.WriteString(open)
 	w.buf.WriteByte('\n')
+	w.lastLine = c.S.Start.Line
+	hasComments := w.hasCommentInSpan(c.S.Start.Offset, c.S.End.Offset)
+	if hasComments && c.Source != nil && c.Source.Span().Start.Offset > 0 {
+		w.flushBefore(c.Source.Span().Start.Offset, inner)
+	}
 	w.buf.WriteString(inner)
 	if err := w.writeComprehensionHeader(c, inner); err != nil {
 		return err
 	}
+	if hasComments && c.Source != nil {
+		w.lastLine = valueEndLine(c.Source)
+		w.flushTrailingOnLine(w.lastLine)
+	}
 	w.buf.WriteByte('\n')
+	bodyStart := c.Value
+	if c.Kind == CompMap && c.Key != nil {
+		bodyStart = c.Key
+	}
+	if hasComments && bodyStart != nil && bodyStart.Span().Start.Offset > 0 {
+		w.flushBefore(bodyStart.Span().Start.Offset, inner)
+	}
 	w.buf.WriteString(inner)
 	if err := w.writeComprehensionBody(c, inner); err != nil {
 		return err
 	}
+	if hasComments && c.Value != nil {
+		w.lastLine = valueEndLine(c.Value)
+		w.flushTrailingOnLine(w.lastLine)
+	}
 	if c.Filter != nil {
 		w.buf.WriteByte('\n')
+		if hasComments && c.Filter.Span().Start.Offset > 0 {
+			w.flushBefore(c.Filter.Span().Start.Offset, inner)
+		}
 		w.buf.WriteString(inner)
 		w.buf.WriteString("when ")
 		if err := w.writeParens(c.Filter, exprLevelParens(c.Filter), inner); err != nil {
 			return err
 		}
+		if hasComments {
+			w.lastLine = valueEndLine(c.Filter)
+			w.flushTrailingOnLine(w.lastLine)
+		}
 	}
 	w.buf.WriteByte('\n')
+	if hasComments {
+		w.flushBefore(c.S.End.Offset, inner)
+	}
 	w.buf.WriteString(indent)
 	w.buf.WriteString(closer)
+	if c.S.End.Line > 0 {
+		w.lastLine = c.S.End.Line
+	}
 	return nil
 }
 
@@ -1112,15 +1176,25 @@ func (w *formatter) writeString(s *StringLit, indent string) error {
 }
 
 // shouldWrapSingleQuoted reports whether a single-quoted string can
-// and should be rewritten in folded or joined triple-quote form.
-// Bodies containing a triple-quote run or a newline cannot be carried in
-// either form and are left alone. Bodies that already fit on the current
-// line stay single-quoted regardless of the wrapStrings setting.
+// and should be rewritten in folded or joined triple-quote form
+// without altering its decoded value.
 func (w *formatter) shouldWrapSingleQuoted(s *StringLit) bool {
-	if strings.Contains(s.Value, "'''") || strings.ContainsAny(s.Value, "\n\r") {
+	if !canWrapStringValue(s.Value) {
 		return false
 	}
 	return w.column()+stringInlineWidth(s) > w.maxColumn
+}
+
+func canWrapStringValue(v string) bool {
+	if strings.Contains(v, "'''") ||
+		strings.Contains(v, "  ") ||
+		strings.ContainsAny(v, "\n\r\t\x00") {
+		return false
+	}
+	if strings.HasPrefix(v, " ") || strings.HasSuffix(v, " ") {
+		return false
+	}
+	return true
 }
 
 func canTripleQuoteSingleLine(v string) bool {
@@ -1156,14 +1230,16 @@ func (w *formatter) writeLiteralTriple(value, indent string, clip bool) error {
 	w.buf.WriteString("'''")
 	w.buf.WriteString(sigil)
 	w.buf.WriteByte('\n')
-	for line := range strings.SplitSeq(body, "\n") {
-		if line == "" {
+	if value != "" {
+		for line := range strings.SplitSeq(body, "\n") {
+			if line == "" {
+				w.buf.WriteByte('\n')
+				continue
+			}
+			w.buf.WriteString(inner)
+			w.buf.WriteString(line)
 			w.buf.WriteByte('\n')
-			continue
 		}
-		w.buf.WriteString(inner)
-		w.buf.WriteString(line)
-		w.buf.WriteByte('\n')
 	}
 	w.buf.WriteString(inner)
 	w.buf.WriteString("'''")
@@ -1287,13 +1363,71 @@ func wordWrapAt(s string, width int) []string {
 // strings.
 const joinedBreakChars = "/?&#:;.,|@=_-+"
 
+type breakToken struct {
+	start      int
+	end        int
+	cols       int
+	breakAfter bool
+}
+
+// tokenizeForJoinedBreak splits s into atomic units so joined-mode
+// wrapping never splits a UTF-8 rune or an interpolation sentinel.
+func tokenizeForJoinedBreak(s string) []breakToken {
+	tokens := make([]breakToken, 0, len(s))
+	for i := 0; i < len(s); {
+		if s[i] == 0 {
+			j := i + 1
+			for j < len(s) && s[j] != 0 {
+				j++
+			}
+			if j < len(s) {
+				k := j + 1
+				for k < len(s) && s[k] == 1 {
+					k++
+				}
+				tokens = append(tokens, breakToken{
+					start: i,
+					end:   k,
+					cols:  k - i,
+				})
+				i = k
+				continue
+			}
+		}
+		_, size := utf8.DecodeRuneInString(s[i:])
+		tokens = append(tokens, breakToken{
+			start:      i,
+			end:        i + size,
+			cols:       1,
+			breakAfter: size == 1 && isJoinedBreakChar(s[i]),
+		})
+		i += size
+	}
+	return tokens
+}
+
+func joinedLinesNeeded(tokens []breakToken, cap int) int {
+	if len(tokens) == 0 {
+		return 0
+	}
+	lines := 1
+	cur := 0
+	for _, tok := range tokens {
+		if cur > 0 && cur+tok.cols > cap {
+			lines++
+			cur = tok.cols
+		} else {
+			cur += tok.cols
+		}
+	}
+	return lines
+}
+
 // smartColumnBreak chops s into chunks that each fit within maxWidth
-// and aim to be of similar length. It picks the smallest line count
-// that satisfies the width budget, then walks each ideal split point
-// and prefers a position one past a joinedBreakChars character within
-// half of the target length. If no such break is in range, it cuts
-// at the ideal column - that is the fallback for blob content (e.g.
-// base64) where any boundary is fine.
+// and aim to be of similar length, respecting UTF-8 rune and sentinel
+// boundaries. It picks the smallest line count that satisfies the width
+// budget, then walks each ideal split point and prefers a position one
+// past a joinedBreakChars character within half of the target length.
 func smartColumnBreak(s string, maxWidth int) []string {
 	if s == "" {
 		return nil
@@ -1301,47 +1435,66 @@ func smartColumnBreak(s string, maxWidth int) []string {
 	if maxWidth < 1 {
 		maxWidth = 1
 	}
-	if len(s) <= maxWidth {
+	tokens := tokenizeForJoinedBreak(s)
+	cumCols := make([]int, len(tokens)+1)
+	for i, tok := range tokens {
+		cumCols[i+1] = cumCols[i] + tok.cols
+	}
+	total := cumCols[len(tokens)]
+	if total <= maxWidth {
 		return []string{s}
 	}
-	n := (len(s) + maxWidth - 1) / maxWidth
-	target := (len(s) + n - 1) / n
+	n := joinedLinesNeeded(tokens, maxWidth)
+	target := (total + n - 1) / n
 	tolerance := max(target/2, 1)
 	var lines []string
-	pos := 0
-	for i := 1; i < n; i++ {
-		ideal := pos + target
-		hardMax := min(pos+maxWidth, len(s))
-		if ideal > hardMax {
-			ideal = hardMax
+	posIdx := 0
+	for i := 1; i < n && posIdx < len(tokens)-1; i++ {
+		posCol := cumCols[posIdx]
+		if total-posCol <= maxWidth {
+			break
 		}
-		hardMin := len(s) - (n-i)*maxWidth
-		breakAt := findJoinedBreak(s, pos, ideal, tolerance, hardMin, hardMax)
-		lines = append(lines, s[pos:breakAt])
-		pos = breakAt
+		hardMaxIdx := posIdx + 1
+		for hardMaxIdx < len(tokens)-1 && cumCols[hardMaxIdx+1]-posCol <= maxWidth {
+			hardMaxIdx++
+		}
+		hardMinCol := total - (n-i)*maxWidth
+		hardMinIdx := posIdx + 1
+		for hardMinIdx < len(tokens)-1 && cumCols[hardMinIdx] < hardMinCol {
+			hardMinIdx++
+		}
+		if hardMinIdx > hardMaxIdx {
+			hardMaxIdx = hardMinIdx
+		}
+		idealCol := min(posCol+target, cumCols[hardMaxIdx])
+		breakIdx := findJoinedBreak(tokens, cumCols, idealCol, tolerance, hardMinIdx, hardMaxIdx)
+		lines = append(lines, s[tokens[posIdx].start:tokens[breakIdx].start])
+		posIdx = breakIdx
 	}
-	if pos < len(s) {
-		lines = append(lines, s[pos:])
+	if posIdx < len(tokens) {
+		lines = append(lines, s[tokens[posIdx].start:])
 	}
 	return lines
 }
 
-func findJoinedBreak(s string, start, ideal, tolerance, hardMin, hardMax int) int {
-	lo := ideal - tolerance
-	if lo <= start {
-		lo = start + 1
-	}
-	if lo < hardMin {
-		lo = hardMin
-	}
-	hi := min(ideal+tolerance, hardMax)
+func findJoinedBreak(
+	tokens []breakToken,
+	cumCols []int,
+	idealCol, tolerance, hardMinIdx, hardMaxIdx int,
+) int {
+	loCol := idealCol - tolerance
+	hiCol := idealCol + tolerance
 	best := -1
 	bestDist := 0
-	for j := lo; j <= hi; j++ {
-		if !isJoinedBreakChar(s[j-1]) {
+	for j := hardMinIdx; j <= hardMaxIdx; j++ {
+		col := cumCols[j]
+		if col < loCol || col > hiCol {
 			continue
 		}
-		dist := j - ideal
+		if !tokens[j-1].breakAfter {
+			continue
+		}
+		dist := col - idealCol
 		if dist < 0 {
 			dist = -dist
 		}
@@ -1353,10 +1506,22 @@ func findJoinedBreak(s string, start, ideal, tolerance, hardMin, hardMax int) in
 	if best >= 0 {
 		return best
 	}
-	if ideal < hardMin {
-		return hardMin
+	idealIdx := hardMinIdx
+	idealDist := cumCols[hardMinIdx] - idealCol
+	if idealDist < 0 {
+		idealDist = -idealDist
 	}
-	return ideal
+	for j := hardMinIdx + 1; j <= hardMaxIdx; j++ {
+		dist := cumCols[j] - idealCol
+		if dist < 0 {
+			dist = -dist
+		}
+		if dist < idealDist {
+			idealIdx = j
+			idealDist = dist
+		}
+	}
+	return idealIdx
 }
 
 func isJoinedBreakChar(b byte) bool {
@@ -1375,7 +1540,11 @@ func (w *formatter) writeObject(o *ObjectLit, indent string) error {
 	w.buf.WriteByte('{')
 	w.buf.WriteByte('\n')
 	w.lastLine = o.S.Start.Line
-	if err := w.writeFields(o.Fields, inner); err != nil {
+	endOffset := o.S.End.Offset
+	if endOffset > 0 {
+		endOffset--
+	}
+	if err := w.writeFields(o.Fields, inner, endOffset); err != nil {
 		return err
 	}
 	w.flushBefore(o.S.End.Offset, inner)
@@ -1417,7 +1586,11 @@ func (w *formatter) writeSelectorBody(body *ObjectLit, indent string) error {
 	w.buf.WriteByte('{')
 	w.buf.WriteByte('\n')
 	w.lastLine = body.S.Start.Line
-	if err := w.writeFields(body.Fields, inner); err != nil {
+	endOffset := body.S.End.Offset
+	if endOffset > 0 {
+		endOffset--
+	}
+	if err := w.writeFields(body.Fields, inner, endOffset); err != nil {
 		return err
 	}
 	w.flushBefore(body.S.End.Offset, inner)
@@ -1635,11 +1808,22 @@ func (w *formatter) writeDotPath(dp *DotPath, indent string) error {
 
 func (w *formatter) writeCall(c *Call, indent string) error {
 	w.writeCallHeader(c)
-	w.buf.WriteByte('(')
 	if len(c.Args) == 0 {
-		w.buf.WriteByte(')')
+		w.writeEmptyDelimited(c.S, indent, '(', ')')
 		return nil
 	}
+	// library-config('...') requires a single-quoted string argument in
+	// type lowering, so never wrap its path into a triple-quoted string.
+	if c.Callee != nil && c.Callee.Name == "library-config" &&
+		len(c.Args) == 1 && !w.hasCommentInSpan(c.S.Start.Offset, c.S.End.Offset) {
+		if path, ok := c.Args[0].(*StringLit); ok && path.Form == StringSingleQuoted {
+			w.buf.WriteByte('(')
+			w.buf.WriteString(renderString(path.Value))
+			w.buf.WriteByte(')')
+			return nil
+		}
+	}
+	w.buf.WriteByte('(')
 	if w.callArgsFitInline(c) {
 		for i, arg := range c.Args {
 			if i > 0 {
@@ -1653,8 +1837,10 @@ func (w *formatter) writeCall(c *Call, indent string) error {
 		return nil
 	}
 	w.buf.WriteByte('\n')
+	w.lastLine = c.S.Start.Line
 	inner := indent + fmtStep
-	if elementsAreAtoms(c.Args) {
+	hasComments := w.hasCommentInSpan(c.S.Start.Offset, c.S.End.Offset)
+	if !hasComments && elementsAreAtoms(c.Args) {
 		return w.writeCallArgsPacked(c, indent, inner)
 	}
 	return w.writeCallArgsPerLine(c, indent, inner)
@@ -1676,6 +1862,9 @@ func (w *formatter) writeCallHeader(c *Call) {
 // open paren have already been written, so the running column already
 // accounts for them.
 func (w *formatter) callArgsFitInline(c *Call) bool {
+	if w.hasCommentInSpan(c.S.Start.Offset, c.S.End.Offset) {
+		return false
+	}
 	width := 1
 	for i, arg := range c.Args {
 		aw := w.singleLineWidth(arg)
@@ -1692,15 +1881,27 @@ func (w *formatter) callArgsFitInline(c *Call) bool {
 
 func (w *formatter) writeCallArgsPerLine(c *Call, indent, inner string) error {
 	for _, arg := range c.Args {
+		if arg.Span().Start.Offset > 0 {
+			w.flushBefore(arg.Span().Start.Offset, inner)
+			w.maybeBlankLine(arg.Span().Start.Line)
+		}
 		w.buf.WriteString(inner)
 		if err := w.writeExpr(arg, inner); err != nil {
 			return err
 		}
 		w.buf.WriteByte(',')
+		w.lastLine = valueEndLine(arg)
+		w.flushTrailingOnLine(w.lastLine)
 		w.buf.WriteByte('\n')
+	}
+	if c.S.End.Offset > 0 {
+		w.flushBefore(c.S.End.Offset, inner)
 	}
 	w.buf.WriteString(indent)
 	w.buf.WriteByte(')')
+	if c.S.End.Line > 0 {
+		w.lastLine = c.S.End.Line
+	}
 	return nil
 }
 
@@ -1912,8 +2113,8 @@ func (w *formatter) writeTypeExpr(t TypeExpr, indent string) error {
 		w.buf.WriteString("library-config(")
 		if x.Path == nil {
 			w.buf.WriteString("''")
-		} else if err := w.writeString(x.Path, indent); err != nil {
-			return err
+		} else {
+			w.buf.WriteString(renderString(x.Path.Value))
 		}
 		w.buf.WriteByte(')')
 	default:
@@ -1924,29 +2125,49 @@ func (w *formatter) writeTypeExpr(t TypeExpr, indent string) error {
 
 func (w *formatter) writeTypeObject(o *TypeObject, indent string) error {
 	if len(o.Fields) == 0 {
-		w.buf.WriteString("object({})")
+		w.buf.WriteString("object(")
+		w.writeEmptyDelimited(o.S, indent, '{', '}')
+		w.buf.WriteByte(')')
 		return nil
 	}
 	inner := indent + fmtStep
 	w.buf.WriteString("object({\n")
+	w.lastLine = o.S.Start.Line
 	for _, field := range o.Fields {
+		if field.S.Start.Offset > 0 {
+			w.flushBefore(field.S.Start.Offset, inner)
+			w.maybeBlankLine(field.S.Start.Line)
+		}
 		w.buf.WriteString(inner)
 		w.buf.WriteString(RenderKey(field.Name))
 		w.buf.WriteString(": ")
+		var endLine int
 		switch {
 		case field.Decl != nil:
 			if err := w.writeObject(field.Decl, inner); err != nil {
 				return err
 			}
+			endLine = spanEndLine(field.Decl.S)
 		case field.Type != nil:
 			if err := w.writeTypeExpr(field.Type, inner); err != nil {
 				return err
 			}
+			endLine = valueEndLine(field.Type)
+		}
+		if endLine > 0 {
+			w.lastLine = endLine
+			w.flushTrailingOnLine(w.lastLine)
 		}
 		w.buf.WriteByte('\n')
 	}
+	if o.S.End.Offset > 0 {
+		w.flushBefore(o.S.End.Offset, inner)
+	}
 	w.buf.WriteString(indent)
 	w.buf.WriteString("})")
+	if o.S.End.Line > 0 {
+		w.lastLine = o.S.End.Line
+	}
 	return nil
 }
 

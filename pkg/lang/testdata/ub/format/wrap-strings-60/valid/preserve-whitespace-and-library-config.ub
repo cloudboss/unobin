@@ -1,0 +1,12 @@
+input: {
+  cfg: {
+    type: library-config('github.com/example-org/very-long-library-name-for-wrapping/subpath')
+  }
+}
+
+leading-space: ' this single-quoted string has a leading space that must not be folded or stripped'
+trailing-space: 'this single-quoted string has a trailing space that must not be stripped '
+double-space: 'this single-quoted string has  double  spaces that folding would collapse'
+with-tab: 'this single-quoted string has\ta tab that folding or joining would alter'
+utf8-joined: 'café-résumé-naïve-über-日本語-データ-ストリーム-テスト-フォーマット-検証用文字列-さらに長い文字列-追加データ'
+interp-sentinel: $'prefix-without-spaces-before-slot-{{ input.very-long-slot-name-here }}-suffix-without-spaces'

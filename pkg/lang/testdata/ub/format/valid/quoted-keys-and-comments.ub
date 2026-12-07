@@ -1,0 +1,38 @@
+data: {
+  '@type': 'kept-quoted',
+  'plain-key': 'also-quoted',
+  @trigger: 'meta-key',
+}
+
+empty-lit: '''|-
+  '''
+
+interp-long-slot: $'val={{ concat(input.first-long-argument, input.second-long-argument, input.third-long-argument) }}'
+
+call-comments: concat(
+  # before first arg
+  input.a,  # after first arg
+  # before second arg
+  input.b,
+  # trailing inside call
+)
+
+comp-comments: [
+  # before header
+  for item in input.items :
+  # before body
+  item.name
+  # before filter
+  when item.active
+  # trailing inside comp
+]
+
+schema: object({
+  # before field
+  name: string,  # after field
+  # trailing inside type object
+})
+
+last-paren: (
+  input.a || input.b
+)  # trailing comment on final field
