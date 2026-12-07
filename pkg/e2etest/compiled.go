@@ -40,45 +40,15 @@ func runCompiledCase(t *testing.T, cfg config, c CompiledCase) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	if err := removeCasePaths(workspace, c.RemoveAfterCompile); err != nil {
-		t.Fatal(err)
-	}
-	if err := seedState(workspace, c); err != nil {
-		t.Fatal(err)
-	}
-	if err := createStateLocks(workspace, c); err != nil {
+	if err := prepareCompiledRuntimeWorkspace(workspace, c); err != nil {
 		t.Fatal(err)
 	}
 	logProgress(t, "%s: state prepared", c.Name)
-	pinned := map[string]bool{}
-	var lastStackPath string
-	for _, cmd := range c.Commands {
-		cmd = cfg.command(cmd)
-		if stackPath, ok := stackPathFromArgs(cmd.Args); ok {
-			lastStackPath = stackPath
-			if shouldPinStack(cmd, stackPath, pinned) {
-				logProgress(t, "%s: pin %s start", c.Name, stackPath)
-				pinStack(t, workspace, binary, stackPath, cfg)
-				pinned[stackPath] = true
-				logProgress(t, "%s: pin %s done", c.Name, stackPath)
-			}
-		}
-		if err := tamperPlanFiles(workspace, cmd.TamperPlanFiles); err != nil {
-			t.Fatal(err)
-		}
-		logProgress(t, "%s: command %s start: %s", c.Name, cmd.Name, strings.Join(cmd.Args, " "))
-		got, err := runCommand(t.Context(), workspace, binary, cmd)
-		if err != nil {
-			t.Fatalf("%s: %v", cmd.Name, err)
-		}
-		logProgress(t, "%s: command %s done: exit %d", c.Name, cmd.Name, got.ExitCode)
-		got, err = normalizeCaseCommandResult(got, cmd, cfg.repoRoot, workspace)
-		if err != nil {
-			t.Fatalf("%s: normalize output: %v", cmd.Name, err)
-		}
-		if err := compareCommandGoldens(c.Dir, cmd, got, updateEnabled()); err != nil {
-			t.Fatal(err)
-		}
+	firstResults, lastStackPath, err := runCompiledCommands(
+		t, cfg, c, workspace, binary, true,
+	)
+	if err != nil {
+		t.Fatal(err)
 	}
 	if err := checkAssetCache(workspace, c.AssetCache); err != nil {
 		t.Fatal(err)
@@ -121,6 +91,96 @@ func runCompiledCase(t *testing.T, cfg config, c CompiledCase) {
 			t.Fatal(err)
 		}
 	}
+	if c.Deterministic && c.Build && len(c.Commands) > 0 && !updateEnabled() {
+		logProgress(t, "%s: determinism check start", c.Name)
+		if err := checkCompiledDeterminism(t, cfg, c, binary, firstResults); err != nil {
+			t.Fatal(err)
+		}
+		logProgress(t, "%s: determinism check done", c.Name)
+	}
+}
+
+func prepareCompiledRuntimeWorkspace(workspace string, c CompiledCase) error {
+	if err := removeCasePaths(workspace, c.RemoveAfterCompile); err != nil {
+		return err
+	}
+	if err := seedState(workspace, c); err != nil {
+		return err
+	}
+	return createStateLocks(workspace, c)
+}
+
+func runCompiledCommands(
+	t *testing.T,
+	cfg config,
+	c CompiledCase,
+	workspace string,
+	binary string,
+	compareGoldens bool,
+) ([]CommandResult, string, error) {
+	t.Helper()
+	pinned := map[string]bool{}
+	results := make([]CommandResult, 0, len(c.Commands))
+	var lastStackPath string
+	for _, cmd := range c.Commands {
+		cmd = cfg.command(cmd)
+		if stackPath, ok := stackPathFromArgs(cmd.Args); ok {
+			lastStackPath = stackPath
+			if shouldPinStack(cmd, stackPath, pinned) {
+				logProgress(t, "%s: pin %s start", c.Name, stackPath)
+				pinStack(t, workspace, binary, stackPath, cfg)
+				pinned[stackPath] = true
+				logProgress(t, "%s: pin %s done", c.Name, stackPath)
+			}
+		}
+		if err := tamperPlanFiles(workspace, cmd.TamperPlanFiles); err != nil {
+			return nil, "", err
+		}
+		logProgress(t, "%s: command %s start: %s", c.Name, cmd.Name, strings.Join(cmd.Args, " "))
+		got, err := runCommand(t.Context(), workspace, binary, cmd)
+		if err != nil {
+			return nil, "", fmt.Errorf("%s: %w", cmd.Name, err)
+		}
+		logProgress(t, "%s: command %s done: exit %d", c.Name, cmd.Name, got.ExitCode)
+		got, err = normalizeCaseCommandResult(got, cmd, cfg.repoRoot, workspace)
+		if err != nil {
+			return nil, "", fmt.Errorf("%s: normalize output: %w", cmd.Name, err)
+		}
+		if compareGoldens {
+			if err := compareCommandGoldens(c.Dir, cmd, got, updateEnabled()); err != nil {
+				return nil, "", err
+			}
+		}
+		results = append(results, got)
+	}
+	return results, lastStackPath, nil
+}
+
+func checkCompiledDeterminism(
+	t *testing.T,
+	cfg config,
+	c CompiledCase,
+	binary string,
+	first []CommandResult,
+) error {
+	t.Helper()
+	secondWorkspace := copyCaseToWorkspace(t, c.Dir)
+	if err := prepareEmptyDirectories(secondWorkspace, c.EmptyDirectories); err != nil {
+		return err
+	}
+	if err := prepareCompiledRuntimeWorkspace(secondWorkspace, c); err != nil {
+		return err
+	}
+	second, _, err := runCompiledCommands(t, cfg, c, secondWorkspace, binary, false)
+	if err != nil {
+		return fmt.Errorf("determinism check: %w", err)
+	}
+	for i, cmd := range c.Commands {
+		if err := compareCommandResults(first[i], second[i]); err != nil {
+			return fmt.Errorf("%s: %w", cmd.Name, err)
+		}
+	}
+	return nil
 }
 
 func pinStack(t *testing.T, workspace, binary, stackPath string, cfg config) {
