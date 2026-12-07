@@ -20,6 +20,7 @@ func sourceCheckOptions(
 	projectStart string,
 	sourceDir string,
 	reporter diagnostic.Reporter,
+	guardUnobinImports bool,
 ) (sourcecheck.Options, error) {
 	projectDir, err := sourceProjectDir(projectStart)
 	if err != nil {
@@ -53,7 +54,9 @@ func sourceCheckOptions(
 	if err != nil {
 		return sourcecheck.Options{}, err
 	}
-	resolver = WrapUnobinImportGuard(resolver)
+	if guardUnobinImports {
+		resolver = WrapUnobinImportGuard(resolver)
+	}
 	resolver = WrapProjectLockSources(resolver, projectLock)
 	resolver, err = WrapReplaces(resolver, projectDir, options.ReplaceUnobin, replaceMap)
 	if err != nil {

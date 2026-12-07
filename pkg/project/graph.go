@@ -38,7 +38,7 @@ func SourceGraph(
 	}
 
 	sourceDir := filepath.Dir(stackPath)
-	opts, err := sourceCheckOptions(options, sourceDir, sourceDir, reporter)
+	opts, err := sourceCheckOptions(options, sourceDir, sourceDir, reporter, false)
 	if err != nil {
 		return nil, "", err
 	}

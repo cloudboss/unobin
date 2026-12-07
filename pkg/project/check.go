@@ -52,7 +52,7 @@ func checkSourceDir(
 	source := sourceForDir(path)
 	if resolve.HasCompositeExports(source) {
 		target := SourceTarget{Path: cleanCheckPath(path), Type: "library"}
-		opts, err := sourceCheckOptions(options, path, path, reporter)
+		opts, err := sourceCheckOptions(options, path, path, reporter, true)
 		if err != nil {
 			return target, err
 		}
@@ -92,7 +92,7 @@ func checkSourceFile(
 	dir := filepath.Dir(path)
 	switch file.Kind {
 	case syntax.FileFactory:
-		opts, err := sourceCheckOptions(options, dir, dir, reporter)
+		opts, err := sourceCheckOptions(options, dir, dir, reporter, true)
 		if err != nil {
 			return target, err
 		}
@@ -100,7 +100,7 @@ func checkSourceFile(
 		_, err = sourcecheck.CheckFactoryBody(file.Factory.Body, opts)
 		return target, err
 	case syntax.FileLibrary:
-		opts, err := sourceCheckOptions(options, dir, dir, reporter)
+		opts, err := sourceCheckOptions(options, dir, dir, reporter, true)
 		if err != nil {
 			return target, err
 		}
