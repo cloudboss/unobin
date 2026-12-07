@@ -1,6 +1,7 @@
 package backends
 
 import (
+	"bytes"
 	"context"
 	"encoding/xml"
 	"fmt"
@@ -243,8 +244,11 @@ func TestS3BootstrapVersioningWaitCanBeCanceled(t *testing.T) {
 	defer server.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
 	defer cancel()
-	err := bootstrapS3Bucket(ctx, bootstrapS3Client("us-east-1", server.URL), "state",
-		&S3BootstrapConfig{Versioning: &S3BucketVersioning{Status: "Enabled"}}, time.Hour)
+	var progress bytes.Buffer
+	err := bootstrapS3BucketWithProgress(ctx, bootstrapS3Client("us-east-1", server.URL), "state",
+		&S3BootstrapConfig{Versioning: &S3BucketVersioning{Status: "Enabled"}}, time.Hour,
+		&progress)
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 	assert.ErrorContains(t, err, "versioning propagation")
+	assert.Contains(t, progress.String(), "waiting 1h0m0s for propagation")
 }

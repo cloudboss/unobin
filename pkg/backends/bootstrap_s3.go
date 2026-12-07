@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"slices"
@@ -80,6 +81,17 @@ func bootstrapS3Bucket(
 	bucket string,
 	config *S3BootstrapConfig,
 	versioningDelay time.Duration,
+) error {
+	return bootstrapS3BucketWithProgress(ctx, client, bucket, config, versioningDelay, nil)
+}
+
+func bootstrapS3BucketWithProgress(
+	ctx context.Context,
+	client *s3.Client,
+	bucket string,
+	config *S3BootstrapConfig,
+	versioningDelay time.Duration,
+	progress io.Writer,
 ) error {
 	if !config.enabled() {
 		return nil
@@ -171,6 +183,13 @@ func bootstrapS3Bucket(
 			return fmt.Errorf("s3 bootstrap: bucket %q was created but versioning failed: %w", bucket, err)
 		}
 		if config.Versioning.Status == "Enabled" && versioningDelay > 0 {
+			if progress != nil {
+				fmt.Fprintf(progress,
+					"s3 bootstrap: created bucket %q and enabled versioning; "+
+						"waiting %s for propagation...\n",
+					bucket, versioningDelay,
+				)
+			}
 			// S3 recommends waiting 15 minutes before writing objects after first enabling versioning.
 			timer := time.NewTimer(versioningDelay)
 			defer timer.Stop()

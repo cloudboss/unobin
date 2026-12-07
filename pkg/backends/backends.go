@@ -8,6 +8,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
@@ -94,7 +97,9 @@ func newS3Backend(
 	if err := c.Validate(); err != nil {
 		return nil, err
 	}
-	awsCfg, err := awscfg.Load(context.Background(), c.AWS)
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	awsCfg, err := awscfg.Load(ctx, c.AWS)
 	if err != nil {
 		return nil, fmt.Errorf("s3 backend: %w", err)
 	}
@@ -113,8 +118,8 @@ func newS3Backend(
 	if err != nil {
 		return nil, err
 	}
-	if err := bootstrapS3Bucket(
-		context.Background(), client, c.Bucket, c.Bootstrap, s3VersioningPropagationDelay,
+	if err := bootstrapS3BucketWithProgress(
+		ctx, client, c.Bucket, c.Bootstrap, s3VersioningPropagationDelay, os.Stderr,
 	); err != nil {
 		return nil, err
 	}
@@ -154,11 +159,13 @@ func newGCSBackend(
 	if err := c.Validate(); err != nil {
 		return nil, err
 	}
-	resolved, err := gcpcfg.Load(context.Background(), c.GCP)
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	resolved, err := gcpcfg.Load(ctx, c.GCP)
 	if err != nil {
 		return nil, fmt.Errorf("gcs backend: %w", err)
 	}
-	service, err := gcstorage.NewService(context.Background(), resolved.ClientOptions("storage")...)
+	service, err := gcstorage.NewService(ctx, resolved.ClientOptions("storage")...)
 	if err != nil {
 		return nil, fmt.Errorf("gcs backend: %w", err)
 	}
@@ -169,7 +176,7 @@ func newGCSBackend(
 		return nil, err
 	}
 	if err := bootstrapGCSBucket(
-		context.Background(), service, c.Bucket, resolved.Project, c.Bootstrap,
+		ctx, service, c.Bucket, resolved.Project, c.Bootstrap,
 	); err != nil {
 		return nil, err
 	}
