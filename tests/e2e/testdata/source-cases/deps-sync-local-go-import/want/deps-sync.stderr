@@ -1,1 +1,3 @@
-import "aws": lstat aws: no such file or directory
+import "aws": ../aws is a Go library (module github.com/cloudboss/unobin-library-aws), which cannot be imported by path. Import it by its module path and replace it locally:
+  in the .ub file: imports: { aws: 'github.com/cloudboss/unobin-library-aws' }
+  in project.ub:  project: { replace: { 'github.com/cloudboss/unobin-library-aws': '../aws' } }
