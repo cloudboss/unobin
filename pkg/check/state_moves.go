@@ -1,8 +1,6 @@
 package check
 
 import (
-	"strings"
-
 	"github.com/cloudboss/unobin/pkg/lang/parse"
 	"github.com/cloudboss/unobin/pkg/lang/syntax"
 	"github.com/cloudboss/unobin/pkg/runtime"
@@ -111,21 +109,9 @@ func stateMoveDestinationExists(dag *runtime.DAG, ref stateref.EntryRef) bool {
 }
 
 func stateMoveTemplateAddress(addr string) string {
-	var out strings.Builder
-	rest := addr
-	for {
-		start := strings.Index(rest, "['")
-		if start < 0 {
-			out.WriteString(rest)
-			return out.String()
-		}
-		out.WriteString(rest[:start])
-		rest = rest[start:]
-		end := strings.Index(rest, "']")
-		if end < 0 {
-			out.WriteString(rest)
-			return out.String()
-		}
-		rest = rest[end+2:]
+	decl, err := stateref.DeclarationAddress(addr)
+	if err != nil {
+		return addr
 	}
+	return decl
 }

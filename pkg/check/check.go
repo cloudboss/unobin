@@ -224,7 +224,8 @@ func syntaxAssetNames(declarations []syntax.AssetDecl) map[string]bool {
 }
 
 func (c *referenceChecker) checkDeclarations() {
-	for _, n := range c.dag.Nodes {
+	for _, addr := range slices.Sorted(maps.Keys(c.dag.Nodes)) {
+		n := c.dag.Nodes[addr]
 		switch n.Kind {
 		case runtime.NodeResource, runtime.NodeDataSource, runtime.NodeAction:
 		default:
@@ -290,7 +291,8 @@ func libraryDeclares(lib *runtime.Library, kind runtime.NodeKind, typ string) bo
 }
 
 func (c *referenceChecker) checkNodes() {
-	for _, n := range c.dag.Nodes {
+	for _, addr := range slices.Sorted(maps.Keys(c.dag.Nodes)) {
+		n := c.dag.Nodes[addr]
 		c.checkBody(n.Body, n.Composite, n.ForEach != nil)
 		if n.IsComposite() {
 			c.checkCompositeOutputs(n)
@@ -684,26 +686,30 @@ func (c *referenceChecker) checkLocalCycleGraph(
 		done      = 2
 	)
 	visiting := map[string]int{}
-	var visit func(string) bool
-	visit = func(name string) bool {
+	reported := map[string]bool{}
+	var visit func(string)
+	visit = func(name string) {
 		visiting[name] = active
+		defer func() { visiting[name] = done }()
 		for _, ref := range graph[name] {
 			if _, isLocal := graph[ref]; !isLocal {
 				continue
 			}
 			if visiting[ref] == active {
-				return true
+				if !reported[ref] {
+					reported[ref] = true
+					c.addf(pos[ref], `local %q is part of a cycle`, ref)
+				}
+				continue
 			}
-			if visiting[ref] == unvisited && visit(ref) {
-				return true
+			if visiting[ref] == unvisited {
+				visit(ref)
 			}
 		}
-		visiting[name] = done
-		return false
 	}
 	for _, name := range order {
-		if visiting[name] == unvisited && visit(name) {
-			c.addf(pos[name], `local %q is part of a cycle`, name)
+		if visiting[name] == unvisited {
+			visit(name)
 		}
 	}
 }

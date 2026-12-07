@@ -1,6 +1,8 @@
 package check
 
 import (
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/cloudboss/unobin/pkg/lang"
@@ -13,7 +15,8 @@ import (
 // left to the type checker.
 func (c *Checker) LiteralConstraints() *lang.ErrorList {
 	errs := lang.NewErrorList(0)
-	for _, n := range c.dag.Nodes {
+	for _, addr := range slices.Sorted(maps.Keys(c.dag.Nodes)) {
+		n := c.dag.Nodes[addr]
 		if n.IsComposite() {
 			checkCompositeLiteralConstraints(errs, n)
 			continue

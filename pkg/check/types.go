@@ -1,6 +1,7 @@
 package check
 
 import (
+	"maps"
 	"slices"
 	"strings"
 
@@ -19,7 +20,8 @@ import (
 // cannot describe (composite outputs, unknown Go field types) comes
 // back as typecheck.TUnknown and the inferrer skips silently.
 func (c *referenceChecker) checkTypes() {
-	for _, n := range c.dag.Nodes {
+	for _, addr := range slices.Sorted(maps.Keys(c.dag.Nodes)) {
+		n := c.dag.Nodes[addr]
 		switch n.Kind {
 		case runtime.NodeResource, runtime.NodeDataSource, runtime.NodeAction:
 		default:
@@ -173,10 +175,11 @@ func (c *referenceChecker) checkRequiredPresence(
 	}
 	present := make(map[string]bool, len(obj.Fields))
 	for _, fld := range obj.Fields {
-		if fld.Key.Kind != lang.FieldIdent || fld.Key.IsMeta() {
+		key, ok := bodyFieldKey(fld.Key)
+		if !ok {
 			continue
 		}
-		present[fld.Key.Name] = true
+		present[key] = true
 	}
 	defaulted := c.defaultedInputs(n)
 	names := make([]string, 0, len(targets))
@@ -280,11 +283,9 @@ func syntaxInputType(decl syntax.InputDecl) (lang.TypeExpr, bool, bool) {
 }
 
 func (c *referenceChecker) typeFromLangInput(scope string, t lang.TypeExpr) typecheck.Type {
-	lib, ok := t.(*lang.TypeLibraryConfig)
-	if !ok {
-		return typecheck.FromLang(t)
-	}
-	return c.libraryConfigInputType(scope, lib)
+	return typecheck.FromLangWith(t, func(lib *lang.TypeLibraryConfig) typecheck.Type {
+		return c.libraryConfigInputType(scope, lib)
+	})
 }
 
 func (c *referenceChecker) libraryConfigInputType(
@@ -683,20 +684,21 @@ func (c *referenceChecker) checkBodyTypes(
 	}
 	each := eachBindingFromBody(obj, scope, c.errs)
 	for _, fld := range obj.Fields {
-		if fld.Key.Kind != lang.FieldIdent || fld.Key.IsMeta() {
+		key, ok := bodyFieldKey(fld.Key)
+		if !ok {
 			continue
 		}
 		target := typecheck.TUnknown()
 		if targets != nil {
-			t, ok := targets[fld.Key.Name]
+			t, ok := targets[key]
 			if ok {
 				target = t
 			} else if c.openInputs(owner) {
 				target = typecheck.TOpaque()
-			} else if owner != nil && !owner.IsComposite() {
+			} else if owner != nil {
 				c.addf(fld.Key.S.Start,
 					`unknown field %q on %s.%s`,
-					fld.Key.Name, owner.Alias, owner.Type)
+					key, owner.Alias, owner.Type)
 				continue
 			}
 		}
@@ -707,6 +709,20 @@ func (c *referenceChecker) checkBodyTypes(
 			fieldScope = &s
 		}
 		typecheck.Check(fld.Value, target, fieldScope, c.errs)
+	}
+}
+
+func bodyFieldKey(k lang.FieldKey) (string, bool) {
+	switch k.Kind {
+	case lang.FieldIdent:
+		if k.IsMeta() {
+			return "", false
+		}
+		return k.Name, true
+	case lang.FieldString:
+		return k.String, true
+	default:
+		return "", false
 	}
 }
 
@@ -804,7 +820,7 @@ func (c *referenceChecker) checkSyntaxOutputsBlock(outputs []syntax.OutputDecl, 
 			continue
 		}
 		typ := typecheck.Infer(expr, typecheck.TUnknown(), s, c.errs)
-		if scope == "" && typ.Kind == typecheck.Bytes {
+		if scope == "" && containsBytes(typ) {
 			c.errs.Addf(
 				lang.ErrType,
 				expr.Span().Start,
@@ -813,6 +829,24 @@ func (c *referenceChecker) checkSyntaxOutputsBlock(outputs []syntax.OutputDecl, 
 			)
 		}
 	}
+}
+
+func containsBytes(t typecheck.Type) bool {
+	switch t.Kind {
+	case typecheck.Bytes:
+		return true
+	case typecheck.List, typecheck.Map, typecheck.Optional:
+		return t.Elem != nil && containsBytes(*t.Elem)
+	case typecheck.Tuple, typecheck.Union:
+		return slices.ContainsFunc(t.Elems, containsBytes)
+	case typecheck.Object, typecheck.LibraryConfig:
+		for _, field := range t.Fields {
+			if containsBytes(field.Type) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (c *referenceChecker) outputScope(scope string) *typecheck.Scope {
@@ -868,13 +902,40 @@ func (c *referenceChecker) checkConstraintTypeExprs(values []lang.Expr, scope st
 		}
 		entryScope := s
 		if forEach := constraintForEach(obj); forEach != nil {
-			withEach := *s
-			t := typecheck.Infer(forEach, typecheck.TUnknown(), s, c.errs)
-			if bareConstraintIterable(forEach) {
-				checkConstraintIterable(t, forEach.Span().Start, c.errs)
+			if arr, ok := forEach.(*lang.ArrayLit); ok {
+				withBindings := *s
+				binds := make(map[string]typecheck.Type, len(s.Bindings)+len(arr.Elements))
+				maps.Copy(binds, s.Bindings)
+				withBindings.Bindings = binds
+				for _, el := range arr.Elements {
+					lvl, ok := el.(*lang.ObjectLit)
+					if !ok || len(lvl.Fields) != 1 || lvl.Fields[0].Key.Kind != lang.FieldIdent {
+						continue
+					}
+					f := lvl.Fields[0]
+					if !strings.HasPrefix(f.Key.Name, "@") || f.Key.Name == "@each" {
+						continue
+					}
+					t := typecheck.Infer(f.Value, typecheck.TUnknown(), &withBindings, c.errs)
+					if bareConstraintIterableInScope(f.Value, binds) {
+						checkConstraintIterable(t, f.Value.Span().Start, c.errs)
+					}
+					eb := eachBindingFor(t)
+					binds[f.Key.Name] = typecheck.TObject([]typecheck.ObjectField{
+						{Name: "key", Type: eb.Key},
+						{Name: "value", Type: eb.Value},
+					})
+				}
+				entryScope = &withBindings
+			} else {
+				withEach := *s
+				t := typecheck.Infer(forEach, typecheck.TUnknown(), s, c.errs)
+				if bareConstraintIterable(forEach) {
+					checkConstraintIterable(t, forEach.Span().Start, c.errs)
+				}
+				withEach.Each = eachBindingFor(t)
+				entryScope = &withEach
 			}
-			withEach.Each = eachBindingFor(t)
-			entryScope = &withEach
 		}
 		// The runtime only evaluates require when when held, so a null
 		// test in when narrows the references require reads.
@@ -909,11 +970,19 @@ func (c *referenceChecker) checkConstraintTypeExprs(values []lang.Expr, scope st
 // outside input already failed the inputs-only rule, so typing it on
 // top would report the same mistake twice.
 func bareConstraintIterable(forEach lang.Expr) bool {
+	return bareConstraintIterableInScope(forEach, nil)
+}
+
+func bareConstraintIterableInScope(forEach lang.Expr, binds map[string]typecheck.Type) bool {
 	switch fe := forEach.(type) {
 	case *lang.ArrayLit:
 		return false
 	case *lang.DotPath:
-		return fe.Root == nil || fe.Root.Name == "input"
+		if fe.Root == nil || fe.Root.Name == "input" {
+			return true
+		}
+		_, bound := binds[fe.Root.Name]
+		return bound
 	}
 	return true
 }
