@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"golang.org/x/mod/modfile"
 	"golang.org/x/mod/semver"
 
 	"github.com/cloudboss/unobin/pkg/lang"
@@ -263,11 +264,11 @@ func LibraryFile(
 
 	if hasConfig {
 		b.WriteString("\t\tConfiguration: &cfg.ConfigurationType[any]{\n")
-		desc := escapeQuote(configuration.Description)
+		desc := configuration.Description
 		if desc == "" {
 			desc = packageName + " provider configuration."
 		}
-		fmt.Fprintf(&b, "\t\t\tDescription: \"%s\",\n", desc)
+		fmt.Fprintf(&b, "\t\t\tDescription: %q,\n", desc)
 		fmt.Fprintf(&b, "\t\t\tNew:         func() any { return &%s{} },\n",
 			configuration.GoName)
 		b.WriteString("\t\t},\n")
@@ -337,7 +338,7 @@ func ConfigurationFile(cs ConfigurationSchema, packageName, from string) ([]byte
 		}
 		goType := configGoType(f.GoType)
 		if !f.Required {
-			goType = "*" + goType
+			goType = PointerType(goType)
 		}
 		fmt.Fprintf(&b, "\t%s %s\n", f.Name, goType)
 	}
@@ -381,14 +382,15 @@ func GoMod(modulePath, replaceUnobin, unobinVersion string) ([]byte, error) {
 		unobinVersion = "v0.0.0"
 	}
 	var b bytes.Buffer
-	fmt.Fprintf(&b, "module %s\n\n", modulePath)
+	fmt.Fprintf(&b, "module %s\n\n", modfile.AutoQuote(modulePath))
 	b.WriteString("go 1.26\n\n")
 	b.WriteString("require (\n")
 	fmt.Fprintf(&b, "\tgithub.com/cloudboss/unobin %s\n", unobinVersion)
 	b.WriteString(")\n")
 	if replaceUnobin != "" {
 		b.WriteString("\n")
-		fmt.Fprintf(&b, "replace github.com/cloudboss/unobin => %s\n", replaceUnobin)
+		fmt.Fprintf(&b, "replace github.com/cloudboss/unobin => %s\n",
+			modfile.AutoQuote(replaceUnobin))
 	}
 	return b.Bytes(), nil
 }
@@ -413,10 +415,6 @@ func writeStub(goName, method, params, returns string) string {
 	}
 	b.WriteString("}\n\n")
 	return b.String()
-}
-
-func escapeQuote(s string) string {
-	return strings.ReplaceAll(s, `"`, `\"`)
 }
 
 // sanitizeComment replaces newlines and other control characters that would

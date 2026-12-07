@@ -348,6 +348,61 @@ func TestConvertDataSource(t *testing.T) {
 	}
 }
 
+func TestConvertResourceAndDataSourceOrderIsDeterministic(t *testing.T) {
+	attrs := map[string]tfAttribute{
+		"zeta":  {Type: json.RawMessage(`"string"`), Optional: true, ForceNew: true},
+		"alpha": {Type: json.RawMessage(`"string"`), Required: true, ForceNew: true},
+		"mid":   {Type: json.RawMessage(`"string"`), Optional: true},
+		"out_b": {Type: json.RawMessage(`"string"`), Computed: true},
+		"out_a": {Type: json.RawMessage(`"string"`), Computed: true},
+		"out_c": {Type: json.RawMessage(`"string"`), Computed: true},
+		"beta":  {Type: json.RawMessage(`"string"`), Optional: true, ForceNew: true},
+		"gamma": {Type: json.RawMessage(`"string"`), Optional: true},
+		"delta": {Type: json.RawMessage(`"string"`), Optional: true},
+		"out_d": {Type: json.RawMessage(`"string"`), Computed: true},
+	}
+	rs := tfResourceSchema{Block: tfBlock{Attributes: attrs}}
+
+	firstRes, err := convertResource("aws_thing", rs)
+	if err != nil {
+		t.Fatalf("convertResource: %v", err)
+	}
+	firstDS, err := convertDataSource("aws_thing", rs)
+	if err != nil {
+		t.Fatalf("convertDataSource: %v", err)
+	}
+	for range 20 {
+		nextRes, err := convertResource("aws_thing", rs)
+		if err != nil {
+			t.Fatalf("convertResource: %v", err)
+		}
+		for i := range firstRes.InputFields {
+			if firstRes.InputFields[i].Name != nextRes.InputFields[i].Name {
+				t.Fatalf("non-deterministic resource InputFields order")
+			}
+		}
+		for i := range firstRes.OutputFields {
+			if firstRes.OutputFields[i].Name != nextRes.OutputFields[i].Name {
+				t.Fatalf("non-deterministic resource OutputFields order")
+			}
+		}
+		for i := range firstRes.CreateOnlyFields {
+			if firstRes.CreateOnlyFields[i] != nextRes.CreateOnlyFields[i] {
+				t.Fatalf("non-deterministic resource CreateOnlyFields order")
+			}
+		}
+		nextDS, err := convertDataSource("aws_thing", rs)
+		if err != nil {
+			t.Fatalf("convertDataSource: %v", err)
+		}
+		for i := range firstDS.InputFields {
+			if firstDS.InputFields[i].Name != nextDS.InputFields[i].Name {
+				t.Fatalf("non-deterministic data source InputFields order")
+			}
+		}
+	}
+}
+
 type countingFetcher struct {
 	data    []byte
 	failFor int

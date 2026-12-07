@@ -279,7 +279,8 @@ func convertDataSource(name string, ds tfResourceSchema) (gogen.DataSourceSchema
 
 	var inputFields, outputFields []gogen.Field
 
-	for attrName, attr := range ds.Block.Attributes {
+	for _, attrName := range slices.Sorted(maps.Keys(ds.Block.Attributes)) {
+		attr := ds.Block.Attributes[attrName]
 		goField := tfAttrNameToGo(attrName)
 		if goField == "" {
 			continue
@@ -323,7 +324,8 @@ func convertResource(name string, rs tfResourceSchema) (gogen.ResourceSchema, er
 	var inputFields, outputFields []gogen.Field
 	var createOnlyFields []string
 
-	for attrName, attr := range rs.Block.Attributes {
+	for _, attrName := range slices.Sorted(maps.Keys(rs.Block.Attributes)) {
+		attr := rs.Block.Attributes[attrName]
 		goField := tfAttrNameToGo(attrName)
 		if goField == "" {
 			continue

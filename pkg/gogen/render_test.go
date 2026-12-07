@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"golang.org/x/mod/modfile"
 
 	"github.com/cloudboss/unobin/pkg/golibrary"
 	"github.com/cloudboss/unobin/pkg/libraryapi"
@@ -433,4 +434,40 @@ func TestGoModDevFallsBackToPlaceholder(t *testing.T) {
 	if !strings.Contains(string(src), "github.com/cloudboss/unobin v0.0.0") {
 		t.Errorf("expected the v0.0.0 placeholder for a dev build, got:\n%s", string(src))
 	}
+}
+
+func TestGoModQuotesReplacePathWithSpaces(t *testing.T) {
+	src, err := GoMod("example.com/libraries/testmod", "/tmp/my code/unobin", "dev")
+	require.NoError(t, err)
+	parsed, err := modfile.Parse("go.mod", src, nil)
+	require.NoError(t, err)
+	require.Len(t, parsed.Replace, 1)
+	require.Equal(t, "/tmp/my code/unobin", parsed.Replace[0].New.Path)
+}
+
+func TestConfigurationFileAvoidsPointerToAny(t *testing.T) {
+	src, err := ConfigurationFile(ConfigurationSchema{
+		GoName: "ProviderConfig",
+		Fields: []Field{
+			{Name: "Region", GoType: "string", Required: false},
+			{Name: "Extra", GoType: "any", Required: false},
+		},
+	}, "aws", "tf")
+	require.NoError(t, err)
+	s := string(src)
+	require.Contains(t, s, "Region *string")
+	require.Contains(t, s, "Extra  any")
+	require.NotContains(t, s, "*any")
+}
+
+func TestLibraryFileEscapesBackslashesAndNewlinesInDescription(t *testing.T) {
+	src, err := LibraryFile("aws", nil, nil, &ConfigurationSchema{
+		GoName:      "ProviderConfig",
+		Description: "Line 1\nPath C:\\tmp\\\"quoted\"",
+		Fields:      []Field{{Name: "Region", GoType: "string"}},
+	}, "example.com/aws", "tf")
+	require.NoError(t, err)
+	fset := token.NewFileSet()
+	_, err = parser.ParseFile(fset, "library.go", src, 0)
+	require.NoError(t, err)
 }
