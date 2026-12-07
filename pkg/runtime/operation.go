@@ -194,3 +194,12 @@ func (op *operationContext) priorScopeLibraryMap(owner string) map[string]*Libra
 	defer op.internalMu.Unlock()
 	return op.priorScopeLibraries[owner]
 }
+
+func lookupGeneration(mutatedUpstreams map[string]bool, dependencies []string) uint64 {
+	for _, dep := range dependencies {
+		if mutatedUpstreams[dep] {
+			return 1
+		}
+	}
+	return 0
+}
