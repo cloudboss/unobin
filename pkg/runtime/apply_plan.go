@@ -414,7 +414,7 @@ func (e *Executor) applyResource(
 			}
 			missing = errors.Is(err, ErrNotFound)
 			if !missing {
-				expected, err := stableIDForObservation(
+				expected, err := e.stableIDForObservation(
 					readRT, step.PriorInputs, step.PriorOutputs, observed,
 				)
 				if err != nil {
@@ -459,7 +459,7 @@ func (e *Executor) applyResource(
 		if err != nil {
 			return fmt.Errorf("convert outputs: %w", err)
 		}
-		if err := verifyStableID(rt, prep.inputs, outputs, nil); err != nil {
+		if err := e.verifyStableID(rt, prep.inputs, outputs, nil); err != nil {
 			return diagnostic.Context("create", err)
 		}
 	case DecisionNoOp:
@@ -489,7 +489,7 @@ func (e *Executor) applyResource(
 		if err != nil {
 			return diagnostic.Context("update: stable ID", err)
 		}
-		if err := verifyStableID(rt, prep.inputs, outputs, expected); err != nil {
+		if err := e.verifyStableID(rt, prep.inputs, outputs, expected); err != nil {
 			return diagnostic.Context("update", err)
 		}
 	case DecisionReplace:
@@ -535,7 +535,7 @@ func (e *Executor) applyResource(
 			return diagnostic.Context("replace: read prior", readErr)
 		}
 		if readErr == nil {
-			expected, err := stableIDForObservation(
+			expected, err := e.stableIDForObservation(
 				deleteRT,
 				step.PriorInputs,
 				step.PriorOutputs,
@@ -582,7 +582,7 @@ func (e *Executor) applyResource(
 		if err != nil {
 			return fmt.Errorf("convert outputs: %w", err)
 		}
-		if err := verifyStableID(rt, prep.inputs, outputs, nil); err != nil {
+		if err := e.verifyStableID(rt, prep.inputs, outputs, nil); err != nil {
 			return diagnostic.Context("replace: create", err)
 		}
 	default:
@@ -753,7 +753,7 @@ func (e *Executor) applyDestroy(ctx context.Context, rs *runState, step *PlanSte
 		return diagnostic.Context("destroy: read prior", readErr)
 	}
 	if readErr == nil {
-		expected, err := stableIDForObservation(
+		expected, err := e.stableIDForObservation(
 			rt,
 			step.PriorInputs,
 			step.PriorOutputs,

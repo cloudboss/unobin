@@ -900,18 +900,30 @@ func (e *Executor) resolveResourcePrior(prior resourcePrior) (resourcePrior, err
 	}, nil
 }
 
-func stableIDForObservation(
+func (e *Executor) stableIDForObservation(
 	rt ResourceRegistration,
 	inputs, recorded, observed map[string]any,
 ) (*string, error) {
 	if !rt.HasStableID() {
 		return nil, nil
 	}
-	recordedID, err := rt.StableID(inputs, recorded)
+	resolvedInputs, err := e.resolveAssetMap(inputs)
+	if err != nil {
+		return nil, diagnostic.Context("resolve stable ID inputs", err)
+	}
+	resolvedRecorded, err := e.resolveAssetMap(recorded)
+	if err != nil {
+		return nil, diagnostic.Context("resolve recorded stable ID outputs", err)
+	}
+	resolvedObserved, err := e.resolveAssetMap(observed)
+	if err != nil {
+		return nil, diagnostic.Context("resolve observed stable ID outputs", err)
+	}
+	recordedID, err := rt.StableID(resolvedInputs, resolvedRecorded)
 	if err != nil {
 		return nil, diagnostic.Context("recorded stable ID", err)
 	}
-	observedID, err := rt.StableID(inputs, observed)
+	observedID, err := rt.StableID(resolvedInputs, resolvedObserved)
 	if err != nil {
 		return nil, diagnostic.Context("observed stable ID", err)
 	}
@@ -925,7 +937,7 @@ func stableIDForObservation(
 	return observedID, nil
 }
 
-func verifyStableID(
+func (e *Executor) verifyStableID(
 	rt ResourceRegistration,
 	inputs, outputs map[string]any,
 	expected *string,
@@ -933,7 +945,15 @@ func verifyStableID(
 	if !rt.HasStableID() {
 		return nil
 	}
-	actual, err := rt.StableID(inputs, outputs)
+	resolvedInputs, err := e.resolveAssetMap(inputs)
+	if err != nil {
+		return diagnostic.Context("resolve stable ID inputs", err)
+	}
+	resolvedOutputs, err := e.resolveAssetMap(outputs)
+	if err != nil {
+		return diagnostic.Context("resolve stable ID outputs", err)
+	}
+	actual, err := rt.StableID(resolvedInputs, resolvedOutputs)
 	if err != nil {
 		return err
 	}

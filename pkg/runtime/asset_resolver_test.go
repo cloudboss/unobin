@@ -322,6 +322,13 @@ func assetBoundaryDefinition(
 		*assetBoundaryConfig,
 	]{
 		SchemaVersion: 1,
+		StableID: func(input assetBoundaryResource, output *assetBoundaryOutput) (string, error) {
+			if err := verifyAssetBoundaryInputs(input.Path, input.Content); err != nil {
+				return "", err
+			}
+			recorder.add("resource-stable-id", input.Path)
+			return output.ID, nil
+		},
 		Validate: func(
 			_ context.Context,
 			input assetBoundaryResource,
@@ -458,6 +465,7 @@ func TestExecutorResolvesEveryGoBoundaryAndKeepsLogicalState(t *testing.T) {
 	for _, method := range []string{
 		"resource-validate",
 		"resource-create",
+		"resource-stable-id",
 		"action-run",
 	} {
 		paths := recorder.paths(method)

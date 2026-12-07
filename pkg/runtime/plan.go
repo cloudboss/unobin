@@ -542,7 +542,7 @@ func (e *Executor) readDestroyTarget(
 	if err != nil {
 		return false, err
 	}
-	expected, err := stableIDForObservation(rt, prior.Inputs, prior.Outputs, observed)
+	expected, err := e.stableIDForObservation(rt, prior.Inputs, prior.Outputs, observed)
 	if err != nil {
 		return false, err
 	}
@@ -1534,7 +1534,7 @@ func (e *Executor) finalizeResourceRead(pr *pendingRead) error {
 		return diagnostic.Context("read", pr.err)
 	}
 	pr.step.ObservedOutputs = pr.observed
-	expected, err := stableIDForObservation(
+	expected, err := e.stableIDForObservation(
 		pr.readRT,
 		pr.prior.Inputs,
 		pr.prior.Outputs,
