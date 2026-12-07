@@ -20,12 +20,18 @@ module.exports = grammar({
 
   externals: $ => [
     $._block_triple_quoted_string,
+    $._triple_interp_block_open,
+    $._triple_interp_block_text,
+    $._triple_interp_block_close,
+    $._triple_interp_inline_text,
   ],
 
   word: $ => $.identifier,
 
   conflicts: $ => [
     [$.selector, $.path],
+    [$.selector, $.dotted_key],
+    [$.field_key, $.type_value_field],
   ],
 
   rules: {
@@ -41,12 +47,12 @@ module.exports = grammar({
       $.value_field,
     ),
 
-    type_value_field: $ => seq(
+    type_value_field: $ => prec.dynamic(1, seq(
       field('key', alias($.type_key, $.field_key)),
       ':',
       field('value', $.type_expression),
       optional(','),
-    ),
+    )),
 
     value_field: $ => seq(
       field('key', $.field_key),
@@ -73,13 +79,14 @@ module.exports = grammar({
 
     field_key: $ => choice(
       $.identifier,
+      alias($.type_key, $.identifier),
       $.quoted_key,
       $.dotted_key,
     ),
 
     dotted_key: $ => seq(
-      $.identifier,
-      repeat1(seq('.', $.identifier)),
+      choice($.identifier, alias($.type_key, $.identifier)),
+      repeat1(seq('.', choice($.identifier, alias($.type_key, $.identifier)))),
     ),
 
     quoted_key: $ => $.string,
@@ -311,14 +318,23 @@ module.exports = grammar({
       "'",
     ),
 
-    triple_interpolated_string: $ => seq(
-      "$'''",
-      optional(choice('|-', '|', '>-', '>', '\\-', '\\')),
-      repeat(choice(
-        $.interpolation,
-        $.triple_interpolated_string_text,
-      )),
-      "'''",
+    triple_interpolated_string: $ => choice(
+      seq(
+        $._triple_interp_block_open,
+        repeat(choice(
+          $.interpolation,
+          alias($._triple_interp_block_text, $.triple_interpolated_string_text),
+        )),
+        $._triple_interp_block_close,
+      ),
+      seq(
+        "$'''",
+        repeat(choice(
+          $.interpolation,
+          alias($._triple_interp_inline_text, $.triple_interpolated_string_text),
+        )),
+        "'''",
+      ),
     ),
 
     interpolation: $ => seq(
@@ -334,14 +350,6 @@ module.exports = grammar({
 
     interpolated_string_text: _ => token.immediate(choice(
       /[^'{}\\\n\r]+/,
-      '{',
-      '}',
-    )),
-
-    triple_interpolated_string_text: _ => token.immediate(choice(
-      /[^{}']+/,
-      /'[^'\n]/,
-      /''[^'\n]/,
       '{',
       '}',
     )),

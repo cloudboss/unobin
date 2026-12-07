@@ -240,3 +240,62 @@ after: true
       (expression
         (primary_expression
           (boolean))))))
+
+===================================================
+Triple interpolated strings with hashes and escapes
+===================================================
+
+script: $'''|
+  #!/bin/sh
+  echo 'hello'
+  echo \{{ literal }}
+  before '''mid''' after
+  echo {{ input.name }}
+  # trailing hash line
+  '''
+empty: $'''|-
+  '''
+inline: $'''a # b 'c' \{{ lit }} {{ input.x }}'''
+
+---
+
+(source_file
+  (field
+    (value_field
+      (field_key
+        (identifier))
+      (expression
+        (primary_expression
+          (interpolated_string
+            (triple_interpolated_string
+              (triple_interpolated_string_text)
+              (interpolation
+                (expression
+                  (primary_expression
+                    (path
+                      (identifier)
+                      (identifier)))))
+              (triple_interpolated_string_text)))))))
+  (field
+    (value_field
+      (field_key
+        (identifier))
+      (expression
+        (primary_expression
+          (interpolated_string
+            (triple_interpolated_string))))))
+  (field
+    (value_field
+      (field_key
+        (identifier))
+      (expression
+        (primary_expression
+          (interpolated_string
+            (triple_interpolated_string
+              (triple_interpolated_string_text)
+              (interpolation
+                (expression
+                  (primary_expression
+                    (path
+                      (identifier)
+                      (identifier))))))))))))

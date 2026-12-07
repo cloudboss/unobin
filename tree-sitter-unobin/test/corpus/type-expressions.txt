@@ -236,3 +236,102 @@ factory: {
                                                               (identifier))
                                                             (type_expression
                                                               (atomic_type))))))))))))))))))))))))))))))))
+
+=======================================
+Data fields named type alongside types
+=======================================
+
+factory: {
+  inputs: {
+    volume-type: { type: string }
+  }
+  resources: {
+    ebs: aws.volume {
+      type: 'gp3'
+      fallback: {
+        type: input.volume-type
+        type.sub: 'ingress'
+      }
+    }
+  }
+}
+
+---
+
+(source_file
+  (field
+    (value_field
+      (field_key
+        (identifier))
+      (expression
+        (primary_expression
+          (object
+            (field
+              (value_field
+                (field_key
+                  (identifier))
+                (expression
+                  (primary_expression
+                    (object
+                      (field
+                        (value_field
+                          (field_key
+                            (identifier))
+                          (expression
+                            (primary_expression
+                              (object
+                                (field
+                                  (type_value_field
+                                    (field_key)
+                                    (type_expression
+                                      (atomic_type))))))))))))))
+            (field
+              (value_field
+                (field_key
+                  (identifier))
+                (expression
+                  (primary_expression
+                    (object
+                      (field
+                        (value_field
+                          (field_key
+                            (identifier))
+                          (selector_body_value
+                            (selector
+                              (identifier)
+                              (identifier))
+                            (object
+                              (field
+                                (value_field
+                                  (field_key
+                                    (identifier))
+                                  (expression
+                                    (primary_expression
+                                      (string
+                                        (single_quoted_string))))))
+                              (field
+                                (value_field
+                                  (field_key
+                                    (identifier))
+                                  (expression
+                                    (primary_expression
+                                      (object
+                                        (field
+                                          (value_field
+                                            (field_key
+                                              (identifier))
+                                            (expression
+                                              (primary_expression
+                                                (path
+                                                  (identifier)
+                                                  (identifier))))))
+                                        (field
+                                          (value_field
+                                            (field_key
+                                              (dotted_key
+                                                (identifier)
+                                                (identifier)))
+                                            (expression
+                                              (primary_expression
+                                                (string
+                                                  (single_quoted_string))))))))))))))))))))))))))
