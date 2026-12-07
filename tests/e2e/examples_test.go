@@ -2,17 +2,20 @@ package e2e
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/cloudboss/unobin/pkg/compile"
+	"github.com/cloudboss/unobin/pkg/lang"
+	"github.com/cloudboss/unobin/pkg/lang/syntax"
 )
 
 type exampleCompileConfig struct {
@@ -25,7 +28,7 @@ type exampleSourceRoot struct {
 }
 
 var exampleCompileCases = map[string]exampleCompileConfig{
-	"awscfg":  {},
+	"awscfg": {},
 	"gcpcfg": {},
 	"comprehensions": {
 		skip: "uses github.com/cloudboss/unobin-library-std without a local replacement",
@@ -72,6 +75,7 @@ func TestExampleSourceRoots(t *testing.T) {
 		cfg, ok := exampleCompileCases[example.name]
 		require.True(t, ok, "%s needs an example compile config", example.name)
 		t.Run(example.name, func(t *testing.T) {
+			validateExampleSyntax(t, example.path)
 			if cfg.skip != "" {
 				t.Skip(cfg.skip)
 			}
@@ -116,10 +120,43 @@ func discoverExampleSourceRoots(repoRoot string) ([]exampleSourceRoot, error) {
 	if err != nil {
 		return nil, err
 	}
-	sort.Slice(examples, func(i, j int) bool {
-		return examples[i].name < examples[j].name
+	slices.SortFunc(examples, func(a, b exampleSourceRoot) int {
+		return cmp.Compare(a.name, b.name)
 	})
 	return examples, nil
+}
+
+func validateExampleSyntax(t *testing.T, dir string) {
+	t.Helper()
+	var ubFiles []string
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if path != dir && strings.HasPrefix(d.Name(), ".") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if filepath.Ext(d.Name()) == ".ub" {
+			ubFiles = append(ubFiles, path)
+		}
+		return nil
+	})
+	require.NoError(t, err)
+	require.NotEmpty(t, ubFiles)
+
+	for _, path := range ubFiles {
+		src, err := os.ReadFile(path)
+		require.NoError(t, err, path)
+		raw, err := lang.ParseSource(path, src)
+		require.NoError(t, err, path)
+		lowered, err := syntax.LowerParsedSource(path, src, raw)
+		require.NoError(t, err, path)
+		verrs := syntax.ValidateFile(lowered)
+		require.Equal(t, 0, verrs.Len(), "%s: %v", path, verrs.Err())
+	}
 }
 
 func compileExampleSourceRoot(t *testing.T, repoRoot string, example exampleSourceRoot) {
