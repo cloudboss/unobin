@@ -1,7 +1,9 @@
 package runtime
 
 import (
+	"cmp"
 	"context"
+	"maps"
 	"slices"
 	"sync"
 
@@ -78,11 +80,14 @@ func (e *Executor) reconcileChangedOutputs(ctx context.Context, rs *runState, pf
 			continue
 		}
 		outputsChanged = true
+		changed[r.ent.Address] = true
 		for parent := DirectParent(r.ent.Address); parent != ""; parent = DirectParent(parent) {
 			changed[parent] = true
 		}
 	}
 	if outputsChanged {
+		rs.eval.generation++
+		rs.eval.locals = e.rootLocalScope()
 		e.reconcileCompositeOutputs(rs, &applied, changed)
 		rs.eval.generation++
 		rs.eval.locals = e.rootLocalScope()
@@ -92,15 +97,53 @@ func (e *Executor) reconcileChangedOutputs(ctx context.Context, rs *runState, pf
 func (e *Executor) reconcileCompositeOutputs(
 	rs *runState, pf *PlanFile, changed map[string]bool,
 ) {
+	affected := maps.Clone(changed)
+	if affected == nil {
+		affected = map[string]bool{}
+	}
+	if e.DAG != nil {
+		g := buildStepGraph(pf, e.DAG)
+		queue := slices.Sorted(maps.Keys(affected))
+		for len(queue) > 0 {
+			cur := queue[0]
+			queue = queue[1:]
+			for _, dep := range g.dependents[cur] {
+				if !affected[dep] {
+					affected[dep] = true
+					queue = append(queue, dep)
+				}
+				for parent := DirectParent(dep); parent != ""; parent = DirectParent(parent) {
+					if !affected[parent] {
+						affected[parent] = true
+						queue = append(queue, parent)
+					}
+				}
+			}
+		}
+	}
 	var steps []*PlanStep
 	for i := range pf.Steps {
 		step := &pf.Steps[i]
-		if step.Composite && step.Decision != DecisionDestroy && changed[step.Address] {
+		if step.Composite && step.Decision != DecisionDestroy && affected[step.Address] {
 			steps = append(steps, step)
 		}
 	}
+	orderIndex := make(map[string]int, len(rs.order))
+	for i, addr := range rs.order {
+		orderIndex[addr] = i
+	}
 	slices.SortStableFunc(steps, func(a, b *PlanStep) int {
-		return len(b.Address) - len(a.Address)
+		if len(orderIndex) > 0 {
+			ai, aOK := orderIndex[declarationAddress(a.Address)]
+			bi, bOK := orderIndex[declarationAddress(b.Address)]
+			if aOK && bOK && ai != bi {
+				return cmp.Compare(ai, bi)
+			}
+		}
+		if len(a.Address) != len(b.Address) {
+			return len(b.Address) - len(a.Address)
+		}
+		return cmp.Compare(a.Address, b.Address)
 	})
 	for _, step := range steps {
 		node := e.DAG.Nodes[declarationAddress(step.Address)]
@@ -112,12 +155,56 @@ func (e *Executor) reconcileCompositeOutputs(
 			if err != nil {
 				return err
 			}
+			if err := e.refreshCompositeScopeInputs(rs, node, step.Address, scope); err != nil {
+				return err
+			}
 			scope.generation++
 			scope.locals = compositeLocalScope(node)
 			return e.finalizeComposite(rs, node, step.Address,
 				step.SensitiveInputs, step.SensitiveOutputs)
 		})
 	}
+}
+
+func (e *Executor) refreshCompositeScopeInputs(
+	rs *runState, boundary *Node, callSite string, scope *EvalContext,
+) error {
+	parent, err := e.enclosingScope(rs, callSite)
+	if err != nil || parent == nil {
+		return err
+	}
+	setAddr, instKey := splitInstanceAddress(callSite)
+	bodyScope := parent
+	if instKey != "" {
+		instances, err := forEachInstancesFor(rs, setAddr, boundary.ForEach, parent)
+		if err != nil {
+			return err
+		}
+		value, ok := instances[instKey]
+		if !ok {
+			return nil
+		}
+		bodyScope = childScopeWithEach(parent, instKey, value)
+	}
+	args, err := evaluateBody(boundary.Body, bodyScope)
+	if err != nil {
+		return err
+	}
+	if err := applyCompositeInputDefaults(boundary, args); err != nil {
+		return err
+	}
+	if args != nil && args.kind != valueNull {
+		plain, err := args.display()
+		if err != nil {
+			return err
+		}
+		if values, ok := plain.(map[string]any); ok {
+			scope.Inputs = values
+		}
+		scope.callerInputValue = args
+		scope.inputValue = rebaseDisplayRefs(args, "input")
+	}
+	return nil
 }
 
 // reconcileTargets returns the addresses of the resources whose outputs

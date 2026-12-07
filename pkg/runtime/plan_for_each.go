@@ -105,7 +105,7 @@ func (e *Executor) planForEachComposite(
 				priorOut = prior.Outputs
 			}
 		}
-		compStep, err := e.newCompositePlanStep(boundary, instAddr, scope, priorOut)
+		compStep, err := e.newCompositePlanStep(rs, boundary, instAddr, scope, priorOut)
 		if err != nil {
 			return nil, diagnostic.Context(fmt.Sprintf("@for-each[%q]", key), err)
 		}
@@ -185,7 +185,7 @@ func (e *Executor) planInternalUnder(
 				priorOut = prior.Outputs
 			}
 		}
-		compStep, err := e.newCompositePlanStep(n, addr, own, priorOut)
+		compStep, err := e.newCompositePlanStep(rs, n, addr, own, priorOut)
 		if err != nil {
 			return nil, err
 		}

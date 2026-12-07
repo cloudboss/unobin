@@ -1055,15 +1055,15 @@ func (e *Executor) planComposite(rs *runState, n *Node) (*PlanStep, error) {
 	if prior != nil {
 		priorOut = prior.Outputs
 	}
-	step, err := e.newCompositePlanStep(n, n.Address, scope, priorOut)
+	step, err := e.newCompositePlanStep(rs, n, n.Address, scope, priorOut)
 	if err != nil {
 		return nil, err
 	}
-	step.Binding = bindingForNode(n)
 	return step, nil
 }
 
 func (e *Executor) newCompositePlanStep(
+	rs *runState,
 	n *Node,
 	address string,
 	scope *EvalContext,
@@ -1092,7 +1092,26 @@ func (e *Executor) newCompositePlanStep(
 		Inputs:           inputs,
 		UnresolvedInputs: unresolved,
 		PriorOutputs:     priorOutputs,
+		mayChangeOutputs: e.compositeHasUpstreamChange(rs, address),
 	}, nil
+}
+
+func (e *Executor) compositeHasUpstreamChange(rs *runState, address string) bool {
+	if rs == nil {
+		return false
+	}
+	prefix := address + "/"
+	for _, steps := range rs.plannedByDeclaration {
+		for _, step := range steps {
+			if !strings.HasPrefix(step.Address, prefix) {
+				continue
+			}
+			if isUpstreamChange(step.Decision) || step.mayChangeOutputs {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // planOneAction plans a single action instance against the given scope
@@ -1131,9 +1150,14 @@ func (e *Executor) planOneAction(
 	if prior != nil {
 		priorOut = prior.Outputs
 	}
+	triggerHash := trigger.Hash
 	if !trigger.AlwaysRerun && prior != nil && prior.TriggerHash != "" &&
 		prior.TriggerHash == trigger.Hash {
 		dec = DecisionSkip
+	}
+	if dec == DecisionSkip && e.actionHasUpstreamChange(rs, n, addr) {
+		dec = DecisionRerun
+		triggerHash = ""
 	}
 	step := &PlanStep{
 		Address:            addr,
@@ -1143,7 +1167,7 @@ func (e *Executor) planOneAction(
 		Inputs:             display,
 		UnresolvedInputs:   unresolved,
 		PriorOutputs:       priorOut,
-		TriggerHash:        trigger.Hash,
+		TriggerHash:        triggerHash,
 		regeneratesOutputs: dec == DecisionRerun,
 		mayChangeOutputs:   dec == DecisionRerun,
 	}
@@ -1609,17 +1633,46 @@ func setResourceDecision(step *PlanStep, inputsSame bool) {
 		slices.Contains(step.AllowedDecisions, DecisionCreate)
 }
 
+func (e *Executor) actionHasUpstreamChange(rs *runState, n *Node, addr string) bool {
+	if rs == nil || e.DAG == nil {
+		return false
+	}
+	sl := newScopeLocals(e.rootLocalExprs(), e.DAG.Nodes)
+	refs := refsWithLocalsInScope(n.Body, sl.forScope(n.Composite), e.DAG.Nodes, n.Composite)
+	actionKeys := keyPath(addr)
+	for _, ref := range refs {
+		for _, step := range rs.plannedByDeclaration[ref] {
+			if !keyPathsAgree(actionKeys, keyPath(step.Address)) {
+				continue
+			}
+			if isUpstreamChange(step.Decision) || step.mayChangeOutputs {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // upgradeActionRerun walks plan steps in order and turns a Skip action
 // into a Rerun when any of its references points to a step whose
 // decision implies an upstream change. A reference made through a local
-// counts: the local is followed to the upstream it reads. The walk runs
-// after all reads have finalized, so every step's Decision is set; it
-// updates the per-address index in place so a transitive Skip->Rerun
-// chain picks up the upgrade from an earlier step.
+// counts: the local is followed to the upstream it reads. Changes inside
+// composite boundaries propagate to enclosing composites, and for-each
+// instances propagate to their declaration address.
 func upgradeActionRerun(steps []*PlanStep, dag *DAG, sl *scopeLocals) {
-	addressDecision := make(map[string]Decision, len(steps))
+	changed := make(map[string]bool, len(steps))
+	markChanged := func(addr string) {
+		changed[addr] = true
+		changed[declarationAddress(addr)] = true
+		for parent := DirectParent(addr); parent != ""; parent = DirectParent(parent) {
+			changed[parent] = true
+			changed[declarationAddress(parent)] = true
+		}
+	}
 	for _, step := range steps {
-		addressDecision[step.Address] = step.Decision
+		if isUpstreamChange(step.Decision) || step.mayChangeOutputs {
+			markChanged(step.Address)
+		}
 	}
 	for _, step := range steps {
 		if step.Kind != NodeAction || step.Decision != DecisionSkip {
@@ -1632,10 +1685,12 @@ func upgradeActionRerun(steps []*PlanStep, dag *DAG, sl *scopeLocals) {
 		for _, ref := range refsWithLocalsInScope(
 			node.Body, sl.forScope(node.Composite), dag.Nodes, node.Composite,
 		) {
-			if isUpstreamChange(addressDecision[ref]) {
+			if changed[ref] {
 				step.Decision = DecisionRerun
 				step.TriggerHash = ""
-				addressDecision[step.Address] = DecisionRerun
+				step.regeneratesOutputs = true
+				step.mayChangeOutputs = true
+				markChanged(step.Address)
 				break
 			}
 		}

@@ -128,7 +128,7 @@ func TestNewCompositePlanStepSetsBinding(t *testing.T) {
 		LibraryPath:         "example.com/mods",
 		CompositeSyntaxBody: &syntax.FactoryBody{},
 	}
-	step, err := e.newCompositePlanStep(node, "resource.app['web']", &EvalContext{}, nil)
+	step, err := e.newCompositePlanStep(nil, node, "resource.app['web']", &EvalContext{}, nil)
 	require.NoError(t, err)
 	require.NotNil(t, step.Binding)
 	assert.Equal(t, "mods", step.Binding.Alias)
