@@ -438,6 +438,24 @@ func TestGenerateBuildsLibrariesMap(t *testing.T) {
 	require.Contains(t, s, `"github.com/cloudboss/unobin/pkg/libraries/core",`)
 }
 
+func TestGenerateAvoidsGoAndUBImportIdentifierCollision(t *testing.T) {
+	body := ubtest.ReadValidFixture(t, "testdata/ub/write-source", "minimal")
+	in := testMainInput(t, body, "demo")
+	in.GoImports = map[string]string{
+		"my-lib": "example.com/go/mylib",
+	}
+	in.UBImports = map[string]string{
+		"my_lib": "demo/internal/ublibs/my_lib",
+	}
+
+	out, err := Generate(in)
+	require.NoError(t, err)
+
+	s := string(out)
+	require.Contains(t, s, `lib_my_lib "example.com/go/mylib"`)
+	require.Contains(t, s, `lib_my_lib_2 "demo/internal/ublibs/my_lib"`)
+}
+
 func TestGenerateEmbedsAssets(t *testing.T) {
 	body := ubtest.ReadValidFixture(t, "testdata/ub/write-source", "minimal")
 	in := testMainInput(t, body, "demo")

@@ -80,6 +80,9 @@ func sanitizeGoPackageID(s string) string {
 		return "x"
 	}
 	out := b.String()
+	if out == "_" {
+		return "_x"
+	}
 	if token.Lookup(out).IsKeyword() {
 		return "_" + out
 	}

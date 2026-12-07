@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"golang.org/x/mod/modfile"
 
 	"github.com/cloudboss/unobin/internal/ubtest"
 	"github.com/cloudboss/unobin/pkg/filechange"
@@ -270,6 +271,18 @@ func TestWriteSourceManagesAssetSidecar(t *testing.T) {
 	}, changes)
 	_, err = os.Stat(filepath.Join(dir, "factory.assets"))
 	require.ErrorIs(t, err, os.ErrNotExist)
+}
+
+func TestRenderGoModQuotesPathsWithSpaces(t *testing.T) {
+	data, err := renderGoMod("demo", "1.26", "v0.1.0",
+		map[string]string{"example.com/lib": "v1.0.0"},
+		Replaces{"example.com/lib": "/tmp/my libs/lib"},
+	)
+	require.NoError(t, err)
+	parsed, err := modfile.Parse("go.mod", data, nil)
+	require.NoError(t, err)
+	require.Len(t, parsed.Replace, 1)
+	require.Equal(t, "/tmp/my libs/lib", parsed.Replace[0].New.Path)
 }
 
 func writeSource(

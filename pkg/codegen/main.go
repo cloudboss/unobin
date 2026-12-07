@@ -86,8 +86,9 @@ func Generate(in Input) ([]byte, error) {
 	if err := validateAssetInput(in); err != nil {
 		return nil, err
 	}
-	goImports := aliasImports(in.GoImports)
-	ubImports := aliasImports(in.UBImports)
+	usedIdents := map[string]bool{}
+	goImports := aliasImports(in.GoImports, usedIdents)
+	ubImports := aliasImports(in.UBImports, usedIdents)
 	constraintAliases := injectedAliases(in.GoConstraints)
 	defaultAliases := injectedAliases(in.GoDefaults)
 	schemaInjectAliases := schemaAliases(in.GoSchemas)
@@ -190,9 +191,8 @@ type aliasImport struct {
 	Path       string
 }
 
-func aliasImports(m map[string]string) []aliasImport {
+func aliasImports(m map[string]string, used map[string]bool) []aliasImport {
 	aliases := sortedKeys(m)
-	used := map[string]bool{}
 	out := make([]aliasImport, 0, len(aliases))
 	for _, alias := range aliases {
 		base := "lib_" + sanitizeIdent(alias)

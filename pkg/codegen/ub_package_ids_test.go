@@ -82,6 +82,9 @@ func TestSanitizeGoPackageID(t *testing.T) {
 		{alias: "foo.bar", want: "foo_bar"},
 		{alias: "naïve", want: "na_ve"},
 		{alias: "valid_123", want: "valid_123"},
+		{alias: "-", want: "_x"},
+		{alias: ".", want: "_x"},
+		{alias: "_", want: "_x"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.alias, func(t *testing.T) {
@@ -93,7 +96,7 @@ func TestSanitizeGoPackageID(t *testing.T) {
 }
 
 func isValidGoPackageIdent(s string) bool {
-	if s == "" || token.Lookup(s).IsKeyword() {
+	if s == "" || s == "_" || token.Lookup(s).IsKeyword() {
 		return false
 	}
 	for i, r := range s {

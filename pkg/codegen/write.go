@@ -136,7 +136,7 @@ func renderGoMod(
 		return nil, fmt.Errorf("codegen: unobinVersion is required")
 	}
 	var b []byte
-	b = append(b, "module "+factoryName+"\n\n"...)
+	b = append(b, "module "+modfile.AutoQuote(factoryName)+"\n\n"...)
 	b = append(b, "go "+goVersion+"\n\n"...)
 	b = append(b, "require (\n"...)
 	b = append(b, "\tgithub.com/cloudboss/unobin "+unobinVersion+"\n"...)
@@ -151,7 +151,7 @@ func renderGoMod(
 		if p == "github.com/cloudboss/unobin" || hasPrefix(p, "github.com/cloudboss/unobin/") {
 			continue
 		}
-		b = append(b, "\t"+p+" "+goModules[p]+"\n"...)
+		b = append(b, "\t"+modfile.AutoQuote(p)+" "+goModules[p]+"\n"...)
 	}
 	b = append(b, ")\n"...)
 
@@ -163,7 +163,7 @@ func renderGoMod(
 		slices.Sort(replaceKeys)
 		b = append(b, "\nreplace (\n"...)
 		for _, k := range replaceKeys {
-			b = append(b, "\t"+k+" => "+replaces[k]+"\n"...)
+			b = append(b, "\t"+modfile.AutoQuote(k)+" => "+modfile.AutoQuote(replaces[k])+"\n"...)
 		}
 		b = append(b, ")\n"...)
 	}

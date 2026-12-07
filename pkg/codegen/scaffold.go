@@ -123,14 +123,43 @@ func validateUblibraryTypeName(name string) error {
 	if name == "" {
 		return fmt.Errorf("--type must not be empty")
 	}
-	if strings.ContainsAny(name, `/\\`) {
+	if strings.ContainsAny(name, `/\`) {
 		return fmt.Errorf("--type must be a file name, got %q", name)
 	}
 	switch name {
-	case "factory", "main", "project", "project-lock":
+	case "factory", "main", "project", "project-lock",
+		"true", "false", "null", "if", "else", "for", "in", "and", "or", "not":
 		return fmt.Errorf("--type %q is reserved; choose another type name", name)
 	}
+	if !isValidUblibraryTypeName(name) {
+		return fmt.Errorf("--type %q must be a kebab-case identifier", name)
+	}
 	return nil
+}
+
+func isValidUblibraryTypeName(name string) bool {
+	if len(name) == 0 {
+		return false
+	}
+	for i := range len(name) {
+		c := name[i]
+		letter := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+		digit := c >= '0' && c <= '9'
+		if i == 0 {
+			if !letter {
+				return false
+			}
+			continue
+		}
+		if letter || digit {
+			continue
+		}
+		if c == '-' && i < len(name)-1 && name[i-1] != '-' {
+			continue
+		}
+		return false
+	}
+	return true
 }
 
 func partialFailure(output *ScaffoldOutput, err error) (*ScaffoldOutput, error) {
