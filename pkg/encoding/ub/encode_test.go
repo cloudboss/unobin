@@ -364,3 +364,53 @@ func TestMarshalRemainderCollisionPath(t *testing.T) {
 	require.ErrorContains(t, err, "body")
 	require.ErrorContains(t, err, "kind")
 }
+
+func TestMarshalFloatsAndLargeUint64(t *testing.T) {
+	for _, want := range []float64{1e6, 1e-5, -1e6, -1e-5} {
+		data, err := Marshal(want)
+		require.NoError(t, err)
+		assert.NotContains(t, string(data), "e")
+		assert.NotContains(t, string(data), "E")
+		var got float64
+		require.NoError(t, Unmarshal(data, &got))
+		assert.Equal(t, want, got)
+	}
+
+	for _, bad := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
+		_, err := Marshal(bad)
+		require.Error(t, err)
+	}
+
+	_, err := Marshal(uint64(math.MaxInt64) + 1)
+	require.Error(t, err)
+
+	data, err := Marshal(uint64(math.MaxInt64))
+	require.NoError(t, err)
+	var gotUint uint64
+	require.NoError(t, Unmarshal(data, &gotUint))
+	assert.Equal(t, uint64(math.MaxInt64), gotUint)
+}
+
+func TestMarshalEscapesNulByte(t *testing.T) {
+	in := map[string]string{"k\x00ey": "a\x00b"}
+	data, err := Marshal(in)
+	require.NoError(t, err)
+	assert.NotContains(t, string(data), "\x00")
+	assert.Contains(t, string(data), `\0`)
+	var got map[string]string
+	require.NoError(t, Unmarshal(data, &got))
+	assert.Equal(t, in, got)
+}
+
+func TestValidateObjectsRejectsDuplicateTagsWithoutRemain(t *testing.T) {
+	type Dup struct {
+		First  string `ub:"same"`
+		Second string `ub:"same"`
+	}
+	_, err := Marshal(Dup{First: "a", Second: "b"})
+	require.ErrorContains(t, err, "ambiguous declared name")
+
+	var out Dup
+	err = Unmarshal([]byte("{ same: 'a' }"), &out)
+	require.ErrorContains(t, err, "ambiguous declared name")
+}

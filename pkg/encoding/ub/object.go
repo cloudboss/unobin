@@ -2,7 +2,9 @@ package ub
 
 import (
 	"fmt"
+	"maps"
 	"reflect"
+	"slices"
 )
 
 // Object describes the declared names and remainder storage of a Go struct.
@@ -47,10 +49,8 @@ func ObjectMetadata(t reflect.Type) (Object, error) {
 		}
 		m.Fields[name] = i
 	}
-	if m.Remain >= 0 {
-		for name := range ambiguous {
-			return m, fmt.Errorf("%s: ambiguous declared name %q", t, name)
-		}
+	for _, name := range slices.Sorted(maps.Keys(ambiguous)) {
+		return m, fmt.Errorf("%s: ambiguous declared name %q", t, name)
 	}
 	return m, nil
 }

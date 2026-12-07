@@ -103,10 +103,18 @@ func (e *encoder) encodeKind(v reflect.Value) error {
 		e.buf = strconv.AppendInt(e.buf, v.Int(), 10)
 		return nil
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-		e.buf = strconv.AppendUint(e.buf, v.Uint(), 10)
+		u := v.Uint()
+		if u > math.MaxInt64 {
+			return fmt.Errorf("ub: unsigned integer %d exceeds int64 range", u)
+		}
+		e.buf = strconv.AppendUint(e.buf, u, 10)
 		return nil
 	case reflect.Float32, reflect.Float64:
-		if v.Float() == 0 && math.Signbit(v.Float()) {
+		f := v.Float()
+		if math.IsNaN(f) || math.IsInf(f, 0) {
+			return fmt.Errorf("ub: cannot marshal unsupported float %v", f)
+		}
+		if f == 0 && math.Signbit(f) {
 			e.buf = append(e.buf, "-0.0"...)
 			return nil
 		}
@@ -114,7 +122,7 @@ func (e *encoder) encodeKind(v reflect.Value) error {
 		if v.Kind() == reflect.Float32 {
 			bits = 32
 		}
-		e.buf = strconv.AppendFloat(e.buf, v.Float(), 'g', -1, bits)
+		e.buf = strconv.AppendFloat(e.buf, f, 'f', -1, bits)
 		return nil
 	case reflect.String:
 		return e.encodeString(v.String())
@@ -153,6 +161,8 @@ func (e *encoder) encodeString(s string) error {
 			e.buf = append(e.buf, '\\', 'r')
 		case '\t':
 			e.buf = append(e.buf, '\\', 't')
+		case '\x00':
+			e.buf = append(e.buf, '\\', '0')
 		default:
 			e.buf = append(e.buf, string(r)...)
 		}
@@ -367,6 +377,8 @@ func quoteKey(k string) string {
 			b.WriteString(`\r`)
 		case '\t':
 			b.WriteString(`\t`)
+		case '\x00':
+			b.WriteString(`\0`)
 		default:
 			b.WriteRune(r)
 		}

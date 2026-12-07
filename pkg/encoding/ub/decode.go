@@ -231,13 +231,12 @@ func decodeStruct(o *parse.ObjectLit, dst reflect.Value) error {
 	if err != nil {
 		return err
 	}
-	fields := structFieldsByName(dst.Type())
 	if metadata.Remain >= 0 {
 		dst.Field(metadata.Remain).SetZero()
 	}
 	for _, f := range o.Fields {
 		name := fieldKeyName(f)
-		idx, ok := fields[name]
+		idx, ok := metadata.Fields[name]
 		if !ok {
 			if metadata.Remain >= 0 {
 				extra := dst.Field(metadata.Remain)
@@ -257,22 +256,6 @@ func decodeStruct(o *parse.ObjectLit, dst reflect.Value) error {
 		}
 	}
 	return nil
-}
-
-func structFieldsByName(t reflect.Type) map[string]int {
-	out := make(map[string]int, t.NumField())
-	for i := 0; i < t.NumField(); i++ {
-		sf := t.Field(i)
-		if !sf.IsExported() {
-			continue
-		}
-		tag := ParseTag(sf.Tag.Get("ub"))
-		if tag.Skip || tag.Remain {
-			continue
-		}
-		out[tag.FieldName(sf.Name)] = i
-	}
-	return out
 }
 
 func fieldKeyName(f *parse.Field) string {
