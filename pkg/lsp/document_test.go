@@ -129,8 +129,12 @@ func TestLSPToOffset(t *testing.T) {
 			pos: protocol.Position{Line: 2, Character: 0}, ok: false,
 		},
 		{
-			name: "past line end", text: "alpha\nbeta",
-			pos: protocol.Position{Line: 1, Character: 5}, ok: false,
+			name: "past line end clamps to EOL", text: "alpha\nbeta",
+			pos: protocol.Position{Line: 1, Character: 5}, want: len("alpha\nbeta"), ok: true,
+		},
+		{
+			name: "bare CR line ending", text: "alpha\rbeta",
+			pos: protocol.Position{Line: 1, Character: 2}, want: len("alpha\rbe"), ok: true,
 		},
 	}
 

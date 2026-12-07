@@ -1,8 +1,10 @@
 package lsp
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/cloudboss/unobin/pkg/goschema"
@@ -324,7 +326,11 @@ func singleQuotedLiteralEnd(text string, start int) int {
 		return len(text)
 	}
 	for i := start + 1; i < len(text); i++ {
-		if text[i] == '\'' && text[i-1] != '\\' {
+		if text[i] == '\\' {
+			i++
+			continue
+		}
+		if text[i] == '\'' {
 			return i + 1
 		}
 	}
@@ -443,8 +449,15 @@ func selectorDefinition(
 	decls definitionDecls,
 	projects *ProjectCache,
 ) ([]protocol.Location, error) {
-	for _, byName := range decls.nodes {
-		for _, node := range byName {
+	kinds := []syntax.NodeKind{
+		syntax.NodeResource,
+		syntax.NodeDataSource,
+		syntax.NodeAction,
+	}
+	for _, kind := range kinds {
+		byName := decls.nodes[kind]
+		for _, name := range slices.Sorted(maps.Keys(byName)) {
+			node := byName[name]
 			if node.Selector.Alias.Name != alias || node.Selector.Export.Name != export {
 				continue
 			}
@@ -951,7 +964,11 @@ func goLocationEnd(text string, start int) int {
 	}
 	if text[start] == '"' {
 		for i := start + 1; i < len(text); i++ {
-			if text[i] == '"' && text[i-1] != '\\' {
+			if text[i] == '\\' {
+				i++
+				continue
+			}
+			if text[i] == '"' {
 				return i + 1
 			}
 		}
@@ -1087,6 +1104,9 @@ func tokenAtOffset(text string, offset int) definitionToken {
 	if offset == len(text) && offset > 0 {
 		offset--
 	}
+	if offsetInCommentOrString(text, offset) {
+		return definitionToken{}
+	}
 	start := offset
 	for start > 0 && isSymbolByte(text[start-1]) {
 		start--
@@ -1099,4 +1119,125 @@ func tokenAtOffset(text string, offset int) definitionToken {
 		return definitionToken{}
 	}
 	return definitionToken{text: text[start:end], start: start, end: end}
+}
+
+// offsetInCommentOrString reports whether offset falls inside a `#`
+// comment or string literal text (excluding `{{ ... }}` interpolation
+// slots, where identifier lookups remain valid).
+func offsetInCommentOrString(text string, offset int) bool {
+	for i := 0; i < len(text) && i <= offset; {
+		switch {
+		case text[i] == '#':
+			end := i + 1
+			for end < len(text) && text[end] != '\n' {
+				end++
+			}
+			if offset < end {
+				return true
+			}
+			i = end
+		case strings.HasPrefix(text[i:], "$'''"):
+			inText, next := scanTripleStringForOffset(text, i+4, offset, true)
+			if next < 0 {
+				return inText
+			}
+			i = next
+		case strings.HasPrefix(text[i:], "'''"):
+			inText, next := scanTripleStringForOffset(text, i+3, offset, false)
+			if next < 0 {
+				return inText
+			}
+			i = next
+		case strings.HasPrefix(text[i:], "$'"):
+			inText, next := scanSingleStringForOffset(text, i+2, offset, true)
+			if next < 0 {
+				return inText
+			}
+			i = next
+		case text[i] == '\'':
+			inText, next := scanSingleStringForOffset(text, i+1, offset, false)
+			if next < 0 {
+				return inText
+			}
+			i = next
+		default:
+			i++
+		}
+	}
+	return false
+}
+
+func scanSingleStringForOffset(text string, i, offset int, interp bool) (bool, int) {
+	for i < len(text) {
+		if i > offset {
+			return true, -1
+		}
+		if text[i] == '\\' {
+			if interp && i+2 < len(text) && text[i+1] == '{' && text[i+2] == '{' {
+				i += 3
+				continue
+			}
+			i += 2
+			continue
+		}
+		if interp && i+1 < len(text) && text[i] == '{' && text[i+1] == '{' {
+			slotEnd := strings.Index(text[i+2:], "}}")
+			if slotEnd < 0 {
+				return offset < i+2, -1
+			}
+			closePos := i + 2 + slotEnd
+			if offset < closePos {
+				return offset < i+2, -1
+			}
+			i = closePos + 2
+			continue
+		}
+		if text[i] == '\'' {
+			if offset <= i {
+				return true, -1
+			}
+			return false, i + 1
+		}
+		if text[i] == '\n' {
+			if offset <= i {
+				return true, -1
+			}
+			return false, i + 1
+		}
+		i++
+	}
+	return true, -1
+}
+
+func scanTripleStringForOffset(text string, i, offset int, interp bool) (bool, int) {
+	for i < len(text) {
+		if i > offset {
+			return true, -1
+		}
+		if interp && text[i] == '\\' && i+2 < len(text) &&
+			text[i+1] == '{' && text[i+2] == '{' {
+			i += 3
+			continue
+		}
+		if interp && i+1 < len(text) && text[i] == '{' && text[i+1] == '{' {
+			slotEnd := strings.Index(text[i+2:], "}}")
+			if slotEnd < 0 {
+				return offset < i+2, -1
+			}
+			closePos := i + 2 + slotEnd
+			if offset < closePos {
+				return offset < i+2, -1
+			}
+			i = closePos + 2
+			continue
+		}
+		if strings.HasPrefix(text[i:], "'''") {
+			if offset < i+3 {
+				return true, -1
+			}
+			return false, i + 3
+		}
+		i++
+	}
+	return true, -1
 }

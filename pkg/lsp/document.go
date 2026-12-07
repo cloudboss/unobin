@@ -109,20 +109,18 @@ func newDocument(uri string, version int32, text string) (*Document, error) {
 func buildLineInfo(text string) []LineInfo {
 	lines := make([]LineInfo, 0, 1)
 	start := 0
-	for i := range len(text) {
-		if text[i] != '\n' {
-			continue
+	for i := 0; i < len(text); i++ {
+		switch text[i] {
+		case '\n':
+			lines = append(lines, LineInfo{Start: start, End: i})
+			start = i + 1
+		case '\r':
+			lines = append(lines, LineInfo{Start: start, End: i})
+			if i+1 < len(text) && text[i+1] == '\n' {
+				i++
+			}
+			start = i + 1
 		}
-		end := i
-		if end > start && text[end-1] == '\r' {
-			end--
-		}
-		lines = append(lines, LineInfo{Start: start, End: end})
-		start = i + 1
 	}
-	end := len(text)
-	if end > start && text[end-1] == '\r' {
-		end--
-	}
-	return append(lines, LineInfo{Start: start, End: end})
+	return append(lines, LineInfo{Start: start, End: len(text)})
 }

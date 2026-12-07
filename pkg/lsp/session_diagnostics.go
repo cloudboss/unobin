@@ -56,22 +56,30 @@ func (s *Session) analyzeDiagnostics(
 
 func (s *Session) publishAnalyzedDiagnostics(ctx context.Context, analysis *documentAnalysis) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	doc := analysis.document
 	current, open := s.documents.Get(doc.URI)
 	if !open || current != doc || analysis.dependencyVersion != s.dependencyVersion ||
 		s.requestStateError(ctx) != nil || s.sender == nil {
+		s.mu.Unlock()
 		return
 	}
+	sender := s.sender
 	version := doc.Version
-	if err := s.sender("textDocument/publishDiagnostics", protocol.PublishDiagnosticsParams{
-		URI: doc.URI, Version: &version, Diagnostics: slices.Clone(analysis.diagnostics),
+	diags := slices.Clone(analysis.diagnostics)
+	s.mu.Unlock()
+
+	if err := sender("textDocument/publishDiagnostics", protocol.PublishDiagnosticsParams{
+		URI: doc.URI, Version: &version, Diagnostics: diags,
 	}); err != nil {
+		s.mu.Lock()
 		s.diagnosticsErr = fmt.Errorf("publish diagnostics for %s: %w", doc.URI, err)
-		s.workers.stop()
+		if s.workers != nil {
+			s.workers.stop()
+		}
 		if s.diagnosticsCancel != nil {
 			s.diagnosticsCancel(s.diagnosticsErr)
 		}
+		s.mu.Unlock()
 	}
 }
 

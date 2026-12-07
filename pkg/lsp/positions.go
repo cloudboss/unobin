@@ -76,9 +76,6 @@ func lspToOffsetWithLines(text string, lines []LineInfo, pos protocol.Position) 
 		offset += size
 		units = nextUnits
 	}
-	if units != target {
-		return 0, false
-	}
 	return line.End, true
 }
 

@@ -8,6 +8,10 @@ import (
 	"strings"
 )
 
+// maxMessageSize bounds a single Content-Length payload so malformed or
+// hostile headers cannot allocate unbounded memory.
+const maxMessageSize = 64 << 20
+
 // ReadMessage reads one Content-Length-framed JSON-RPC message body.
 func ReadMessage(r io.Reader) ([]byte, error) {
 	reader, ok := r.(*bufio.Reader)
@@ -39,6 +43,9 @@ func ReadMessage(r io.Reader) ([]byte, error) {
 	}
 	if length < 0 {
 		return nil, fmt.Errorf("missing Content-Length header")
+	}
+	if length > maxMessageSize {
+		return nil, fmt.Errorf("Content-Length %d exceeds maximum %d", length, maxMessageSize)
 	}
 	body := make([]byte, length)
 	if _, err := io.ReadFull(reader, body); err != nil {

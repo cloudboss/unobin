@@ -281,7 +281,11 @@ func symbolEnd(text string, start int) int {
 	}
 	if text[start] == '\'' {
 		for i := start + 1; i < len(text); i++ {
-			if text[i] == '\'' && text[i-1] != '\\' {
+			if text[i] == '\\' {
+				i++
+				continue
+			}
+			if text[i] == '\'' {
 				return i + 1
 			}
 		}

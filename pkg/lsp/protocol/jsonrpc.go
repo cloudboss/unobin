@@ -64,6 +64,10 @@ func (id ID) MarshalJSON() ([]byte, error) {
 }
 
 func (id *ID) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		*id = ID{kind: idKindUnset}
+		return nil
+	}
 	var text string
 	if err := json.Unmarshal(data, &text); err == nil {
 		id.kind = idKindString
