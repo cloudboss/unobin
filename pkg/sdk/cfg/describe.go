@@ -147,6 +147,10 @@ func typeLabel(t reflect.Type) string {
 			return "number"
 		case booleanType:
 			return "boolean"
+		case nullType:
+			return "null"
+		case anyType:
+			return "opaque"
 		}
 		return "?"
 	}

@@ -162,3 +162,22 @@ func TestDescribeSkipsAnonymousField(t *testing.T) {
 	require.Len(t, fields, 1)
 	require.Equal(t, "name", fields[0].Name)
 }
+
+func TestDescribeNullAndAnyWrappers(t *testing.T) {
+	type Configuration struct {
+		Empty Null
+		Data  Any
+	}
+	ct := &ConfigurationType[*Configuration]{
+		New: func() *Configuration {
+			return &Configuration{
+				Empty: Null{Description: "Must be null."},
+				Data:  Any{Description: "Any value."},
+			}
+		},
+	}
+	require.Equal(t, []Field{
+		{Name: "empty", Type: "null", Description: "Must be null."},
+		{Name: "data", Type: "opaque", Description: "Any value."},
+	}, Describe(ct))
+}

@@ -743,3 +743,143 @@ func TestDecodePlainCollectionsOfWrappedOpenObjects(t *testing.T) {
 	}))
 	require.Equal(t, []Child{{Extra: map[string]any{"extension": true}}}, prior.Items)
 }
+
+func TestDecodeNullAndAnyWrappers(t *testing.T) {
+	type Configuration struct {
+		Empty Null
+		Data  Any
+	}
+	stub := &stubValidator{}
+	ct := &ConfigurationType[*Configuration]{
+		New: func() *Configuration {
+			return &Configuration{Data: Any{Validate: stub}}
+		},
+	}
+
+	out, err := Decode(ct, map[string]any{
+		"empty": nil,
+		"data":  map[string]any{"k": int64(7)},
+	})
+	require.NoError(t, err)
+	got := out.(*Configuration)
+	require.Equal(t, map[string]any{"k": int64(7)}, got.Data.Value)
+	require.Len(t, stub.seen, 1)
+
+	_, err = Decode(ct, map[string]any{"empty": "nope", "data": nil})
+	require.ErrorContains(t, err, "expected null")
+
+	var prior Configuration
+	require.NoError(t, DecodeHistorical(&prior, map[string]any{
+		"empty": nil,
+		"data":  map[string]any{"k": int64(7)},
+	}))
+	require.Equal(t, map[string]any{"k": int64(7)}, prior.Data.Value)
+}
+
+func TestDecodeMixedStructRejectsMissingOrNullRequiredPlainFields(t *testing.T) {
+	type Configuration struct {
+		Label  String
+		Region string
+		Items  []string
+		Tags   map[string]string
+		Opaque any
+		Note   *string
+	}
+	ct := &ConfigurationType[*Configuration]{
+		New: func() *Configuration { return &Configuration{} },
+	}
+
+	_, err := Decode(ct, map[string]any{"label": "ok"})
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "region")
+	require.Contains(t, err.Error(), "items")
+	require.Contains(t, err.Error(), "tags")
+
+	_, err = Decode(ct, map[string]any{
+		"label":  "ok",
+		"region": nil,
+		"items":  nil,
+		"tags":   nil,
+		"opaque": nil,
+	})
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "region")
+	require.Contains(t, err.Error(), "items")
+	require.Contains(t, err.Error(), "tags")
+
+	out, err := Decode(ct, map[string]any{
+		"label":  "ok",
+		"region": "us-east-1",
+		"items":  []any{"a"},
+		"tags":   map[string]any{"env": "dev"},
+		"opaque": nil,
+	})
+	require.NoError(t, err)
+	got := out.(*Configuration)
+	require.Equal(t, "us-east-1", got.Region)
+	require.Equal(t, []string{"a"}, got.Items)
+	require.Equal(t, map[string]string{"env": "dev"}, got.Tags)
+	require.Nil(t, got.Opaque)
+	require.Nil(t, got.Note)
+}
+
+func TestDecodeClonesAndValidatesCollectionDefaults(t *testing.T) {
+	defaultList := []String{{Value: "a"}}
+	defaultMap := map[string]String{"env": {Value: "dev"}}
+	type Configuration struct {
+		Subnets *List[String]
+		Tags    *Map[String]
+	}
+	ct := &ConfigurationType[*Configuration]{
+		New: func() *Configuration {
+			return &Configuration{
+				Subnets: &List[String]{Default: defaultList},
+				Tags:    &Map[String]{Default: defaultMap},
+			}
+		},
+	}
+
+	out, err := Decode(ct, map[string]any{})
+	require.NoError(t, err)
+	got := out.(*Configuration)
+	got.Subnets.Value[0].Value = "mutated"
+	got.Tags.Value["env"] = String{Value: "mutated"}
+	require.Equal(t, "a", defaultList[0].Value)
+	require.Equal(t, "dev", defaultMap["env"].Value)
+
+	badList := &ConfigurationType[*Configuration]{
+		New: func() *Configuration {
+			return &Configuration{
+				Subnets: &List[String]{
+					Default:  []String{{Value: "bad"}},
+					Validate: &stubValidator{err: errors.New("bad list default")},
+				},
+			}
+		},
+	}
+	_, err = Decode(badList, map[string]any{})
+	require.ErrorContains(t, err, "bad list default")
+}
+
+func TestDecodeReportsUnknownKeysDeterministically(t *testing.T) {
+	type Configuration struct {
+		Region String
+	}
+	ct := &ConfigurationType[*Configuration]{
+		New: func() *Configuration { return &Configuration{} },
+	}
+	raw := map[string]any{
+		"region": "us-east-1",
+		"zeta":   1,
+		"alpha":  2,
+		"mid":    3,
+	}
+	first, err := Decode(ct, raw)
+	require.Nil(t, first)
+	require.Error(t, err)
+	want := err.Error()
+	for range 20 {
+		_, nextErr := Decode(ct, raw)
+		require.EqualError(t, nextErr, want)
+	}
+}

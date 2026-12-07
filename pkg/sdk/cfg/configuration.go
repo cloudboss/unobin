@@ -1,6 +1,10 @@
 package cfg
 
-import "reflect"
+import (
+	"reflect"
+
+	"github.com/cloudboss/unobin/pkg/encoding/ub"
+)
 
 // Registration is the type-erased view of a library's configuration.
 // Library authors use ConfigurationType with a concrete type parameter;
@@ -56,5 +60,9 @@ func (ct *ConfigurationType[C]) Empty() bool {
 	if t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
-	return t.Kind() == reflect.Struct && t.NumField() == 0
+	if t.Kind() != reflect.Struct {
+		return false
+	}
+	metadata, err := ub.ObjectMetadata(t)
+	return err == nil && len(metadata.Fields) == 0 && metadata.Remain < 0
 }

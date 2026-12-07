@@ -3,9 +3,10 @@ package cfg
 import (
 	"errors"
 	"fmt"
-	"github.com/cloudboss/unobin/pkg/encoding/ub"
 	"reflect"
 	"time"
+
+	"github.com/cloudboss/unobin/pkg/encoding/ub"
 )
 
 // ValidateConfigurationType verifies that every reachable field in a fresh
@@ -43,6 +44,10 @@ func walkStruct(t reflect.Type, path string, visited map[reflect.Type]bool) erro
 		if !f.IsExported() {
 			continue
 		}
+		tag := ub.ParseTag(f.Tag.Get("ub"))
+		if tag.Skip || tag.Remain {
+			continue
+		}
 		fieldPath := f.Name
 		if path != "" {
 			fieldPath = path + "." + f.Name
@@ -64,7 +69,10 @@ func validateFieldType(t reflect.Type, path string, visited map[reflect.Type]boo
 	if t.Kind() == reflect.Pointer {
 		return validateFieldType(t.Elem(), path, visited)
 	}
-	if implementsValue(t) || isPlainScalar(t) {
+	if implementsValue(t) {
+		return validateWrapperType(t, path, visited)
+	}
+	if isPlainScalar(t) {
 		return nil
 	}
 	switch t.Kind() {
@@ -81,6 +89,36 @@ func validateFieldType(t reflect.Type, path string, visited map[reflect.Type]boo
 		return validateFieldType(t.Elem(), path+"{}", visited)
 	case reflect.Struct:
 		return walkStruct(t, path, visited)
+	}
+	return fmt.Errorf("type of field %s is %s, but is not supported", path, t)
+}
+
+func validateWrapperType(t reflect.Type, path string, visited map[reflect.Type]bool) error {
+	if t.Implements(objectKindType) {
+		valueField, ok := t.FieldByName("Value")
+		if !ok || valueField.Type.Kind() != reflect.Struct {
+			return fmt.Errorf("field %s: Object[T] requires T to be a struct, got %s",
+				path, valueField.Type)
+		}
+		return walkStruct(valueField.Type, path, visited)
+	}
+	if t.Implements(listKindType) {
+		elem, ok := t.FieldByName("Element")
+		if !ok {
+			return fmt.Errorf("field %s: List[T] has no element type", path)
+		}
+		return validateFieldType(elem.Type, path+"[]", visited)
+	}
+	if t.Implements(mapKindType) {
+		elem, ok := t.FieldByName("Element")
+		if !ok {
+			return fmt.Errorf("field %s: Map[T] has no element type", path)
+		}
+		return validateFieldType(elem.Type, path+"{}", visited)
+	}
+	switch t {
+	case stringType, integerType, numberType, booleanType, nullType, anyType:
+		return nil
 	}
 	return fmt.Errorf("type of field %s is %s, but is not supported", path, t)
 }

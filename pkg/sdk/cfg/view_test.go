@@ -224,3 +224,49 @@ func TestRemainderOnlyConfiguration(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, map[string]any{"null": nil}, decoded.(*Configuration).Extra)
 }
+
+func TestViewSupportsNullAndAnyWrappers(t *testing.T) {
+	type Configuration struct {
+		Empty Null
+		Data  Any
+	}
+	ct := &ConfigurationType[*Configuration]{
+		New: func() *Configuration { return &Configuration{} },
+	}
+	got, err := View(ct)
+	require.NoError(t, err)
+	require.Equal(t, []typecheck.ObjectField{
+		{Name: "empty", Type: typecheck.TNull()},
+		{Name: "data", Type: typecheck.TOpaque()},
+	}, got.Fields)
+}
+
+func TestDigestViewDistinguishesNestedContainerObjectFields(t *testing.T) {
+	reqObj := typecheck.TObject([]typecheck.ObjectField{
+		{Name: "host", Type: typecheck.TString(), Optional: false},
+	})
+	optObj := typecheck.TObject([]typecheck.ObjectField{
+		{Name: "host", Type: typecheck.TString(), Optional: true},
+	})
+	openObj := typecheck.TObject([]typecheck.ObjectField{
+		{Name: "host", Type: typecheck.TString(), Optional: false},
+	})
+	openObj.Open = true
+
+	for _, tc := range []struct {
+		name string
+		a    typecheck.Type
+		b    typecheck.Type
+	}{
+		{"list element optionality", typecheck.TList(reqObj), typecheck.TList(optObj)},
+		{"map element optionality", typecheck.TMap(reqObj), typecheck.TMap(optObj)},
+		{"optional element optionality", typecheck.TOptional(reqObj), typecheck.TOptional(optObj)},
+		{"list element openness", typecheck.TList(reqObj), typecheck.TList(openObj)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d1 := DigestView([]typecheck.ObjectField{{Name: "items", Type: tc.a}}, nil, nil)
+			d2 := DigestView([]typecheck.ObjectField{{Name: "items", Type: tc.b}}, nil, nil)
+			require.NotEqual(t, d1, d2)
+		})
+	}
+}

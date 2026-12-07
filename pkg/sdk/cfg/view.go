@@ -296,6 +296,10 @@ func viewWrapperType(
 		return typecheck.TNumber(), nil, nil
 	case booleanType:
 		return typecheck.TBoolean(), nil, nil
+	case nullType:
+		return typecheck.TNull(), nil, nil
+	case anyType:
+		return typecheck.TOpaque(), nil, nil
 	}
 	return typecheck.TUnknown(), nil, nil
 }
@@ -374,6 +378,10 @@ func wrapperValue(v reflect.Value) (any, error) {
 		return v.FieldByName("Value").Float(), nil
 	case booleanType:
 		return v.FieldByName("Value").Bool(), nil
+	case nullType:
+		return nil, nil
+	case anyType:
+		return v.FieldByName("Value").Interface(), nil
 	}
 	return nil, fmt.Errorf("unsupported default value %s", v.Type())
 }
@@ -427,8 +435,24 @@ func writeViewFields(w io.Writer, fields []typecheck.ObjectField) {
 	for _, field := range fields {
 		fmt.Fprintf(w, "field:%s:%s:%t:%t\n",
 			field.Name, field.Type.String(), field.Optional, field.Defaulted)
-		if field.Type.Kind == typecheck.Object {
-			writeViewFields(w, field.Type.Fields)
+		writeViewType(w, field.Type)
+	}
+}
+
+func writeViewType(w io.Writer, t typecheck.Type) {
+	switch t.Kind {
+	case typecheck.Object, typecheck.LibraryConfig:
+		if t.Open {
+			fmt.Fprintln(w, "open-object")
+		}
+		writeViewFields(w, t.Fields)
+	case typecheck.List, typecheck.Map, typecheck.Optional:
+		if t.Elem != nil {
+			writeViewType(w, *t.Elem)
+		}
+	case typecheck.Tuple, typecheck.Union:
+		for _, elem := range t.Elems {
+			writeViewType(w, elem)
 		}
 	}
 }

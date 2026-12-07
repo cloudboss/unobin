@@ -27,3 +27,24 @@ func TestConfigurationTypeNewReturnsFreshInstance(t *testing.T) {
 	require.Empty(t, second.Region.Value, "New must hand back a fresh instance each call")
 	require.Equal(t, "default", second.Profile.Default)
 }
+
+func TestConfigurationTypeEmptyIgnoresUnexportedAndSkippedFields(t *testing.T) {
+	type HiddenOnly struct {
+		internal string
+		Skipped  string `ub:"-"`
+	}
+	type RemainOnly struct {
+		Extra map[string]any `ub:",remain"`
+	}
+	type Active struct {
+		Region String
+	}
+
+	hidden := &ConfigurationType[*HiddenOnly]{New: func() *HiddenOnly { return &HiddenOnly{} }}
+	remain := &ConfigurationType[*RemainOnly]{New: func() *RemainOnly { return &RemainOnly{} }}
+	active := &ConfigurationType[*Active]{New: func() *Active { return &Active{} }}
+
+	require.True(t, hidden.Empty())
+	require.False(t, remain.Empty())
+	require.False(t, active.Empty())
+}

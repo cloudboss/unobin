@@ -3,6 +3,7 @@ package cfg
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 
@@ -121,7 +122,7 @@ func decodeStruct(s reflect.Value, raw map[string]any, path string, errs *errLis
 		decodeField(
 			s.FieldByIndex(f.Index), f.Type, rawVal, present, false, fieldPath, errs)
 	}
-	for k := range raw {
+	for _, k := range slices.Sorted(maps.Keys(raw)) {
 		if !seen[k] && metadata.Remain >= 0 {
 			setRemainder(s.Field(metadata.Remain), k, raw[k])
 		} else if !seen[k] {
@@ -157,7 +158,12 @@ func decodeField(
 	}
 	if t.Kind() == reflect.Struct {
 		var sub map[string]any
-		if present {
+		if !present {
+			if !optional {
+				errs.addf("field %s: required", path)
+				return
+			}
+		} else {
 			m, ok := raw.(map[string]any)
 			if !ok {
 				errs.addf("field %s: expected a map, got %s", path,
@@ -172,6 +178,9 @@ func decodeField(
 	switch t.Kind() {
 	case reflect.Slice:
 		if !present {
+			if !optional {
+				errs.addf("field %s: required", path)
+			}
 			return
 		}
 		items, ok := raw.([]any)
@@ -187,6 +196,9 @@ func decodeField(
 		return
 	case reflect.Map:
 		if !present {
+			if !optional {
+				errs.addf("field %s: required", path)
+			}
 			return
 		}
 		items, ok := raw.(map[string]any)
@@ -195,12 +207,7 @@ func decodeField(
 			return
 		}
 		out := reflect.MakeMapWithSize(t, len(items))
-		keys := make([]string, 0, len(items))
-		for key := range items {
-			keys = append(keys, key)
-		}
-		slices.Sort(keys)
-		for _, key := range keys {
+		for _, key := range slices.Sorted(maps.Keys(items)) {
 			item := reflect.New(t.Elem()).Elem()
 			decodeField(item, t.Elem(), items[key], true, false, joinPath(path, key), errs)
 			out.SetMapIndex(reflect.ValueOf(key).Convert(t.Key()), item)
@@ -209,10 +216,26 @@ func decodeField(
 		return
 	}
 
-	if present {
-		if err := decodeHistoricalValue(v, raw); err != nil {
-			errs.addf("field %s: %v", path, err)
+	if !present {
+		if !optional {
+			errs.addf("field %s: required", path)
 		}
+		return
+	}
+	if t.Kind() == reflect.Interface && t.NumMethod() == 0 {
+		if raw == nil {
+			v.SetZero()
+		} else {
+			v.Set(reflect.ValueOf(raw))
+		}
+		return
+	}
+	if raw == nil {
+		errs.addf("field %s: expected %s, got null", path, typeLabel(t))
+		return
+	}
+	if err := decodeHistoricalValue(v, raw); err != nil {
+		errs.addf("field %s: %v", path, err)
 	}
 }
 
@@ -245,6 +268,10 @@ func decodeWrapper(
 		decodeNumber(v, raw, present, optional, path, errs)
 	case booleanType:
 		decodeBoolean(v, raw, present, optional, path, errs)
+	case nullType:
+		decodeNull(raw, present, optional, path, errs)
+	case anyType:
+		decodeAny(v, raw, present, optional, path, errs)
 	default:
 		errs.addf(
 			"field %s: wrapper %s is not yet supported by the decoder", path, t)
@@ -265,6 +292,8 @@ var (
 	integerType    = reflect.TypeFor[Integer]()
 	numberType     = reflect.TypeFor[Number]()
 	booleanType    = reflect.TypeFor[Boolean]()
+	nullType       = reflect.TypeFor[Null]()
+	anyType        = reflect.TypeFor[Any]()
 	objectKindType = reflect.TypeFor[objectKind]()
 	listKindType   = reflect.TypeFor[listKind]()
 	mapKindType    = reflect.TypeFor[mapKind]()
@@ -320,7 +349,12 @@ func decodeList(
 			return
 		}
 		if defaultField.Len() > 0 {
-			valueField.Set(defaultField)
+			valueField.Set(cloneDefaultValue(defaultField))
+			validateField := v.FieldByName("Validate")
+			if !validateField.IsNil() {
+				runValidate(
+					validateField.Interface().(Validator), valueField.Interface(), path, errs)
+			}
 		}
 		return
 	}
@@ -362,7 +396,12 @@ func decodeMap(
 			return
 		}
 		if defaultField.Len() > 0 {
-			valueField.Set(defaultField)
+			valueField.Set(cloneDefaultValue(defaultField))
+			validateField := v.FieldByName("Validate")
+			if !validateField.IsNil() {
+				runValidate(
+					validateField.Interface().(Validator), valueField.Interface(), path, errs)
+			}
 		}
 		return
 	}
@@ -505,6 +544,81 @@ func decodeBoolean(
 			return
 		}
 		w.Value = b
+	}
+}
+
+func decodeNull(
+	raw any,
+	present, optional bool,
+	path string,
+	errs *errList,
+) {
+	if !present {
+		if !optional {
+			errs.addf("field %s: required", path)
+		}
+		return
+	}
+	if raw != nil {
+		errs.addf("field %s: expected null, got %s", path, lang.TypeMessage(raw))
+	}
+}
+
+func decodeAny(
+	v reflect.Value,
+	raw any,
+	present, optional bool,
+	path string,
+	errs *errList,
+) {
+	w := v.Addr().Interface().(*Any)
+	if !present {
+		if !optional {
+			errs.addf("field %s: required", path)
+			return
+		}
+		w.Value = nil
+	} else {
+		w.Value = raw
+	}
+	runValidate(w.Validate, w.Value, path, errs)
+}
+
+func cloneDefaultValue(v reflect.Value) reflect.Value {
+	if !v.IsValid() {
+		return v
+	}
+	switch v.Kind() {
+	case reflect.Slice:
+		if v.IsNil() {
+			return v
+		}
+		out := reflect.MakeSlice(v.Type(), v.Len(), v.Len())
+		for i := range v.Len() {
+			out.Index(i).Set(cloneDefaultValue(v.Index(i)))
+		}
+		return out
+	case reflect.Map:
+		if v.IsNil() {
+			return v
+		}
+		out := reflect.MakeMapWithSize(v.Type(), v.Len())
+		iter := v.MapRange()
+		for iter.Next() {
+			out.SetMapIndex(iter.Key(), cloneDefaultValue(iter.Value()))
+		}
+		return out
+	case reflect.Struct:
+		out := reflect.New(v.Type()).Elem()
+		out.Set(v)
+		for i := range v.NumField() {
+			if out.Field(i).CanSet() {
+				out.Field(i).Set(cloneDefaultValue(v.Field(i)))
+			}
+		}
+		return out
+	default:
+		return v
 	}
 }
 

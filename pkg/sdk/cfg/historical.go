@@ -3,7 +3,9 @@ package cfg
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
+	"slices"
 
 	"github.com/cloudboss/unobin/pkg/encoding/ub"
 	"github.com/cloudboss/unobin/pkg/structdecode"
@@ -34,11 +36,22 @@ func decodeHistoricalValue(target reflect.Value, raw any) error {
 		return decodeHistoricalValue(target.Elem(), raw)
 	}
 	if implementsValue(target.Type()) {
+		if target.Type() == nullType {
+			return errors.New("historical configuration expected null")
+		}
+		if target.Type() == anyType {
+			target.FieldByName("Value").Set(reflect.ValueOf(raw))
+			return nil
+		}
 		value := target.FieldByName("Value")
 		if !value.IsValid() || !value.CanSet() {
 			return errors.New("historical configuration has an unsupported wrapper")
 		}
 		return decodeHistoricalValue(value, raw)
+	}
+	if target.Kind() == reflect.Interface && target.NumMethod() == 0 {
+		target.Set(reflect.ValueOf(raw))
+		return nil
 	}
 	switch target.Kind() {
 	case reflect.Struct:
@@ -66,7 +79,7 @@ func decodeHistoricalValue(target reflect.Value, raw any) error {
 				}
 			}
 		}
-		for name := range object {
+		for _, name := range slices.Sorted(maps.Keys(object)) {
 			if !seen[name] && metadata.Remain >= 0 {
 				setRemainder(target.Field(metadata.Remain), name, object[name])
 			} else if !seen[name] {
@@ -92,9 +105,9 @@ func decodeHistoricalValue(target reflect.Value, raw any) error {
 			return errors.New("historical configuration expected a string-keyed map")
 		}
 		target.Set(reflect.MakeMapWithSize(target.Type(), len(object)))
-		for name, item := range object {
+		for _, name := range slices.Sorted(maps.Keys(object)) {
 			child := reflect.New(target.Type().Elem()).Elem()
-			if err := decodeHistoricalValue(child, item); err != nil {
+			if err := decodeHistoricalValue(child, object[name]); err != nil {
 				return err
 			}
 			target.SetMapIndex(reflect.ValueOf(name).Convert(target.Type().Key()), child)

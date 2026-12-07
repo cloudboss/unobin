@@ -120,3 +120,53 @@ func TestValidateConfigurationTypeRejectsNonPointerNonStructResult(t *testing.T)
 	}
 	require.Error(t, ValidateConfigurationType(notAPointer))
 }
+
+func TestValidateConfigurationTypeSkipsIgnoredFields(t *testing.T) {
+	type Configuration struct {
+		Region String
+		Client chan int `ub:"-"`
+	}
+	ct := &ConfigurationType[*Configuration]{
+		New: func() *Configuration { return &Configuration{} },
+	}
+	require.NoError(t, ValidateConfigurationType(ct))
+}
+
+func TestValidateConfigurationTypeValidatesWrapperInnerTypes(t *testing.T) {
+	type BadInner struct {
+		Ch chan int
+	}
+	for _, tc := range []struct {
+		name string
+		ct   Registration
+	}{
+		{
+			name: "object with non-struct type",
+			ct: &ConfigurationType[any]{
+				New: func() any { return &struct{ Bad Object[int] }{} },
+			},
+		},
+		{
+			name: "object with unsupported field",
+			ct: &ConfigurationType[any]{
+				New: func() any { return &struct{ Bad Object[BadInner] }{} },
+			},
+		},
+		{
+			name: "list of invalid object",
+			ct: &ConfigurationType[any]{
+				New: func() any { return &struct{ Items List[Object[BadInner]] }{} },
+			},
+		},
+		{
+			name: "map of invalid object",
+			ct: &ConfigurationType[any]{
+				New: func() any { return &struct{ Entries Map[Object[int]] }{} },
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Error(t, ValidateConfigurationType(tc.ct))
+		})
+	}
+}
