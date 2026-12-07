@@ -11,8 +11,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/cloudboss/unobin/internal/cmdout"
@@ -550,7 +552,9 @@ func doRefreshWithFormat(
 		},
 	}
 	assets.configureExecutor(exec)
-	res, err := exec.Refresh(context.Background())
+	ctx, stop := commandSignalContext(cmd)
+	defer stop()
+	res, err := exec.Refresh(ctx)
 	if format == cmdout.FormatText {
 		if err != nil {
 			return err
@@ -1078,7 +1082,9 @@ func doPlanWithFormat(
 		Destroy:     destroy,
 	}
 	assets.configureExecutor(exec)
-	plan, err := exec.Plan(context.Background())
+	ctx, stop := commandSignalContext(cmd)
+	defer stop()
+	plan, err := exec.Plan(ctx)
 	if err != nil {
 		return fail(err)
 	}
@@ -1600,4 +1606,15 @@ func doOutputWithFormat(
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "%s\n", lang.RenderPretty(val))
 	return nil
+}
+
+func commandBaseContext(cmd *cobra.Command) context.Context {
+	if cmd != nil && cmd.Context() != nil {
+		return cmd.Context()
+	}
+	return context.Background()
+}
+
+func commandSignalContext(cmd *cobra.Command) (context.Context, context.CancelFunc) {
+	return signal.NotifyContext(commandBaseContext(cmd), os.Interrupt, syscall.SIGTERM)
 }

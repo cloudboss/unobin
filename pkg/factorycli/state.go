@@ -86,7 +86,9 @@ func doStateGCWithFormat(
 	format cmdout.Format,
 	diagnostics []diagnostic.Diagnostic,
 ) error {
-	result, err := gcState(info, configPath, keep)
+	ctx, stop := commandSignalContext(cmd)
+	defer stop()
+	result, err := gcState(ctx, info, configPath, keep)
 	if !format.Machine() {
 		if err != nil {
 			return err
@@ -124,6 +126,7 @@ type stateGCMutation struct {
 }
 
 func gcState(
+	ctx context.Context,
 	info Info,
 	configPath string,
 	keep int,
@@ -135,14 +138,22 @@ func gcState(
 	if err != nil {
 		return nil, err
 	}
-	return gcStateMetadata(metadata, keep)
+	return gcStateMetadataContext(ctx, metadata, keep)
 }
 
 func gcStateMetadata(
 	metadata stateMetadata,
 	keep int,
 ) (result *stateGCMutation, err error) {
-	release, err := runtime.AcquireStateLock(context.Background(), metadata.Store)
+	return gcStateMetadataContext(context.Background(), metadata, keep)
+}
+
+func gcStateMetadataContext(
+	ctx context.Context,
+	metadata stateMetadata,
+	keep int,
+) (result *stateGCMutation, err error) {
+	release, err := runtime.AcquireStateLock(ctx, metadata.Store)
 	if err != nil {
 		return nil, err
 	}
@@ -179,6 +190,16 @@ func gcStateMetadata(
 	for _, r := range revs {
 		if keepSet[r] {
 			continue
+		}
+		if err := ctx.Err(); err != nil {
+			if deleted > 0 {
+				failedRevision := r
+				result = &stateGCMutation{
+					Stack: metadata.Stack, Deleted: deleted, Kept: len(revs) - deleted,
+					Current: current, FailedRevision: &failedRevision,
+				}
+			}
+			return result, err
 		}
 		if err := metadata.Store.Delete(r); err != nil {
 			if deleted > 0 {
@@ -229,7 +250,9 @@ func doStateMoveWithFormat(
 	format cmdout.Format,
 	diagnostics []diagnostic.Diagnostic,
 ) error {
-	result, err := moveState(info, configPath, fromText, toText)
+	ctx, stop := commandSignalContext(cmd)
+	defer stop()
+	result, err := moveState(ctx, info, configPath, fromText, toText)
 	if !format.Machine() {
 		if err != nil {
 			return err
@@ -275,6 +298,7 @@ type stateMoveMutation struct {
 }
 
 func moveState(
+	ctx context.Context,
 	info Info,
 	configPath string,
 	fromText string,
@@ -296,7 +320,7 @@ func moveState(
 	if err != nil {
 		return nil, err
 	}
-	return moveStateMetadata(metadata, parsed.dag, info.Libraries, from, to)
+	return moveStateMetadataContext(ctx, metadata, parsed.dag, info.Libraries, from, to)
 }
 
 func moveStateMetadata(
@@ -306,7 +330,18 @@ func moveStateMetadata(
 	from runtime.EntryRef,
 	to runtime.EntryRef,
 ) (result *stateMoveMutation, err error) {
-	release, err := runtime.AcquireStateLock(context.Background(), metadata.Store)
+	return moveStateMetadataContext(context.Background(), metadata, dag, libraries, from, to)
+}
+
+func moveStateMetadataContext(
+	ctx context.Context,
+	metadata stateMetadata,
+	dag *runtime.DAG,
+	libraries map[string]*runtime.Library,
+	from runtime.EntryRef,
+	to runtime.EntryRef,
+) (result *stateMoveMutation, err error) {
+	release, err := runtime.AcquireStateLock(ctx, metadata.Store)
 	if err != nil {
 		return nil, err
 	}
@@ -392,7 +427,9 @@ func doStateRemoveWithFormat(
 	format cmdout.Format,
 	diagnostics []diagnostic.Diagnostic,
 ) error {
-	result, err := removeState(info, configPath, refText)
+	ctx, stop := commandSignalContext(cmd)
+	defer stop()
+	result, err := removeState(ctx, info, configPath, refText)
 	if !format.Machine() {
 		if err != nil {
 			return err
@@ -429,6 +466,7 @@ type stateRemoveMutation struct {
 }
 
 func removeState(
+	ctx context.Context,
 	info Info,
 	configPath string,
 	refText string,
@@ -441,14 +479,22 @@ func removeState(
 	if err != nil {
 		return nil, err
 	}
-	return removeStateMetadata(metadata, ref)
+	return removeStateMetadataContext(ctx, metadata, ref)
 }
 
 func removeStateMetadata(
 	metadata stateMetadata,
 	ref runtime.EntryRef,
 ) (result *stateRemoveMutation, err error) {
-	release, err := runtime.AcquireStateLock(context.Background(), metadata.Store)
+	return removeStateMetadataContext(context.Background(), metadata, ref)
+}
+
+func removeStateMetadataContext(
+	ctx context.Context,
+	metadata stateMetadata,
+	ref runtime.EntryRef,
+) (result *stateRemoveMutation, err error) {
+	release, err := runtime.AcquireStateLock(ctx, metadata.Store)
 	if err != nil {
 		return nil, err
 	}

@@ -69,7 +69,7 @@ func runApplyCommand(
 	if err != nil {
 		return err
 	}
-	controller := newSystemApplySignalController(context.Background())
+	controller := newSystemApplySignalController(commandBaseContext(command))
 	startup, startupErr := linkedUnobinDiagnostic(info.UnobinVersion)
 	if format == cmdout.FormatText {
 		return runApplyTextCommand(
@@ -274,11 +274,13 @@ func executeApplyText(
 			return runtime.NewApplyFailure(runtime.ApplyFailureSetup, err)
 		}
 		defer func() {
-			view.WaitServed(uiLingerTimeout)
+			if controller.SignalCause() == nil {
+				view.WaitServed(uiLingerTimeout)
+			}
 			view.Close()
 		}()
 		fmt.Fprintf(stderr, "Run view: %s\n", view.URL())
-		browser = startApplyBrowser(ui.OpenBrowserContext, view.URL())
+		browser = startApplyBrowser(controller.Context(), ui.OpenBrowserContext, view.URL())
 		rendererEvents = make(chan runtime.ApplyEvent, cap(events))
 		go teeApplyEvents(events, rendererEvents, view)
 	}
@@ -390,7 +392,9 @@ func runApplyMachineCommand(
 			)
 		}
 		defer func() {
-			view.WaitServed(uiLingerTimeout)
+			if controller.SignalCause() == nil {
+				view.WaitServed(uiLingerTimeout)
+			}
 			view.Close()
 		}()
 		if err := stream.UI(view.URL()); err != nil {
@@ -500,6 +504,13 @@ func coordinateApplyMachine(
 			context.Background(), options.browserTimeout,
 		)
 		browserCancel = cancel
+		go func() {
+			select {
+			case <-controller.Drain():
+				cancel()
+			case <-browserCtx.Done():
+			}
+		}()
 		producers.Go(func() {
 			defer cancel()
 			if notice := applyBrowserNotice(
@@ -696,11 +707,15 @@ func startApplyRunView(
 }
 
 func startApplyBrowser(
+	parent context.Context,
 	openBrowser func(context.Context, string) error,
 	url string,
 ) <-chan *diagnostic.Diagnostic {
+	if parent == nil {
+		parent = context.Background()
+	}
 	result := make(chan *diagnostic.Diagnostic, 1)
-	ctx, cancel := context.WithTimeout(context.Background(), applyBrowserTimeout)
+	ctx, cancel := context.WithTimeout(parent, applyBrowserTimeout)
 	go func() {
 		defer cancel()
 		result <- applyBrowserNotice(openBrowser(ctx, url))
@@ -710,7 +725,7 @@ func startApplyBrowser(
 }
 
 func applyBrowserNotice(err error) *diagnostic.Diagnostic {
-	if err == nil {
+	if err == nil || errors.Is(err, context.Canceled) {
 		return nil
 	}
 	message := "No browser opened; use the run view URL to watch."

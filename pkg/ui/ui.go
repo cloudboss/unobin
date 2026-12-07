@@ -8,6 +8,7 @@
 package ui
 
 import (
+	"context"
 	"crypto/rand"
 	"embed"
 	"encoding/hex"
@@ -200,16 +201,26 @@ func (s *Server) Complete(ok bool, message string) {
 // frame, or d has passed, and reports which happened. It returns
 // false immediately when Complete has not been called.
 func (s *Server) WaitServed(d time.Duration) bool {
+	return s.WaitServedContext(context.Background(), d)
+}
+
+// WaitServedContext blocks until some client has received the
+// run-complete frame, ctx is cancelled, or d has passed.
+func (s *Server) WaitServedContext(ctx context.Context, d time.Duration) bool {
 	s.mu.Lock()
 	completed := s.result != nil
 	s.mu.Unlock()
 	if !completed {
 		return false
 	}
+	timer := time.NewTimer(d)
+	defer timer.Stop()
 	select {
 	case <-s.served:
 		return true
-	case <-time.After(d):
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
 		return false
 	}
 }
