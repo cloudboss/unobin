@@ -154,11 +154,11 @@ func newGCSBackend(
 	if err := c.Validate(); err != nil {
 		return nil, err
 	}
-	opts, err := c.GCP.ClientOptions("storage")
+	resolved, err := gcpcfg.Load(context.Background(), c.GCP)
 	if err != nil {
 		return nil, fmt.Errorf("gcs backend: %w", err)
 	}
-	service, err := gcstorage.NewService(context.Background(), opts...)
+	service, err := gcstorage.NewService(context.Background(), resolved.ClientOptions("storage")...)
 	if err != nil {
 		return nil, fmt.Errorf("gcs backend: %w", err)
 	}
@@ -168,12 +168,8 @@ func newGCSBackend(
 	if err != nil {
 		return nil, err
 	}
-	var project string
-	if c.GCP != nil {
-		project = optString(c.GCP.Project)
-	}
 	if err := bootstrapGCSBucket(
-		context.Background(), service, c.Bucket, project, c.Bootstrap,
+		context.Background(), service, c.Bucket, resolved.Project, c.Bootstrap,
 	); err != nil {
 		return nil, err
 	}

@@ -256,3 +256,49 @@ func TestNewGCSBackendBootstrapsBeforeStateRequests(t *testing.T) {
 	assert.Equal(t, []string{"GET /b/state", "POST /b",
 		"GET /b/state/o/factory/stack/current", "GET /b/state"}, requests)
 }
+
+func TestNewGCSBackendUsesEnvProjectViaGCPCfgLoad(t *testing.T) {
+	t.Setenv("GOOGLE_PROJECT", "env-project")
+	var gotProject string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/token" {
+			fmt.Fprint(w, `{"access_token":"tok","token_type":"Bearer","expires_in":3600}`)
+			return
+		}
+		if r.Method == http.MethodPost && r.URL.Path == "/b" {
+			gotProject = r.URL.Query().Get("project")
+			fmt.Fprint(w, `{"name":"state"}`)
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+		fmt.Fprint(w, `{"error":{"code":404,"message":"missing"}}`)
+	}))
+	defer server.Close()
+
+	dir := t.TempDir()
+	subject := filepath.Join(dir, "subject-token")
+	require.NoError(t, os.WriteFile(subject, []byte("test"), 0o600))
+	credentials, err := json.Marshal(map[string]any{
+		"type":               "external_account",
+		"audience":           "//iam.googleapis.com/projects/1/locations/global/pools/p/providers/p",
+		"subject_token_type": "urn:ietf:params:oauth:token-type:jwt",
+		"token_url":          server.URL + "/token",
+		"credential_source":  map[string]string{"file": subject},
+	})
+	require.NoError(t, err)
+	credentialsFile := filepath.Join(dir, "credentials.json")
+	require.NoError(t, os.WriteFile(credentialsFile, credentials, 0o600))
+
+	config := &GCSBackendConfig{
+		Bucket: "state",
+		GCP: &gcpcfg.Configuration{
+			CredentialsFile: new(credentialsFile),
+			Endpoints:       new(map[string]string{"storage": server.URL + "/"}),
+		},
+		Bootstrap: &GCSBootstrapConfig{Location: new("US")},
+	}
+	_, err = newGCSBackend(config, "factory", "stack", encrypters.Noop{})
+	require.NoError(t, err)
+	require.Equal(t, "env-project", gotProject)
+}

@@ -14,6 +14,7 @@ import (
 
 	"github.com/cloudboss/unobin/pkg/awscfg"
 	localencrypt "github.com/cloudboss/unobin/pkg/encrypters/local"
+	"github.com/cloudboss/unobin/pkg/gcpcfg"
 	"github.com/cloudboss/unobin/pkg/sdk/cfg"
 	sdkencrypt "github.com/cloudboss/unobin/pkg/sdk/encrypt"
 )
@@ -96,11 +97,11 @@ func newGCPKMSEncrypter(config any, body map[string]any) (sdkencrypt.Encrypter, 
 	if err := c.Validate(); err != nil {
 		return nil, err
 	}
-	opts, err := c.GCP.ClientOptions("kms")
+	resolved, err := gcpcfg.Load(context.Background(), c.GCP)
 	if err != nil {
 		return nil, fmt.Errorf("gcp-kms encrypter: %w", err)
 	}
-	service, err := cloudkms.NewService(context.Background(), opts...)
+	service, err := cloudkms.NewService(context.Background(), resolved.ClientOptions("kms")...)
 	if err != nil {
 		return nil, fmt.Errorf("gcp-kms encrypter: %w", err)
 	}
