@@ -383,8 +383,7 @@ func buildStateEntryDetail(entry *state.Entry) (stateEntryDetail, error) {
 	sensitiveOutputs := sortedStrings(entry.SensitiveOutputs)
 	var triggerHash *string
 	if entry.TriggerHash != "" {
-		value := entry.TriggerHash
-		triggerHash = &value
+		triggerHash = new(entry.TriggerHash)
 	}
 	return stateEntryDetail{
 		Address:          summary.Address,
@@ -412,8 +411,7 @@ func publicStateBinding(entry *state.Entry) (graphprint.Binding, error) {
 	}
 	var libraryPath *string
 	if entry.Binding.LibraryPath != "" {
-		value := entry.Binding.LibraryPath
-		libraryPath = &value
+		libraryPath = new(entry.Binding.LibraryPath)
 	}
 	return graphprint.Binding{
 		LibraryPath: libraryPath,
@@ -446,8 +444,7 @@ func copyOptionalString(value *string) *string {
 	if value == nil {
 		return nil
 	}
-	copy := *value
-	return &copy
+	return new(*value)
 }
 
 func publicPinAction(action string) (string, error) {

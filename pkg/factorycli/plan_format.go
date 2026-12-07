@@ -89,8 +89,7 @@ func buildPlanSummary(
 		result.Parallelism = runtime.DefaultParallelism
 	}
 	if planDigest != nil {
-		value := *planDigest
-		result.PlanDigest = &value
+		result.PlanDigest = new(*planDigest)
 	}
 	if file != nil {
 		changes, err := filechange.Compose([]filechange.Change{*file})
@@ -103,8 +102,7 @@ func buildPlanSummary(
 		result.File = &changes[0]
 	}
 	if plan.StateRev != "" {
-		value := plan.StateRev
-		result.StateRev = &value
+		result.StateRev = new(plan.StateRev)
 	}
 	for _, move := range plan.StateMoves {
 		result.StateMoves = append(result.StateMoves, planStateMove{
@@ -128,8 +126,7 @@ func buildPlanSummary(
 		slices.Sort(reasons)
 		var deferred *string
 		if step.DeferredConfig != "" {
-			value := step.DeferredConfig
-			deferred = &value
+			deferred = new(step.DeferredConfig)
 		}
 		result.Steps = append(result.Steps, planSummaryStep{
 			Address:                   step.Address,

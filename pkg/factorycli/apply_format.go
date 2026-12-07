@@ -359,10 +359,8 @@ func (s *applyStream) applyErrorRecord(
 		record.Address = step.Address
 		record.Decision = string(step.Decision)
 		record.Library = step.LibraryPath
-		skipped := step.SkippedCount
-		succeeded := step.SucceededCount
-		record.Skipped = &skipped
-		record.Succeeded = &succeeded
+		record.Skipped = new(step.SkippedCount)
+		record.Succeeded = new(step.SucceededCount)
 	}
 	return record, nil
 }

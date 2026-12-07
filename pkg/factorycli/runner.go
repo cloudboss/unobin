@@ -199,8 +199,7 @@ type factoryIdentity struct {
 func factoryIdentityFor(info Info) factoryIdentity {
 	var libraryPath *string
 	if info.LibraryPath != "" {
-		value := info.LibraryPath
-		libraryPath = &value
+		libraryPath = new(info.LibraryPath)
 	}
 	return factoryIdentity{
 		Name:            info.FactoryName,

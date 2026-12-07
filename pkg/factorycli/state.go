@@ -193,20 +193,18 @@ func gcStateMetadataContext(
 		}
 		if err := ctx.Err(); err != nil {
 			if deleted > 0 {
-				failedRevision := r
 				result = &stateGCMutation{
 					Stack: metadata.Stack, Deleted: deleted, Kept: len(revs) - deleted,
-					Current: current, FailedRevision: &failedRevision,
+					Current: current, FailedRevision: new(r),
 				}
 			}
 			return result, err
 		}
 		if err := metadata.Store.Delete(r); err != nil {
 			if deleted > 0 {
-				failedRevision := r
 				result = &stateGCMutation{
 					Stack: metadata.Stack, Deleted: deleted, Kept: len(revs) - deleted,
-					Current: current, FailedRevision: &failedRevision,
+					Current: current, FailedRevision: new(r),
 				}
 			}
 			return result, err
