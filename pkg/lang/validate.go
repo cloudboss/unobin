@@ -43,6 +43,12 @@ func ValidateInputDeclarations(block *ObjectLit) *ErrorList {
 				"input name must be an identifier, got quoted string %q", fld.Key.String)
 			continue
 		}
+		if fld.Key.Kind == FieldPath {
+			errs.Addf(ErrSchema, fld.Key.S.Start,
+				"input name must be an identifier, got dotted key %q",
+				strings.Join(fld.Key.Path, "."))
+			continue
+		}
 		if fld.Key.IsMeta() {
 			errs.Addf(ErrSchema, fld.Key.S.Start,
 				"@-prefixed key %q is not a valid input name", fld.Key.Name)
@@ -85,6 +91,12 @@ func validateDeclObject(name string, decl *ObjectLit, topLevel bool, errs *Error
 				name, df.Key.String)
 			continue
 		}
+		if df.Key.Kind == FieldPath {
+			errs.Addf(ErrSchema, df.Key.S.Start,
+				"input %q: declaration key must be an identifier, got dotted key %q",
+				name, strings.Join(df.Key.Path, "."))
+			continue
+		}
 		keyName := df.Key.Name
 		if df.Key.IsMeta() {
 			if keyName == "@sensitive" {
@@ -99,6 +111,10 @@ func validateDeclObject(name string, decl *ObjectLit, topLevel bool, errs *Error
 					continue
 				}
 				innerSeen[keyName] = df.Key.S.Start
+				if _, ok := df.Value.(*BoolLit); !ok {
+					errs.Addf(ErrType, df.ValueSpan().Start,
+						"input %q: @sensitive must be a boolean literal", name)
+				}
 				continue
 			}
 			errs.Addf(ErrSchema, df.Key.S.Start,
@@ -392,10 +408,15 @@ func staticLiteral(e Expr) (any, bool) {
 		out := make(map[string]any, len(v.Fields))
 		for _, fld := range v.Fields {
 			key := fld.Key.Name
-			if fld.Key.Kind == FieldString {
+			switch fld.Key.Kind {
+			case FieldString:
 				key = fld.Key.String
-			} else if fld.Key.IsMeta() {
+			case FieldPath:
 				return nil, false
+			default:
+				if fld.Key.IsMeta() {
+					return nil, false
+				}
 			}
 			val, ok := staticLiteral(fld.Value)
 			if !ok {
@@ -661,6 +682,12 @@ func ValidateOutputs(block *ObjectLit) *ErrorList {
 				"output name must be a bare identifier, got quoted string %q", fld.Key.String)
 			continue
 		}
+		if fld.Key.Kind == FieldPath {
+			errs.Addf(ErrSchema, fld.Key.S.Start,
+				"output name must be a bare identifier, got dotted key %q",
+				strings.Join(fld.Key.Path, "."))
+			continue
+		}
 		if fld.Key.IsMeta() {
 			errs.Addf(ErrSchema, fld.Key.S.Start,
 				"@-prefixed key %q is not a valid output name", fld.Key.Name)
@@ -717,6 +744,12 @@ func validateOutputEntry(name string, fld *Field, errs *ErrorList) {
 				name, df.Key.String)
 			continue
 		}
+		if df.Key.Kind == FieldPath {
+			errs.Addf(ErrSchema, df.Key.S.Start,
+				"output %q: wrapper key must be an identifier, got dotted key %q",
+				name, strings.Join(df.Key.Path, "."))
+			continue
+		}
 		if keyName != "value" && keyName != "description" {
 			errs.Addf(ErrSchema, df.Key.S.Start,
 				"output %q: unknown wrapper key %q (allowed: value, description)", name, keyName)
@@ -756,6 +789,12 @@ func ValidateLocals(block *ObjectLit) *ErrorList {
 		if fld.Key.Kind == FieldString {
 			errs.Addf(ErrSchema, fld.Key.S.Start,
 				"local name must be a bare identifier, got quoted string %q", fld.Key.String)
+			continue
+		}
+		if fld.Key.Kind == FieldPath {
+			errs.Addf(ErrSchema, fld.Key.S.Start,
+				"local name must be a bare identifier, got dotted key %q",
+				strings.Join(fld.Key.Path, "."))
 			continue
 		}
 		if fld.Key.IsMeta() {
@@ -1268,42 +1307,92 @@ func checkStackLocalCycles(block *ObjectLit, errs *ErrorList) {
 		done      = 2
 	)
 	visiting := map[string]int{}
-	var visit func(string) bool
-	visit = func(name string) bool {
+	reported := map[string]bool{}
+	var visit func(string)
+	visit = func(name string) {
 		visiting[name] = active
+		defer func() { visiting[name] = done }()
 		for _, ref := range graph[name] {
 			if _, isLocal := graph[ref]; !isLocal {
 				continue
 			}
 			if visiting[ref] == active {
-				return true
+				if !reported[ref] {
+					reported[ref] = true
+					errs.Addf(ErrResolve, pos[ref], "local %s is part of a cycle", ref)
+				}
+				continue
 			}
-			if visiting[ref] == unvisited && visit(ref) {
-				return true
+			if visiting[ref] == unvisited {
+				visit(ref)
 			}
 		}
-		visiting[name] = done
-		return false
 	}
 	for _, name := range order {
-		if visiting[name] == unvisited && visit(name) {
-			errs.Addf(ErrResolve, pos[name], "local %s is part of a cycle", name)
+		if visiting[name] == unvisited {
+			visit(name)
 		}
 	}
 }
 
-// stackLocalRefs collects the local names an expression references.
+// stackLocalRefs collects the local names an expression references,
+// skipping references where "local" is shadowed by an enclosing
+// comprehension binding.
 func stackLocalRefs(e Expr) []string {
 	var names []string
-	Walk(e, func(x Expr) {
-		dp, ok := x.(*DotPath)
-		if !ok || dp.Root == nil || dp.Root.Name != "local" {
+	var walk func(Expr, map[string]bool)
+	walk = func(x Expr, bound map[string]bool) {
+		if x == nil {
 			return
 		}
-		if len(dp.Segments) > 0 && dp.Segments[0].Name != "" {
-			names = append(names, dp.Segments[0].Name)
+		switch v := x.(type) {
+		case *DotPath:
+			if v.Root != nil && v.Root.Name == "local" && !bound["local"] {
+				if len(v.Segments) > 0 && v.Segments[0].Name != "" {
+					names = append(names, v.Segments[0].Name)
+				}
+			}
+			for _, seg := range v.Segments {
+				walk(seg.Index, bound)
+			}
+		case *Comprehension:
+			walk(v.Source, bound)
+			inner := withBound(bound, v.Names)
+			walk(v.Key, inner)
+			walk(v.Value, inner)
+			walk(v.Filter, inner)
+		case *ObjectLit:
+			for _, fld := range v.Fields {
+				if fld.Decl != nil && fld.Decl.Body != nil {
+					walk(fld.Decl.Body, bound)
+				} else {
+					walk(fld.Value, bound)
+				}
+			}
+		case *ArrayLit:
+			for _, el := range v.Elements {
+				walk(el, bound)
+			}
+		case *Call:
+			for _, arg := range v.Args {
+				walk(arg, bound)
+			}
+		case *Infix:
+			walk(v.Left, bound)
+			walk(v.Right, bound)
+		case *Prefix:
+			walk(v.Expr, bound)
+		case *Conditional:
+			walk(v.Cond, bound)
+			walk(v.Then, bound)
+			walk(v.Else, bound)
+		case *InterpolatedString:
+			for _, part := range v.Parts {
+				walk(part.Expr, bound)
+			}
 		}
-	})
+	}
+	walk(e, nil)
 	return names
 }
 
@@ -1507,6 +1596,12 @@ func validateAliasToString(block *ObjectLit, what, valueDesc string) *ErrorList 
 				what, fld.Key.String)
 			continue
 		}
+		if fld.Key.Kind == FieldPath {
+			errs.Addf(ErrSchema, fld.Key.S.Start,
+				"%s name must be a bare identifier, got dotted key %q",
+				what, strings.Join(fld.Key.Path, "."))
+			continue
+		}
 		if fld.Key.IsMeta() {
 			errs.Addf(ErrSchema, fld.Key.S.Start,
 				"@-prefixed key %q is not a valid %s name", fld.Key.Name, what)
@@ -1538,6 +1633,12 @@ func validateConstraintCommonKey(
 		errs.Addf(ErrSchema, f.Key.S.Start,
 			"constraints[%d]: key must be an identifier, got quoted string %q",
 			idx, f.Key.String)
+		return false
+	}
+	if f.Key.Kind == FieldPath {
+		errs.Addf(ErrSchema, f.Key.S.Start,
+			"constraints[%d]: key must be an identifier, got dotted key %q",
+			idx, strings.Join(f.Key.Path, "."))
 		return false
 	}
 	name := f.Key.Name

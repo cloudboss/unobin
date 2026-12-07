@@ -529,9 +529,15 @@ func validateTimeout(
 			"%s %s: @timeout must be a duration string like '30s'", what, name)
 		return
 	}
-	if _, err := time.ParseDuration(s.Value); err != nil {
+	d, err := time.ParseDuration(s.Value)
+	if err != nil {
 		errs.Addf(parse.ErrSchema, fld.ValueSpan().Start,
 			"%s %s: @timeout %q is not a valid duration", what, name, s.Value)
+		return
+	}
+	if d <= 0 {
+		errs.Addf(parse.ErrSchema, fld.ValueSpan().Start,
+			"%s %s: @timeout %q must be positive", what, name, s.Value)
 	}
 }
 

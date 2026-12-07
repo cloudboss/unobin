@@ -542,6 +542,17 @@ func checkPattern(expr Expr, v any) error {
 }
 
 func checkBound(name string, expr Expr, v any, isMin bool) error {
+	if iv, ok := v.(int64); ok {
+		if intBound, err := intLiteral(expr); err == nil {
+			if isMin && iv < intBound {
+				return fmt.Errorf("value %d is below %s %d", iv, name, intBound)
+			}
+			if !isMin && iv > intBound {
+				return fmt.Errorf("value %d is above %s %d", iv, name, intBound)
+			}
+			return nil
+		}
+	}
 	bound, err := numberLiteral(expr)
 	if err != nil {
 		return fmt.Errorf("%s: %w", name, err)

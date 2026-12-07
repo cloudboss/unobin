@@ -760,14 +760,25 @@ func levelElementText(
 ) string {
 	for i := len(binds) - 1; i >= 0; i-- {
 		name := binds[i].Name
-		if rest, ok := strings.CutPrefix(inText, name+".value"); ok {
+		if rest, ok := cutBindingPrefix(inText, name+".value"); ok {
 			return at + rest
 		}
-		if rest, ok := strings.CutPrefix(inText, name); ok {
+		if rest, ok := cutBindingPrefix(inText, name); ok {
 			return at + rest
 		}
 	}
 	return display.name(inText)
+}
+
+func cutBindingPrefix(text, prefix string) (string, bool) {
+	rest, ok := strings.CutPrefix(text, prefix)
+	if !ok {
+		return "", false
+	}
+	if rest == "" || rest[0] == '.' || rest[0] == '[' {
+		return rest, true
+	}
+	return "", false
 }
 
 // checkPredicateOnce runs one when/require evaluation, with the

@@ -290,11 +290,18 @@ func lowerStackFile(
 	if block == nil {
 		return stack
 	}
+	seen := map[string]parse.Position{}
 	for _, fld := range block.Fields {
 		name, ok := fieldName(fld, "stack field", errs)
 		if !ok {
 			continue
 		}
+		if prev, dup := seen[name.Name]; dup {
+			errs.Addf(parse.ErrSchema, fld.Key.S.Start,
+				"duplicate stack field %q (first defined at %s)", name.Name, prev)
+			continue
+		}
+		seen[name.Name] = fld.Key.S.Start
 		switch name.Name {
 		case "factory":
 			if obj := objectValue(fld, "factory", errs); obj != nil {
