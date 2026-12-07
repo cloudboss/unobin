@@ -15,7 +15,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	goruntime "runtime"
+	"slices"
 	"strings"
+	"unicode"
+
+	"golang.org/x/mod/modfile"
 
 	"github.com/cloudboss/unobin/pkg/check"
 	"github.com/cloudboss/unobin/pkg/codegen"
@@ -388,16 +392,11 @@ func run(opts Options, resultOut **Result) error {
 	// never reaches it and an unreplaced one is refused.
 	resolver = &unobinImportGuard{wrapped: resolver}
 	resolver = WrapProjectLockSources(resolver, projectLock)
-	for prefix, local := range opts.ReplaceGoModules {
-		resolver = &replaceResolver{
-			replacements: []localReplacement{{
-				dep:   deps.Dependency{URL: prefix},
-				local: local,
-			}},
-			wrapped: resolver,
-		}
-	}
 	resolver, err = WrapReplaces(resolver, projectDir, replaceUnobinAbs, replaceMap)
+	if err != nil {
+		return err
+	}
+	resolver, err = wrapGoModuleReplaces(resolver, opts.ReplaceGoModules)
 	if err != nil {
 		return err
 	}
@@ -537,8 +536,10 @@ func run(opts Options, resultOut **Result) error {
 	}
 
 	replaces := codegen.Replaces{}
-	maps.Copy(replaces, opts.ReplaceGoModules)
 	if err := addProjectReplaces(replaces, projectDir, replaceMap, analysis.GoModules); err != nil {
+		return err
+	}
+	if err := mergeGoModuleReplaces(replaces, opts.ReplaceGoModules); err != nil {
 		return err
 	}
 	if replaceUnobinAbs != "" {
@@ -643,9 +644,7 @@ func runGoBuild(
 	revision := inputs.Revision
 	result.ContentRevision = revision
 
-	ldflags := fmt.Sprintf(
-		"-X main.factoryVersion=%s -X main.contentRevision=%s -X main.unobinVersion=%s",
-		version, revision, expectedUnobin)
+	ldflags := formatBuildLDFlags(version, revision, expectedUnobin)
 	changes, err = publishCheckedBinary(dir, binaryName, func(staged string) error {
 		build := exec.Command(
 			goBin, "build", "-buildvcs=false", "-ldflags", ldflags, "-o", staged, ".")
@@ -669,6 +668,28 @@ func runGoBuild(
 		),
 	})
 	return result, nil
+}
+
+func formatBuildLDFlags(version, revision, unobinVersion string) string {
+	return fmt.Sprintf("-X %s -X %s -X %s",
+		quoteLDFlagArg("main.factoryVersion="+version),
+		quoteLDFlagArg("main.contentRevision="+revision),
+		quoteLDFlagArg("main.unobinVersion="+unobinVersion),
+	)
+}
+
+func quoteLDFlagArg(s string) string {
+	needsQuote := s == ""
+	for _, r := range s {
+		if unicode.IsSpace(r) || r == '\'' || r == '"' || r == '\\' {
+			needsQuote = true
+			break
+		}
+	}
+	if !needsQuote {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'"'"'`) + "'"
 }
 
 // ProjectLockVersions reads dependency project-lock from dir and returns each repository's
@@ -1048,6 +1069,38 @@ func WrapReplaces(
 	return resolver, nil
 }
 
+func wrapGoModuleReplaces(
+	resolver resolve.Resolver,
+	replaceGoModules map[string]string,
+) (resolve.Resolver, error) {
+	if len(replaceGoModules) == 0 {
+		return resolver, nil
+	}
+	replacements := make([]localReplacement, 0, len(replaceGoModules))
+	for _, prefix := range slices.Sorted(maps.Keys(replaceGoModules)) {
+		abs, err := filepath.Abs(replaceGoModules[prefix])
+		if err != nil {
+			return nil, err
+		}
+		replacements = append(replacements, localReplacement{
+			dep:   deps.Dependency{URL: prefix},
+			local: abs,
+		})
+	}
+	return &replaceResolver{replacements: replacements, wrapped: resolver}, nil
+}
+
+func mergeGoModuleReplaces(replaces codegen.Replaces, replaceGoModules map[string]string) error {
+	for _, modulePath := range slices.Sorted(maps.Keys(replaceGoModules)) {
+		abs, err := filepath.Abs(replaceGoModules[modulePath])
+		if err != nil {
+			return err
+		}
+		replaces[modulePath] = abs
+	}
+	return nil
+}
+
 func projectRoot(dir string) (string, error) {
 	root, err := deps.FindProjectDir(dir)
 	if err == nil {
@@ -1137,12 +1190,20 @@ func addProjectReplaces(
 		if err != nil {
 			return err
 		}
-		if suffix != "" {
+		if suffix != "" && modulePathAtDir(abs) != modulePath {
 			abs = filepath.Join(abs, filepath.FromSlash(suffix))
 		}
 		replaces[modulePath] = abs
 	}
 	return nil
+}
+
+func modulePathAtDir(dir string) string {
+	data, err := os.ReadFile(filepath.Join(dir, "go.mod"))
+	if err != nil {
+		return ""
+	}
+	return modfile.ModulePath(data)
 }
 
 func bestGoReplacement(

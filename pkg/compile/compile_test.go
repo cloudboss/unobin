@@ -288,3 +288,85 @@ func TestAddProjectReplacesUsesResolvedGoPath(t *testing.T) {
 		filepath.Join(library, "subpkg"),
 		replaces["example.com/repo/library-c/subpkg"])
 }
+
+func TestAddProjectReplacesHandlesRootV2Module(t *testing.T) {
+	root := t.TempDir()
+	rootV2 := filepath.Join(root, "lib-root-v2")
+	subV2 := filepath.Join(root, "lib-sub-v2")
+	require.NoError(t, os.MkdirAll(rootV2, 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(subV2, "v2"), 0o755))
+	require.NoError(t, os.WriteFile(
+		filepath.Join(rootV2, "go.mod"),
+		[]byte("module example.com/rootlib/v2\n\ngo 1.26\n"), 0o644,
+	))
+	require.NoError(t, os.WriteFile(
+		filepath.Join(subV2, "go.mod"),
+		[]byte("module example.com/sublib\n\ngo 1.26\n"), 0o644,
+	))
+	require.NoError(t, os.WriteFile(
+		filepath.Join(subV2, "v2", "go.mod"),
+		[]byte("module example.com/sublib/v2\n\ngo 1.26\n"), 0o644,
+	))
+
+	replaces := map[string]string{}
+	err := addProjectReplaces(replaces, root, map[deps.Dependency]string{
+		{URL: "example.com/rootlib"}: "./lib-root-v2",
+		{URL: "example.com/sublib"}:  "./lib-sub-v2",
+	}, map[string]string{
+		"example.com/rootlib/v2": "v2.0.0",
+		"example.com/sublib/v2":  "v2.0.0",
+	})
+	require.NoError(t, err)
+	require.Equal(t, rootV2, replaces["example.com/rootlib/v2"])
+	require.Equal(t, filepath.Join(subV2, "v2"), replaces["example.com/sublib/v2"])
+}
+
+func TestGoModuleReplacesOverrideProjectAndNormalizePaths(t *testing.T) {
+	root := t.TempDir()
+	projDir := filepath.Join(root, "proj-lib")
+	cliDir := filepath.Join(root, "cli-lib")
+	subDir := filepath.Join(root, "cli-sub")
+	for _, dir := range []string{projDir, cliDir, subDir} {
+		require.NoError(t, os.MkdirAll(dir, 0o755))
+		require.NoError(t, os.WriteFile(
+			filepath.Join(dir, "go.mod"),
+			[]byte("module example.com/lib\n\ngo 1.26\n"), 0o644,
+		))
+	}
+
+	cwd, err := os.Getwd()
+	require.NoError(t, err)
+	relCLI, err := filepath.Rel(cwd, cliDir)
+	require.NoError(t, err)
+
+	base, err := WrapReplaces(failingResolver{}, root, "", map[deps.Dependency]string{
+		{URL: "example.com/lib"}: "./proj-lib",
+	})
+	require.NoError(t, err)
+
+	wrapped, err := wrapGoModuleReplaces(base, map[string]string{
+		"example.com/lib":     relCLI,
+		"example.com/lib/sub": subDir,
+	})
+	require.NoError(t, err)
+
+	src, err := wrapped.Resolve(&resolve.RemoteImport{URL: "example.com/lib"})
+	require.NoError(t, err)
+	require.Equal(t, cliDir, src.Path)
+
+	replaces := map[string]string{}
+	require.NoError(t, addProjectReplaces(replaces, root, map[deps.Dependency]string{
+		{URL: "example.com/lib"}: "./proj-lib",
+	}, map[string]string{"example.com/lib": "v1.0.0"}))
+	require.NoError(t, mergeGoModuleReplaces(replaces, map[string]string{
+		"example.com/lib": relCLI,
+	}))
+	require.Equal(t, cliDir, replaces["example.com/lib"])
+}
+
+func TestFormatBuildLDFlagsQuotesSpecialValues(t *testing.T) {
+	got := formatBuildLDFlags("1.0.0 dev's", "rev 123", "v0.9.0")
+	require.Contains(t, got, `-X 'main.factoryVersion=1.0.0 dev'"'"'s'`)
+	require.Contains(t, got, `-X 'main.contentRevision=rev 123'`)
+	require.Contains(t, got, `-X main.unobinVersion=v0.9.0`)
+}
