@@ -13,9 +13,9 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var (
-	fmtCfg = &fmtConfig{}
-	FmtCmd = &cobra.Command{
+func NewFmtCmd() *cobra.Command {
+	cfg := &fmtConfig{}
+	cmd := &cobra.Command{
 		Use:   "fmt [paths...]",
 		Short: "Format .ub source files",
 		Long: `Reformat one or more .ub files in canonical form.
@@ -37,27 +37,25 @@ Examples:
   unobin fmt -l .
 `,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runFmt(cmd, args, fmtCfg)
+			return runFmt(cmd, args, cfg)
 		},
 	}
-)
+	cmd.Flags().BoolVarP(&cfg.write, "write", "w", false,
+		"Write the formatted output back to the source file.")
+	cmd.Flags().BoolVarP(&cfg.list, "list", "l", false,
+		"Print paths whose formatted output differs from their contents.")
+	cmd.Flags().IntVar(&cfg.maxLineLength, "max-line-length", lang.DefaultMaxColumn,
+		"Target line width for formatted output.")
+	cmd.Flags().BoolVar(&cfg.wrapStrings, "wrap-strings", false,
+		"Rewrite overflowing single-quoted strings as folded or joined triple-quoted form.")
+	return cmd
+}
 
 type fmtConfig struct {
 	write         bool
 	list          bool
 	maxLineLength int
 	wrapStrings   bool
-}
-
-func init() {
-	FmtCmd.Flags().BoolVarP(&fmtCfg.write, "write", "w", false,
-		"Write the formatted output back to the source file.")
-	FmtCmd.Flags().BoolVarP(&fmtCfg.list, "list", "l", false,
-		"Print paths whose formatted output differs from their contents.")
-	FmtCmd.Flags().IntVar(&fmtCfg.maxLineLength, "max-line-length", lang.DefaultMaxColumn,
-		"Target line width for formatted output.")
-	FmtCmd.Flags().BoolVar(&fmtCfg.wrapStrings, "wrap-strings", false,
-		"Rewrite overflowing single-quoted strings as folded or joined triple-quoted form.")
 }
 
 func runFmt(cmd *cobra.Command, args []string, cfg *fmtConfig) error {

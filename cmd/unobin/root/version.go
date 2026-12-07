@@ -14,14 +14,16 @@ import (
 // Version is the build time version string. Set via -ldflags.
 var Version = "dev"
 
-var (
-	VersionCmd = &cobra.Command{
+func NewVersionCmd() *cobra.Command {
+	cmd := &cobra.Command{
 		Use:   "version",
 		Short: "Print the unobin version",
 		Args:  cobra.NoArgs,
 		RunE:  runVersion,
 	}
-)
+	cmd.Flags().String("format", "text", cmdout.FormatHelp())
+	return cmd
+}
 
 type versionResult struct {
 	Kind          string                  `json:"kind"           ub:"kind"`
@@ -33,7 +35,6 @@ type versionResult struct {
 
 func init() {
 	cmdconfig.CLIVersion = cliVersion
-	VersionCmd.Flags().String("format", "text", cmdout.FormatHelp())
 }
 
 func runVersion(cmd *cobra.Command, _ []string) error {

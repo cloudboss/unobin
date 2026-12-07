@@ -10,25 +10,30 @@ import (
 	"github.com/cloudboss/unobin/pkg/lsp"
 )
 
-var lspTracePath string
-var lspLogPath string
-
-// LSPCmd runs the Unobin language server.
-var LSPCmd = &cobra.Command{
-	Use:   "lsp",
-	Short: "Run the Unobin language server over stdio",
-	Args:  cobra.NoArgs,
-	RunE:  runLSP,
+type lspConfig struct {
+	tracePath string
+	logPath   string
 }
 
-func init() {
-	LSPCmd.Flags().StringVar(&lspTracePath, "trace", "", "write JSON-RPC trace log")
-	LSPCmd.Flags().StringVar(&lspLogPath, "log", "", "write server log")
+// NewLSPCmd returns a command that runs the Unobin language server.
+func NewLSPCmd() *cobra.Command {
+	cfg := &lspConfig{}
+	cmd := &cobra.Command{
+		Use:   "lsp",
+		Short: "Run the Unobin language server over stdio",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runLSP(cmd, cfg)
+		},
+	}
+	cmd.Flags().StringVar(&cfg.tracePath, "trace", "", "write JSON-RPC trace log")
+	cmd.Flags().StringVar(&cfg.logPath, "log", "", "write server log")
+	return cmd
 }
 
-func runLSP(cmd *cobra.Command, _ []string) (err error) {
+func runLSP(cmd *cobra.Command, cfg *lspConfig) (err error) {
 	options := lsp.Options{Version: cliVersion()}
-	traceFile, err := openLSPOutput(lspTracePath, "--trace")
+	traceFile, err := openLSPOutput(cfg.tracePath, "--trace")
 	if err != nil {
 		return err
 	}
@@ -40,7 +45,7 @@ func runLSP(cmd *cobra.Command, _ []string) (err error) {
 		}()
 		options.Trace = traceFile
 	}
-	logFile, err := openLSPOutput(lspLogPath, "--log")
+	logFile, err := openLSPOutput(cfg.logPath, "--log")
 	if err != nil {
 		return err
 	}

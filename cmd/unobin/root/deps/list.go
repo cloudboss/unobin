@@ -11,17 +11,20 @@ import (
 	"github.com/cloudboss/unobin/pkg/project"
 )
 
-var (
-	listCfg = &listConfig{}
-	ListCmd = &cobra.Command{
+func NewListCmd() *cobra.Command {
+	cfg := &listConfig{}
+	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List the project-lock dependencies",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runList(cmd, listCfg)
+			return runList(cmd, cfg)
 		},
 	}
-)
+	cmd.Flags().String("format", "text", cmdout.FormatHelp())
+	cmd.Flags().StringVarP(&cfg.stackPath, "path", "p", ".", cmdconfig.DependencyPathHelp)
+	return cmd
+}
 
 type listConfig struct {
 	stackPath string
@@ -32,11 +35,6 @@ type listResult struct {
 	FormatVersion int                       `json:"format-version" ub:"format-version"`
 	Dependencies  []project.DependencyEntry `json:"dependencies"   ub:"dependencies"`
 	Diagnostics   []diagnostic.Diagnostic   `json:"diagnostics"    ub:"diagnostics"`
-}
-
-func init() {
-	ListCmd.Flags().String("format", "text", cmdout.FormatHelp())
-	ListCmd.Flags().StringVarP(&listCfg.stackPath, "path", "p", ".", cmdconfig.DependencyPathHelp)
 }
 
 func runList(cmd *cobra.Command, cfg *listConfig) error {

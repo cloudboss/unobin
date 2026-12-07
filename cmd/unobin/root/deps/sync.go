@@ -12,17 +12,22 @@ import (
 	"github.com/cloudboss/unobin/pkg/project"
 )
 
-var (
-	syncCfg = &syncConfig{}
-	SyncCmd = &cobra.Command{
+func NewSyncCmd() *cobra.Command {
+	cfg := &syncConfig{}
+	cmd := &cobra.Command{
 		Use:   "sync",
 		Short: "Reconcile the project and project-lock with the imports",
 		Args:  cobra.ExactArgs(0),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runSync(cmd, syncCfg)
+			return runSync(cmd, cfg)
 		},
 	}
-)
+	cmd.Flags().String("format", "text", cmdout.FormatHelp())
+	cmd.Flags().StringVarP(&cfg.stackPath, "path", "p", ".", cmdconfig.DependencyPathHelp)
+	cmd.Flags().StringVar(
+		&cfg.replaceUnobin, "replace-unobin", "", cmdconfig.DependencyReplacementHelp)
+	return cmd
+}
 
 type syncConfig struct {
 	stackPath     string
@@ -39,13 +44,6 @@ type syncResult struct {
 	Selected      int                     `json:"selected"       ub:"selected"`
 	Files         []filechange.Change     `json:"files"          ub:"files"`
 	Diagnostics   []diagnostic.Diagnostic `json:"diagnostics"    ub:"diagnostics"`
-}
-
-func init() {
-	SyncCmd.Flags().String("format", "text", cmdout.FormatHelp())
-	SyncCmd.Flags().StringVarP(&syncCfg.stackPath, "path", "p", ".", cmdconfig.DependencyPathHelp)
-	SyncCmd.Flags().StringVar(
-		&syncCfg.replaceUnobin, "replace-unobin", "", cmdconfig.DependencyReplacementHelp)
 }
 
 func runSync(cmd *cobra.Command, cfg *syncConfig) error {

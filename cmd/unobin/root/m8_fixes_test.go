@@ -48,5 +48,6 @@ func TestCompleteUTF8PrefixPreservesTextAfterMidStreamInvalidByte(t *testing.T) 
 }
 
 func TestLSPCmdRejectsExtraArgs(t *testing.T) {
-	require.Error(t, LSPCmd.Args(LSPCmd, []string{"extra"}))
+	cmd := NewLSPCmd()
+	require.Error(t, cmd.Args(cmd, []string{"extra"}))
 }

@@ -15,9 +15,13 @@ import (
 	"github.com/cloudboss/unobin/pkg/gogen/tf"
 )
 
-var (
-	golibraryCfg = &golibraryConfig{}
-	GolibraryCmd = &cobra.Command{
+var newGoLibraryAdapter = func(cfg *golibraryConfig) gogen.SchemaAdapter {
+	return tf.NewAdapter(&tf.CLIFetcher{}, cfg.provider, cfg.providerVersion)
+}
+
+func NewGolibraryCmd() *cobra.Command {
+	cfg := &golibraryConfig{}
+	cmd := &cobra.Command{
 		Use:   "golibrary",
 		Short: "Generate a Go library skeleton from a TF provider schema",
 		Args:  cobra.NoArgs,
@@ -31,13 +35,25 @@ var (
 			"--go-module-path example.com/libraries/aws",
 
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runGenerate(cmd, golibraryCfg)
+			return runGenerate(cmd, cfg)
 		},
 	}
-	newGoLibraryAdapter = func(cfg *golibraryConfig) gogen.SchemaAdapter {
-		return tf.NewAdapter(&tf.CLIFetcher{}, cfg.provider, cfg.providerVersion)
-	}
-)
+	cmd.Flags().String("format", "text", cmdout.FormatHelp())
+	cmd.Flags().StringVar(&cfg.from, "from", "tf",
+		"Schema source")
+	cmd.Flags().StringVar(&cfg.provider, "provider", "",
+		"Terraform provider source (e.g., hashicorp/aws, ansible/ansible)")
+	cmd.Flags().StringVar(&cfg.providerVersion, "provider-version", "",
+		"Terraform provider version constraint (e.g., \"~> 5.0\")")
+	cmd.Flags().StringVarP(&cfg.output, "output", "o", "",
+		"Output directory for the generated Go library")
+	cmd.Flags().StringVar(&cfg.goModulePath, "go-module-path", "",
+		"Go module path for go.mod (e.g., example.com/libraries/aws)")
+	cmd.Flags().StringVar(&cfg.replaceUnobin, "replace-unobin", "",
+		"Local path to substitute for github.com/cloudboss/unobin via a go.mod replace directive")
+	_ = cmd.MarkFlagRequired("go-module-path")
+	return cmd
+}
 
 // SetGoLibraryAdapterForTest replaces schema adapter construction and returns a restore function.
 func SetGoLibraryAdapterForTest(
@@ -57,24 +73,6 @@ type golibraryConfig struct {
 	output          string
 	goModulePath    string
 	replaceUnobin   string
-}
-
-func init() {
-	GolibraryCmd.Flags().String("format", "text", cmdout.FormatHelp())
-	GolibraryCmd.Flags().StringVar(&golibraryCfg.from, "from", "tf",
-		"Schema source")
-	GolibraryCmd.Flags().StringVar(&golibraryCfg.provider, "provider", "",
-		"Terraform provider source (e.g., hashicorp/aws, ansible/ansible)")
-	GolibraryCmd.Flags().StringVar(&golibraryCfg.providerVersion, "provider-version", "",
-		"Terraform provider version constraint (e.g., \"~> 5.0\")")
-	GolibraryCmd.Flags().StringVarP(&golibraryCfg.output, "output", "o", "",
-		"Output directory for the generated Go library")
-	GolibraryCmd.Flags().StringVar(&golibraryCfg.goModulePath, "go-module-path", "",
-		"Go module path for go.mod (e.g., example.com/libraries/aws)")
-	GolibraryCmd.Flags().StringVar(&golibraryCfg.replaceUnobin, "replace-unobin", "",
-		"Local path to substitute for github.com/cloudboss/unobin via a go.mod replace directive")
-
-	_ = GolibraryCmd.MarkFlagRequired("go-module-path")
 }
 
 func runGenerate(cmd *cobra.Command, cfg *golibraryConfig) error {

@@ -70,12 +70,11 @@ func runLSPCommandWithInput(
 	args ...string,
 ) (string, error) {
 	t.Helper()
-	resetFlags(LSPCmd)
 	root := &cobra.Command{
 		Use:          "unobin",
 		SilenceUsage: true,
 	}
-	root.AddCommand(LSPCmd)
+	root.AddCommand(NewLSPCmd())
 	out := &bytes.Buffer{}
 	root.SetIn(input)
 	root.SetOut(out)

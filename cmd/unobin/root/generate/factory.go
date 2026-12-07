@@ -12,9 +12,9 @@ import (
 	"github.com/cloudboss/unobin/pkg/filechange"
 )
 
-var (
-	factoryCfg = &factoryConfig{}
-	FactoryCmd = &cobra.Command{
+func NewFactoryCmd() *cobra.Command {
+	cfg := &factoryConfig{}
+	cmd := &cobra.Command{
 		Use:   "factory",
 		Short: "Scaffold a new factory",
 		Args:  cobra.NoArgs,
@@ -29,24 +29,21 @@ Examples:
   unobin generate factory -o ./my-factory`,
 
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runFactory(cmd, factoryCfg)
+			return runFactory(cmd, cfg)
 		},
 	}
-)
+	cmd.Flags().String("format", "text", cmdout.FormatHelp())
+	cmd.Flags().StringVarP(&cfg.output, "output", "o", "",
+		"Output directory for the generated factory")
+	cmd.Flags().BoolVar(&cfg.force, "force", false,
+		"Overwrite files if the output directory already exists")
+	_ = cmd.MarkFlagRequired("output")
+	return cmd
+}
 
 type factoryConfig struct {
 	output string
 	force  bool
-}
-
-func init() {
-	FactoryCmd.Flags().String("format", "text", cmdout.FormatHelp())
-	FactoryCmd.Flags().StringVarP(&factoryCfg.output, "output", "o", "",
-		"Output directory for the generated factory")
-	FactoryCmd.Flags().BoolVar(&factoryCfg.force, "force", false,
-		"Overwrite files if the output directory already exists")
-
-	_ = FactoryCmd.MarkFlagRequired("output")
 }
 
 func runFactory(cmd *cobra.Command, cfg *factoryConfig) error {

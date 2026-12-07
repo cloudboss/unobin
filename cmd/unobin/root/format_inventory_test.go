@@ -59,18 +59,7 @@ func TestDeveloperFormatInventoryGolden(t *testing.T) {
 }
 
 func developerInventoryRoot() *cobra.Command {
-	root := &cobra.Command{Use: "unobin"}
-	root.AddCommand(
-		VersionCmd,
-		CheckCmd,
-		CompileCmd,
-		DepsCmd,
-		GenerateCmd,
-		PrintGraphCmd,
-		FmtCmd,
-		LSPCmd,
-	)
-	return root
+	return NewRootCmd()
 }
 
 func findInventoryCommand(t *testing.T, root *cobra.Command, path string) *cobra.Command {

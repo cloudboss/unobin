@@ -15,12 +15,11 @@ import (
 
 func runFmtCommand(t *testing.T, stdin io.Reader, args ...string) (string, error) {
 	t.Helper()
-	resetFlags(FmtCmd)
 	root := &cobra.Command{
 		Use:          "unobin",
 		SilenceUsage: true,
 	}
-	root.AddCommand(FmtCmd)
+	root.AddCommand(NewFmtCmd())
 	out := &bytes.Buffer{}
 	root.SetOut(out)
 	root.SetErr(out)

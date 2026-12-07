@@ -7,28 +7,19 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
-	"github.com/spf13/pflag"
 	"github.com/stretchr/testify/require"
 )
 
 func runUblibraryCmd(t *testing.T, args ...string) (string, error) {
 	t.Helper()
-	resetFlags(UblibraryCmd)
 	root := &cobra.Command{Use: "unobin", SilenceUsage: true}
-	root.AddCommand(UblibraryCmd)
+	root.AddCommand(NewUblibraryCmd())
 	out := &bytes.Buffer{}
 	root.SetOut(out)
 	root.SetErr(out)
 	root.SetArgs(append([]string{"ublibrary"}, args...))
 	err := root.Execute()
 	return out.String(), err
-}
-
-func resetFlags(cmd *cobra.Command) {
-	cmd.Flags().VisitAll(func(f *pflag.Flag) {
-		_ = f.Value.Set(f.DefValue)
-		f.Changed = false
-	})
 }
 
 func TestUblibraryRefusesReservedTypeName(t *testing.T) {

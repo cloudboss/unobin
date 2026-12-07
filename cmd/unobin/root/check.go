@@ -15,17 +15,23 @@ import (
 	projectpkg "github.com/cloudboss/unobin/pkg/project"
 )
 
-var (
-	checkCfg = &checkConfig{}
-	CheckCmd = &cobra.Command{
+func NewCheckCmd() *cobra.Command {
+	cfg := &checkConfig{}
+	cmd := &cobra.Command{
 		Use:   "check",
 		Short: "Check Unobin source without compiling it",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runCheck(cmd, checkCfg)
+			return runCheck(cmd, cfg)
 		},
 	}
-)
+	cmd.Flags().String("format", "text", cmdout.FormatHelp())
+	cmd.Flags().StringVarP(&cfg.path, "path", "p", ".",
+		"Path to a Unobin source file or directory.")
+	cmd.Flags().StringVar(&cfg.replaceUnobin, "replace-unobin", "",
+		"Local path to substitute for github.com/cloudboss/unobin so schema checks read it.")
+	return cmd
+}
 
 type checkConfig struct {
 	path          string
@@ -47,14 +53,6 @@ type checkResult struct {
 }
 
 var errCheckNegative = errors.New("check found errors")
-
-func init() {
-	CheckCmd.Flags().String("format", "text", cmdout.FormatHelp())
-	CheckCmd.Flags().StringVarP(&checkCfg.path, "path", "p", ".",
-		"Path to a Unobin source file or directory.")
-	CheckCmd.Flags().StringVar(&checkCfg.replaceUnobin, "replace-unobin", "",
-		"Local path to substitute for github.com/cloudboss/unobin so schema checks read it.")
-}
 
 func runCheck(cmd *cobra.Command, cfg *checkConfig) error {
 	formatValue, err := cmd.Flags().GetString("format")

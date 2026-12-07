@@ -11,9 +11,9 @@ import (
 	"github.com/cloudboss/unobin/pkg/filechange"
 )
 
-var (
-	ublibraryCfg = &ublibraryConfig{}
-	UblibraryCmd = &cobra.Command{
+func NewUblibraryCmd() *cobra.Command {
+	cfg := &ublibraryConfig{}
+	cmd := &cobra.Command{
 		Use:   "ublibrary",
 		Short: "Scaffold a new UB library",
 		Args:  cobra.NoArgs,
@@ -28,27 +28,24 @@ Examples:
   unobin generate ublibrary -o ./greeter --type greeting`,
 
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runUblibrary(cmd, ublibraryCfg)
+			return runUblibrary(cmd, cfg)
 		},
 	}
-)
+	cmd.Flags().String("format", "text", cmdout.FormatHelp())
+	cmd.Flags().StringVarP(&cfg.output, "output", "o", "",
+		"Output directory for the generated library")
+	cmd.Flags().StringVar(&cfg.typeName, "type", "example",
+		"Name of the initial composite type to export")
+	cmd.Flags().BoolVar(&cfg.force, "force", false,
+		"Overwrite files if the output directory already exists")
+	_ = cmd.MarkFlagRequired("output")
+	return cmd
+}
 
 type ublibraryConfig struct {
 	output   string
 	typeName string
 	force    bool
-}
-
-func init() {
-	UblibraryCmd.Flags().String("format", "text", cmdout.FormatHelp())
-	UblibraryCmd.Flags().StringVarP(&ublibraryCfg.output, "output", "o", "",
-		"Output directory for the generated library")
-	UblibraryCmd.Flags().StringVar(&ublibraryCfg.typeName, "type", "example",
-		"Name of the initial composite type to export")
-	UblibraryCmd.Flags().BoolVar(&ublibraryCfg.force, "force", false,
-		"Overwrite files if the output directory already exists")
-
-	_ = UblibraryCmd.MarkFlagRequired("output")
 }
 
 func runUblibrary(cmd *cobra.Command, cfg *ublibraryConfig) error {

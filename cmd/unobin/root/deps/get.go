@@ -12,17 +12,22 @@ import (
 	"github.com/cloudboss/unobin/pkg/project"
 )
 
-var (
-	getCfg = &getConfig{}
-	GetCmd = &cobra.Command{
+func NewGetCmd() *cobra.Command {
+	cfg := &getConfig{}
+	cmd := &cobra.Command{
 		Use:   "get <dependency>[@version]",
 		Short: "Add or update a dependency floor and re-pin",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runGet(cmd, getCfg, args[0])
+			return runGet(cmd, cfg, args[0])
 		},
 	}
-)
+	cmd.Flags().String("format", "text", cmdout.FormatHelp())
+	cmd.Flags().StringVarP(&cfg.stackPath, "path", "p", ".", cmdconfig.DependencyPathHelp)
+	cmd.Flags().StringVar(
+		&cfg.replaceUnobin, "replace-unobin", "", cmdconfig.DependencyReplacementHelp)
+	return cmd
+}
 
 type getConfig struct {
 	stackPath     string
@@ -43,13 +48,6 @@ type getResult struct {
 	Diagnostics   []diagnostic.Diagnostic `json:"diagnostics"    ub:"diagnostics"`
 
 	SelectedVersion string `json:"selected-version,omitempty" ub:"selected-version,omitempty"`
-}
-
-func init() {
-	GetCmd.Flags().String("format", "text", cmdout.FormatHelp())
-	GetCmd.Flags().StringVarP(&getCfg.stackPath, "path", "p", ".", cmdconfig.DependencyPathHelp)
-	GetCmd.Flags().StringVar(
-		&getCfg.replaceUnobin, "replace-unobin", "", cmdconfig.DependencyReplacementHelp)
 }
 
 func runGet(cmd *cobra.Command, cfg *getConfig, arg string) error {

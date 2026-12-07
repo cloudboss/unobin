@@ -13,7 +13,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	cmddeps "github.com/cloudboss/unobin/cmd/unobin/root/deps"
 	"github.com/cloudboss/unobin/internal/cmdconfig"
 	"github.com/cloudboss/unobin/internal/cmdout"
 	"github.com/cloudboss/unobin/internal/ubtest"
@@ -70,10 +69,7 @@ func TestDependencyCommandsReportEffectiveSources(t *testing.T) {
 				t.Cleanup(cmdconfig.SetDepsListTagsForTest(func(string) ([]string, error) {
 					return []string{"v0.1.0"}, nil
 				}))
-				resetFlags(cmddeps.GetCmd)
-				resetFlags(cmddeps.SyncCmd)
-				command := &cobra.Command{Use: "unobin", SilenceUsage: true, SilenceErrors: true}
-				command.AddCommand(DepsCmd)
+				command := NewRootCmd()
 				var stdout, stderr bytes.Buffer
 				command.SetOut(&stdout)
 				command.SetErr(&stderr)

@@ -11,8 +11,8 @@ import (
 	"github.com/cloudboss/unobin/pkg/project"
 )
 
-var (
-	CleanCmd = &cobra.Command{
+func NewCleanCmd() *cobra.Command {
+	cmd := &cobra.Command{
 		Use:   "clean",
 		Short: "Remove the cached dependency sources",
 		Args:  cobra.NoArgs,
@@ -20,17 +20,15 @@ var (
 			return runClean(cmd)
 		},
 	}
-)
+	cmd.Flags().String("format", "text", cmdout.FormatHelp())
+	return cmd
+}
 
 type cleanResult struct {
 	Kind          string                  `json:"kind"           ub:"kind"`
 	FormatVersion int                     `json:"format-version" ub:"format-version"`
 	Removed       bool                    `json:"removed"        ub:"removed"`
 	Diagnostics   []diagnostic.Diagnostic `json:"diagnostics"    ub:"diagnostics"`
-}
-
-func init() {
-	CleanCmd.Flags().String("format", "text", cmdout.FormatHelp())
 }
 
 func runClean(cmd *cobra.Command) error {

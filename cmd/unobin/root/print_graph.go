@@ -12,9 +12,9 @@ import (
 	projectpkg "github.com/cloudboss/unobin/pkg/project"
 )
 
-var (
-	printGraphCfg = &printGraphConfig{}
-	PrintGraphCmd = &cobra.Command{
+func NewPrintGraphCmd() *cobra.Command {
+	cfg := &printGraphConfig{}
+	cmd := &cobra.Command{
 		Use:   "print-graph",
 		Short: "Print a factory's dependency graph without compiling it",
 		Args:  cobra.NoArgs,
@@ -30,25 +30,23 @@ Examples:
   unobin print-graph -p factory.ub --format dot | dot -Tsvg > graph.svg`,
 
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runPrintGraph(cmd, printGraphCfg)
+			return runPrintGraph(cmd, cfg)
 		},
 	}
-)
+	cmd.Flags().StringVarP(&cfg.stackPath, "path", "p", ".",
+		"Path to the factory source file or directory.")
+	cmd.Flags().StringVar(&cfg.format, "format", "text",
+		"Output format: text, json, unobin, dot.")
+	cmd.Flags().StringVar(&cfg.replaceUnobin, "replace-unobin", "",
+		"Local path to substitute for github.com/cloudboss/unobin so the "+
+			"resolver reads from a working tree.")
+	return cmd
+}
 
 type printGraphConfig struct {
 	stackPath     string
 	format        string
 	replaceUnobin string
-}
-
-func init() {
-	PrintGraphCmd.Flags().StringVarP(&printGraphCfg.stackPath, "path", "p", ".",
-		"Path to the factory source file or directory.")
-	PrintGraphCmd.Flags().StringVar(&printGraphCfg.format, "format", "text",
-		"Output format: text, json, unobin, dot.")
-	PrintGraphCmd.Flags().StringVar(&printGraphCfg.replaceUnobin, "replace-unobin", "",
-		"Local path to substitute for github.com/cloudboss/unobin so the "+
-			"resolver reads from a working tree.")
 }
 
 func runPrintGraph(cmd *cobra.Command, cfg *printGraphConfig) error {

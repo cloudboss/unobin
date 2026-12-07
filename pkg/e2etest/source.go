@@ -13,9 +13,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/spf13/cobra"
-	"github.com/spf13/pflag"
-
 	cmdroot "github.com/cloudboss/unobin/cmd/unobin/root"
 	cmdgenerate "github.com/cloudboss/unobin/cmd/unobin/root/generate"
 	"github.com/cloudboss/unobin/internal/cmdconfig"
@@ -408,7 +405,7 @@ func runRootCommand(ctx context.Context, workspace string, cmd Command) (Command
 	if err != nil {
 		return CommandResult{}, err
 	}
-	root := newSourceRootCommand()
+	root := cmdroot.NewRootCmd()
 	root.SetContext(ctx)
 	root.SetArgs(cmd.Args)
 	var stdout bytes.Buffer
@@ -432,52 +429,6 @@ func runRootCommand(ctx context.Context, workspace string, cmd Command) (Command
 		result.ExitCode = 1
 	}
 	return result, nil
-}
-
-func newSourceRootCommand() *cobra.Command {
-	resetSourceCommand(cmdroot.VersionCmd)
-	resetSourceCommand(cmdroot.CheckCmd)
-	resetSourceCommand(cmdroot.CompileCmd)
-	resetSourceCommand(cmdroot.GenerateCmd)
-	resetSourceCommand(cmdroot.FmtCmd)
-	resetSourceCommand(cmdroot.PrintGraphCmd)
-	resetSourceCommand(cmdroot.DepsCmd)
-	resetSourceCommand(cmdroot.LSPCmd)
-	root := &cobra.Command{
-		Use:           "unobin",
-		SilenceUsage:  true,
-		SilenceErrors: true,
-	}
-	root.AddCommand(
-		cmdroot.VersionCmd,
-		cmdroot.CheckCmd,
-		cmdroot.CompileCmd,
-		cmdroot.GenerateCmd,
-		cmdroot.FmtCmd,
-		cmdroot.PrintGraphCmd,
-		cmdroot.DepsCmd,
-		cmdroot.LSPCmd,
-	)
-	return root
-}
-
-func resetSourceCommand(cmd *cobra.Command) {
-	resetFlagSet(cmd.Flags())
-	resetFlagSet(cmd.PersistentFlags())
-	for _, child := range cmd.Commands() {
-		resetSourceCommand(child)
-	}
-}
-
-func resetFlagSet(flags *pflag.FlagSet) {
-	flags.VisitAll(func(f *pflag.Flag) {
-		if sv, ok := f.Value.(pflag.SliceValue); ok {
-			_ = sv.Replace(nil)
-		} else {
-			_ = f.Value.Set(f.DefValue)
-		}
-		f.Changed = false
-	})
 }
 
 func chdir(dir string) (func(), error) {

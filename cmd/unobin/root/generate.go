@@ -6,13 +6,15 @@ import (
 	"github.com/cloudboss/unobin/cmd/unobin/root/generate"
 )
 
-var GenerateCmd = &cobra.Command{
-	Use:   "generate",
-	Short: "Generate code and scaffold libraries",
-}
-
-func init() {
-	GenerateCmd.AddCommand(generate.GolibraryCmd)
-	GenerateCmd.AddCommand(generate.FactoryCmd)
-	GenerateCmd.AddCommand(generate.UblibraryCmd)
+func NewGenerateCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "generate",
+		Short: "Generate code and scaffold libraries",
+	}
+	cmd.AddCommand(
+		generate.NewGolibraryCmd(),
+		generate.NewFactoryCmd(),
+		generate.NewUblibraryCmd(),
+	)
+	return cmd
 }

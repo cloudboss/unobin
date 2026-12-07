@@ -18,17 +18,42 @@ import (
 	"github.com/cloudboss/unobin/pkg/program"
 )
 
-var (
-	compileCfg = &compileConfig{}
-	CompileCmd = &cobra.Command{
+func NewCompileCmd() *cobra.Command {
+	cfg := &compileConfig{}
+	cmd := &cobra.Command{
 		Use:   "compile",
 		Short: "Generate a factory binary's main.go from factory source",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runCompile(cmd, compileCfg)
+			return runCompile(cmd, cfg)
 		},
 	}
-)
+	cmd.Flags().StringVar(&cfg.profile, "profile", "full",
+		"State and encryption implementations to include: full, local.")
+	cmd.Flags().String("format", "text", cmdout.FormatHelp())
+	cmd.Flags().StringVarP(&cfg.factoryPath, "path", "p", ".",
+		"Path to the factory source file or directory.")
+	cmd.Flags().StringVar(&cfg.version, "version", "v0.0.0",
+		"Release version to stamp into the built binary.")
+	cmd.Flags().StringVar(&cfg.stackName, "name", "",
+		"Stack name. Defaults to the parent directory's basename.")
+	cmd.Flags().StringVar(&cfg.libraryPath, "library-path", "",
+		"Library path identity to embed in the binary. The operator's"+
+			" stack file asserts the same value under factory.pin.library-path"+
+			" and plan, refresh, and validate refuse on mismatch.")
+	cmd.Flags().StringVarP(&cfg.outDir, "out", "o", "",
+		"Directory to write main.go and go.mod into, or `-` to print main.go to stdout.")
+	cmd.Flags().StringVar(&cfg.goVersion, "go-version", compile.GoMajorMinor(),
+		"Go toolchain version to declare in the generated go.mod.")
+	cmd.Flags().StringVar(&cfg.replaceUnobin, "replace-unobin", "",
+		"Local path to substitute for github.com/cloudboss/unobin via a go.mod replace directive.")
+	cmd.Flags().StringArrayVar(&cfg.replaceGoModule, "replace-go-module", nil,
+		"Local replace for a Go module, repeatable. Format: `module-path=local-path`. "+
+			"Both the import resolver and the generated go.mod use the substitution.")
+	cmd.Flags().BoolVar(&cfg.build, "build", false,
+		"After writing the source, run `go build` in the output directory.")
+	return cmd
+}
 
 type compileConfig struct {
 	factoryPath     string
@@ -41,41 +66,6 @@ type compileConfig struct {
 	replaceGoModule []string
 	build           bool
 	profile         string
-}
-
-func init() {
-	CompileCmd.Flags().StringVar(&compileCfg.profile, "profile", "full",
-		"State and encryption implementations to include: full, local.")
-	CompileCmd.Flags().String("format", "text", cmdout.FormatHelp())
-	CompileCmd.Flags().StringVarP(&compileCfg.factoryPath, "path", "p", ".",
-		"Path to the factory source file or directory.")
-
-	CompileCmd.Flags().StringVar(&compileCfg.version, "version", "v0.0.0",
-		"Release version to stamp into the built binary.")
-
-	CompileCmd.Flags().StringVar(&compileCfg.stackName, "name", "",
-		"Stack name. Defaults to the parent directory's basename.")
-
-	CompileCmd.Flags().StringVar(&compileCfg.libraryPath, "library-path", "",
-		"Library path identity to embed in the binary. The operator's"+
-			" stack file asserts the same value under factory.pin.library-path"+
-			" and plan, refresh, and validate refuse on mismatch.")
-
-	CompileCmd.Flags().StringVarP(&compileCfg.outDir, "out", "o", "",
-		"Directory to write main.go and go.mod into, or `-` to print main.go to stdout.")
-
-	CompileCmd.Flags().StringVar(&compileCfg.goVersion, "go-version", compile.GoMajorMinor(),
-		"Go toolchain version to declare in the generated go.mod.")
-
-	CompileCmd.Flags().StringVar(&compileCfg.replaceUnobin, "replace-unobin", "",
-		"Local path to substitute for github.com/cloudboss/unobin via a go.mod replace directive.")
-
-	CompileCmd.Flags().StringArrayVar(&compileCfg.replaceGoModule, "replace-go-module", nil,
-		"Local replace for a Go module, repeatable. Format: `module-path=local-path`. "+
-			"Both the import resolver and the generated go.mod use the substitution.")
-
-	CompileCmd.Flags().BoolVar(&compileCfg.build, "build", false,
-		"After writing the source, run `go build` in the output directory.")
 }
 
 func runCompile(cmd *cobra.Command, cfg *compileConfig) error {

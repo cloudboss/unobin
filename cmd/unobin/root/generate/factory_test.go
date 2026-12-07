@@ -13,9 +13,8 @@ import (
 
 func runFactoryCmd(t *testing.T, args ...string) (string, error) {
 	t.Helper()
-	resetFlags(FactoryCmd)
 	root := &cobra.Command{Use: "unobin", SilenceUsage: true}
-	root.AddCommand(FactoryCmd)
+	root.AddCommand(NewFactoryCmd())
 	out := &bytes.Buffer{}
 	root.SetOut(out)
 	root.SetErr(out)

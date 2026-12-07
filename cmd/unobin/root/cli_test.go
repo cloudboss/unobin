@@ -11,11 +11,8 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/spf13/cobra"
-	"github.com/spf13/pflag"
 	"github.com/stretchr/testify/require"
 
-	cmddeps "github.com/cloudboss/unobin/cmd/unobin/root/deps"
 	"github.com/cloudboss/unobin/internal/cmdconfig"
 	"github.com/cloudboss/unobin/internal/ubtest"
 	"github.com/cloudboss/unobin/pkg/deps"
@@ -64,24 +61,8 @@ func runCommandWithRemotes(t *testing.T, remotes map[string]*resolve.Source,
 	args ...string) (string, error) {
 	t.Helper()
 	stubCompileResolver(t, mergedCommandRemotes(remotes))
-	resetFlags(CheckCmd)
-	resetFlags(CompileCmd)
-	resetFlags(PrintGraphCmd)
-	resetFlags(cmddeps.SyncCmd)
-	resetFlags(cmddeps.ListCmd)
-	resetFlags(cmddeps.VerifyCmd)
-	resetFlags(cmddeps.GetCmd)
-	resetFlags(LSPCmd)
-	root := &cobra.Command{
-		Use:          "unobin",
-		SilenceUsage: true,
-	}
-	root.AddCommand(VersionCmd)
-	root.AddCommand(CheckCmd)
-	root.AddCommand(CompileCmd)
-	root.AddCommand(PrintGraphCmd)
-	root.AddCommand(DepsCmd)
-	root.AddCommand(LSPCmd)
+	root := NewRootCmd()
+	root.SilenceErrors = false
 	out := &bytes.Buffer{}
 	root.SetOut(out)
 	root.SetErr(out)
@@ -151,17 +132,6 @@ func remoteSourceKey(url, subdir, version string) string {
 func cliFixture(t testing.TB, name string) string {
 	t.Helper()
 	return ubtest.ReadValidFixture(t, "testdata/ub/cli", name)
-}
-
-func resetFlags(cmd *cobra.Command) {
-	cmd.Flags().VisitAll(func(f *pflag.Flag) {
-		if sv, ok := f.Value.(pflag.SliceValue); ok {
-			_ = sv.Replace(nil)
-		} else {
-			_ = f.Value.Set(f.DefValue)
-		}
-		f.Changed = false
-	})
 }
 
 func TestVersionPrintsVersion(t *testing.T) {

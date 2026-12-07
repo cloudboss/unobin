@@ -14,17 +14,22 @@ import (
 	"github.com/cloudboss/unobin/pkg/project"
 )
 
-var (
-	verifyCfg = &verifyConfig{}
-	VerifyCmd = &cobra.Command{
+func NewVerifyCmd() *cobra.Command {
+	cfg := &verifyConfig{}
+	cmd := &cobra.Command{
 		Use:   "verify",
 		Short: "Check the cached dependencies against project-lock",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runVerify(cmd, verifyCfg)
+			return runVerify(cmd, cfg)
 		},
 	}
-)
+	cmd.Flags().String("format", "text", cmdout.FormatHelp())
+	cmd.Flags().StringVarP(&cfg.stackPath, "path", "p", ".", cmdconfig.DependencyPathHelp)
+	cmd.Flags().StringVar(
+		&cfg.replaceUnobin, "replace-unobin", "", cmdconfig.DependencyReplacementHelp)
+	return cmd
+}
 
 type verifyConfig struct {
 	stackPath     string
@@ -41,14 +46,6 @@ type verifyResult struct {
 }
 
 var errDependencyVerification = errors.New("dependency verification failed")
-
-func init() {
-	VerifyCmd.Flags().String("format", "text", cmdout.FormatHelp())
-	VerifyCmd.Flags().StringVarP(
-		&verifyCfg.stackPath, "path", "p", ".", cmdconfig.DependencyPathHelp)
-	VerifyCmd.Flags().StringVar(
-		&verifyCfg.replaceUnobin, "replace-unobin", "", cmdconfig.DependencyReplacementHelp)
-}
 
 func runVerify(cmd *cobra.Command, cfg *verifyConfig) error {
 	format, err := cmdout.CommandFormat(cmd)

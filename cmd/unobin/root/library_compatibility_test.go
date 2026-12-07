@@ -8,10 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
 
-	cmddeps "github.com/cloudboss/unobin/cmd/unobin/root/deps"
 	"github.com/cloudboss/unobin/internal/cmdconfig"
 	"github.com/cloudboss/unobin/internal/ubtest"
 	"github.com/cloudboss/unobin/pkg/deps"
@@ -50,13 +48,7 @@ func TestCommandsCheckToolchainBeforeResolverOrTags(t *testing.T) {
 				if invalidCore {
 					args = append(args, "--replace-unobin", t.TempDir())
 				}
-				for _, command := range []*cobra.Command{
-					CompileCmd, CheckCmd, PrintGraphCmd, cmddeps.GetCmd, cmddeps.SyncCmd,
-				} {
-					resetFlags(command)
-				}
-				rootCmd := &cobra.Command{Use: "unobin", SilenceUsage: true, SilenceErrors: true}
-				rootCmd.AddCommand(CompileCmd, CheckCmd, PrintGraphCmd, DepsCmd)
+				rootCmd := NewRootCmd()
 				var output bytes.Buffer
 				rootCmd.SetOut(&output)
 				rootCmd.SetErr(&output)
