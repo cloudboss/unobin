@@ -1,10 +1,12 @@
 package ubtest
 
 import (
+	"flag"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -100,9 +102,9 @@ func TestUpdateWritesAndRemovesGoldens(t *testing.T) {
 	writeFixture("invalid/boom.ub", "! boom\nkeep me")
 	writeFixture("valid/quiet.ub", "# nothing happens\n")
 
-	old := *update
-	*update = true
-	t.Cleanup(func() { *update = old })
+	old := updateEnabled()
+	require.NoError(t, flag.Set("update", "true"))
+	t.Cleanup(func() { _ = flag.Set("update", strconv.FormatBool(old)) })
 	Run(t, root, fakeDriver)
 
 	errGolden, err := os.ReadFile(filepath.Join(root, "invalid", "boom.ub.err"))
@@ -119,7 +121,7 @@ func TestUpdateWritesAndRemovesGoldens(t *testing.T) {
 	assert.True(t, os.IsNotExist(err))
 
 	// The recorded goldens now pass an ordinary run.
-	*update = false
+	require.NoError(t, flag.Set("update", "false"))
 	Run(t, root, fakeDriver)
 }
 

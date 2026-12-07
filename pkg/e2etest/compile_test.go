@@ -34,7 +34,7 @@ func TestCompileCaseBuildsBinary(t *testing.T) {
 	got, err := runCommand(t.Context(), workspace, binary, cmd)
 	require.NoError(t, err)
 	got = normalizeCommandResult(got, repoRoot)
-	require.NoError(t, compareCommandGoldens(c.Dir, cmd, got, *update))
+	require.NoError(t, compareCommandGoldens(c.Dir, cmd, got, updateEnabled()))
 }
 
 func compiledFixtureDir(t *testing.T) string {

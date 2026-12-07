@@ -76,7 +76,7 @@ func runCompiledCase(t *testing.T, cfg config, c CompiledCase) {
 		if err != nil {
 			t.Fatalf("%s: normalize output: %v", cmd.Name, err)
 		}
-		if err := compareCommandGoldens(c.Dir, cmd, got, *update); err != nil {
+		if err := compareCommandGoldens(c.Dir, cmd, got, updateEnabled()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -93,7 +93,7 @@ func runCompiledCase(t *testing.T, cfg config, c CompiledCase) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := compareFileGoldens(c.Dir, c.Files, files, *update); err != nil {
+		if err := compareFileGoldens(c.Dir, c.Files, files, updateEnabled()); err != nil {
 			t.Fatal(err)
 		}
 		logProgress(t, "%s: file checks done", c.Name)
@@ -101,13 +101,13 @@ func runCompiledCase(t *testing.T, cfg config, c CompiledCase) {
 	if err := checkFileExclusions(workspace, c.FileExclusions); err != nil {
 		t.Fatal(err)
 	}
-	if err := comparePlanSummaries(c.Dir, workspace, c.PlanSummaries, *update); err != nil {
+	if err := comparePlanSummaries(c.Dir, workspace, c.PlanSummaries, updateEnabled()); err != nil {
 		t.Fatal(err)
 	}
-	if err := comparePlanEnvelopes(c.Dir, workspace, c.PlanEnvelopes, *update); err != nil {
+	if err := comparePlanEnvelopes(c.Dir, workspace, c.PlanEnvelopes, updateEnabled()); err != nil {
 		t.Fatal(err)
 	}
-	if err := compareStateEnvelopes(c.Dir, workspace, c, *update); err != nil {
+	if err := compareStateEnvelopes(c.Dir, workspace, c, updateEnabled()); err != nil {
 		t.Fatal(err)
 	}
 	if err := checkAbsentFiles(workspace, c.AbsentFiles); err != nil {
@@ -117,7 +117,7 @@ func runCompiledCase(t *testing.T, cfg config, c CompiledCase) {
 		if lastStackPath == "" {
 			t.Fatal("state summary requires a command with -c or --config")
 		}
-		if err := compareStateSummary(c.Dir, workspace, c, lastStackPath, *update); err != nil {
+		if err := compareStateSummary(c.Dir, workspace, c, lastStackPath, updateEnabled()); err != nil {
 			t.Fatal(err)
 		}
 	}

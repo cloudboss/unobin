@@ -26,8 +26,19 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-var update = flag.Bool("update", false,
-	"rewrite .ub.err and .ub.out golden files from actual test output")
+func init() {
+	if flag.Lookup("update") == nil {
+		flag.Bool("update", false,
+			"rewrite .ub.err and .ub.out golden files from actual test output")
+	}
+}
+
+func updateEnabled() bool {
+	if f := flag.Lookup("update"); f != nil {
+		return f.Value.String() == "true"
+	}
+	return false
+}
 
 // Driver compiles one fixture and reports the result for golden comparison.
 // name is the fixture's path relative to the root, without the .ub extension
@@ -160,7 +171,7 @@ func Run(t *testing.T, dir string, drive Driver, opts ...Option) {
 					"driver is not idempotent: output changes when fed back in")
 			}
 
-			if *update {
+			if updateEnabled() {
 				writeOrRemove(t, fx.errPath, appendNL(formatDiags(diags)))
 				writeOrRemove(t, fx.outPath, output)
 				return

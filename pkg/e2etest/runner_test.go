@@ -90,7 +90,7 @@ func TestCommandRunnerCopiesWorkspaceAndCapturesOutput(t *testing.T) {
 	got, err := runCommand(t.Context(), workspace, exe, cmd)
 
 	require.NoError(t, err)
-	require.NoError(t, compareCommandGoldens(caseDir, cmd, got, *update))
+	require.NoError(t, compareCommandGoldens(caseDir, cmd, got, updateEnabled()))
 }
 
 func TestCommandRunnerRejectsBadWorkingDir(t *testing.T) {

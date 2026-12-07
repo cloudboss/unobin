@@ -57,7 +57,7 @@ func runSourceCase(t *testing.T, cfg config, executable string, c SourceCase) {
 		if err != nil {
 			t.Fatalf("%s: normalize output: %v", cmd.Name, err)
 		}
-		if err := compareCommandGoldens(c.Dir, cmd, got, *update); err != nil {
+		if err := compareCommandGoldens(c.Dir, cmd, got, updateEnabled()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -71,7 +71,7 @@ func runSourceCase(t *testing.T, cfg config, executable string, c SourceCase) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := compareFileGoldens(c.Dir, c.Files, files, *update); err != nil {
+		if err := compareFileGoldens(c.Dir, c.Files, files, updateEnabled()); err != nil {
 			t.Fatal(err)
 		}
 		logProgress(t, "%s: file checks done", c.Name)

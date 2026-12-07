@@ -11,7 +11,18 @@ import (
 	"github.com/pmezard/go-difflib/difflib"
 )
 
-var update = flag.Bool("update", false, "rewrite e2e golden files from actual output")
+func init() {
+	if flag.Lookup("update") == nil {
+		flag.Bool("update", false, "rewrite e2e golden files from actual output")
+	}
+}
+
+func updateEnabled() bool {
+	if f := flag.Lookup("update"); f != nil {
+		return f.Value.String() == "true"
+	}
+	return false
+}
 
 // CommandResult stores the process result for one command.
 type CommandResult struct {
