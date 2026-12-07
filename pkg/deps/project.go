@@ -111,7 +111,7 @@ func EncodeProject(m *Project) []byte {
 	var b strings.Builder
 	b.WriteString("project: {\n")
 	if m.UnobinVersion != "" {
-		fmt.Fprintf(&b, "unobin-version: '%s'\n", m.UnobinVersion)
+		fmt.Fprintf(&b, "unobin-version: %s\n", lang.Render(m.UnobinVersion))
 	}
 	encodeRequireBlock(&b, m.Requires)
 	if len(m.Replace) > 0 {
@@ -133,8 +133,8 @@ func encodeRequireBlock(b *strings.Builder, entries map[Dependency]Requirement) 
 	b.WriteString("requires: {\n")
 	for _, id := range ids {
 		req := byID[id]
-		fmt.Fprintf(b, "'%s': {\n", id)
-		fmt.Fprintf(b, "version: '%s'\n", req.Version)
+		fmt.Fprintf(b, "%s: {\n", lang.Render(id))
+		fmt.Fprintf(b, "version: %s\n", lang.Render(req.Version))
 		if req.Indirect {
 			b.WriteString("indirect: true\n")
 		}
@@ -158,7 +158,7 @@ func encodeStringBlock(
 	slices.Sort(ids)
 	fmt.Fprintf(b, "%s: {\n", name)
 	for _, id := range ids {
-		fmt.Fprintf(b, "'%s': '%s'\n", id, byID[id])
+		fmt.Fprintf(b, "%s: %s\n", lang.Render(id), lang.Render(byID[id]))
 	}
 	b.WriteString("}\n")
 }

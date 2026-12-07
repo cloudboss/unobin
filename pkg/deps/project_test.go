@@ -142,3 +142,18 @@ func TestEncodeProjectWritesToolchainLine(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, m.UnobinVersion, back.UnobinVersion)
 }
+
+func TestEncodeProjectEscapesSpecialReplacePaths(t *testing.T) {
+	m := &Project{
+		Requires: map[Dependency]Requirement{},
+		Replace: map[Dependency]string{
+			{URL: "github.com/example/lib"}: `C:\Users\o'reilly\lib`,
+		},
+	}
+	encoded := EncodeProject(m)
+	back, err := ReadProject(fstest.MapFS{
+		ProjectFileName: &fstest.MapFile{Data: encoded},
+	})
+	require.NoError(t, err)
+	require.Equal(t, m.Replace, back.Replace)
+}
