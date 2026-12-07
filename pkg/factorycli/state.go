@@ -333,6 +333,37 @@ func moveStateMetadata(
 	return moveStateMetadataContext(context.Background(), metadata, dag, libraries, from, to)
 }
 
+func runLockedStateMutation[T any](
+	ctx context.Context,
+	store state.Backend,
+	run func() (*T, error),
+	recoverResult func(rev string) *T,
+) (result *T, err error) {
+	release, err := runtime.AcquireStateLock(ctx, store)
+	if err != nil {
+		return nil, err
+	}
+	startingRevision, err := currentStateRevision(store)
+	if err != nil {
+		return nil, release(err)
+	}
+	defer func() {
+		err = release(err)
+		if err == nil || result != nil || recoverResult == nil {
+			return
+		}
+		current, currentErr := currentStateRevision(store)
+		if currentErr != nil {
+			err = errors.Join(err, currentErr)
+			return
+		}
+		if !sameOptionalString(startingRevision, current) && current != nil {
+			result = recoverResult(*current)
+		}
+	}()
+	return run()
+}
+
 func moveStateMetadataContext(
 	ctx context.Context,
 	metadata stateMetadata,
@@ -340,61 +371,42 @@ func moveStateMetadataContext(
 	libraries map[string]*runtime.Library,
 	from runtime.EntryRef,
 	to runtime.EntryRef,
-) (result *stateMoveMutation, err error) {
-	release, err := runtime.AcquireStateLock(ctx, metadata.Store)
-	if err != nil {
-		return nil, err
-	}
-	startingRevision, err := currentStateRevision(metadata.Store)
-	if err != nil {
-		return nil, release(err)
-	}
+) (*stateMoveMutation, error) {
 	movedCount := 0
-	defer func() {
-		err = release(err)
-		if err == nil || result != nil {
-			return
+	return runLockedStateMutation(ctx, metadata.Store, func() (*stateMoveMutation, error) {
+		snap, err := metadata.Store.Current()
+		if err != nil {
+			return nil, err
 		}
-		current, currentErr := currentStateRevision(metadata.Store)
-		if currentErr != nil {
-			err = errors.Join(err, currentErr)
-			return
+		next, moved, err := runtime.ApplyEntryMoves(
+			snap,
+			dag,
+			libraries,
+			[]runtime.EntryMoveSpec{{From: from, To: to}},
+			runtime.EntryMoveStrict,
+		)
+		if err != nil {
+			return nil, err
 		}
-		if !sameOptionalString(startingRevision, current) && current != nil {
-			result = &stateMoveMutation{
-				Stack: metadata.Stack, From: from.String(), To: to.String(),
-				Moved: movedCount, StateRev: *current,
-			}
-		}
-	}()
+		movedCount = len(moved)
 
-	snap, err := metadata.Store.Current()
-	if err != nil {
-		return nil, err
-	}
-	next, moved, err := runtime.ApplyEntryMoves(
-		snap,
-		dag,
-		libraries,
-		[]runtime.EntryMoveSpec{{From: from, To: to}},
-		runtime.EntryMoveStrict,
-	)
-	if err != nil {
-		return nil, err
-	}
-	movedCount = len(moved)
-
-	rev, err := metadata.Store.Write(next)
-	if err != nil {
-		return nil, err
-	}
-	if err := metadata.Store.SetCurrent(rev); err != nil {
-		return nil, err
-	}
-	return &stateMoveMutation{
-		Stack: metadata.Stack, From: from.String(), To: to.String(),
-		Moved: len(moved), StateRev: rev,
-	}, nil
+		rev, err := metadata.Store.Write(next)
+		if err != nil {
+			return nil, err
+		}
+		if err := metadata.Store.SetCurrent(rev); err != nil {
+			return nil, err
+		}
+		return &stateMoveMutation{
+			Stack: metadata.Stack, From: from.String(), To: to.String(),
+			Moved: len(moved), StateRev: rev,
+		}, nil
+	}, func(rev string) *stateMoveMutation {
+		return &stateMoveMutation{
+			Stack: metadata.Stack, From: from.String(), To: to.String(),
+			Moved: movedCount, StateRev: rev,
+		}
+	})
 }
 
 func newStateRemoveCmd(info Info) *cobra.Command {
@@ -493,54 +505,35 @@ func removeStateMetadataContext(
 	ctx context.Context,
 	metadata stateMetadata,
 	ref runtime.EntryRef,
-) (result *stateRemoveMutation, err error) {
-	release, err := runtime.AcquireStateLock(ctx, metadata.Store)
-	if err != nil {
-		return nil, err
-	}
-	startingRevision, err := currentStateRevision(metadata.Store)
-	if err != nil {
-		return nil, release(err)
-	}
-	defer func() {
-		err = release(err)
-		if err == nil || result != nil {
-			return
+) (*stateRemoveMutation, error) {
+	return runLockedStateMutation(ctx, metadata.Store, func() (*stateRemoveMutation, error) {
+		snap, err := metadata.Store.Current()
+		if err != nil {
+			return nil, err
 		}
-		current, currentErr := currentStateRevision(metadata.Store)
-		if currentErr != nil {
-			err = errors.Join(err, currentErr)
-			return
+		if err := removeSnapshotTarget(snap, ref); err != nil {
+			return nil, err
 		}
-		if !sameOptionalString(startingRevision, current) && current != nil {
-			result = &stateRemoveMutation{
-				Stack: metadata.Stack, Address: ref.String(), StateRev: *current,
-			}
+		snap.GeneratedAt = time.Now().UTC()
+		if err := snap.Validate(); err != nil {
+			return nil, err
 		}
-	}()
 
-	snap, err := metadata.Store.Current()
-	if err != nil {
-		return nil, err
-	}
-	if err := removeSnapshotTarget(snap, ref); err != nil {
-		return nil, err
-	}
-	snap.GeneratedAt = time.Now().UTC()
-	if err := snap.Validate(); err != nil {
-		return nil, err
-	}
-
-	rev, err := metadata.Store.Write(snap)
-	if err != nil {
-		return nil, err
-	}
-	if err := metadata.Store.SetCurrent(rev); err != nil {
-		return nil, err
-	}
-	return &stateRemoveMutation{
-		Stack: metadata.Stack, Address: ref.String(), StateRev: rev,
-	}, nil
+		rev, err := metadata.Store.Write(snap)
+		if err != nil {
+			return nil, err
+		}
+		if err := metadata.Store.SetCurrent(rev); err != nil {
+			return nil, err
+		}
+		return &stateRemoveMutation{
+			Stack: metadata.Stack, Address: ref.String(), StateRev: rev,
+		}, nil
+	}, func(rev string) *stateRemoveMutation {
+		return &stateRemoveMutation{
+			Stack: metadata.Stack, Address: ref.String(), StateRev: rev,
+		}
+	})
 }
 
 func removeSnapshotTarget(snap *state.Snapshot, ref runtime.EntryRef) error {

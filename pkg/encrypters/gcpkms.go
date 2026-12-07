@@ -33,13 +33,14 @@ func (c *GCPKMSConfig) Validate() error {
 	return nil
 }
 
-type gcpKMSClient interface {
+// GCPKMSClient encrypts and decrypts data keys through Google Cloud KMS.
+type GCPKMSClient interface {
 	encryptDataKey(ctx context.Context, keyID string, plaintext []byte) ([]byte, error)
 	decryptDataKey(ctx context.Context, keyID string, ciphertext []byte) ([]byte, error)
 }
 
 type GCPKMS struct {
-	client gcpKMSClient
+	client GCPKMSClient
 	keyID  string
 	config map[string]any
 
@@ -50,7 +51,7 @@ type GCPKMS struct {
 	unwrapped map[string]cipher.AEAD
 }
 
-func NewGCPKMS(client gcpKMSClient, keyID string, config map[string]any) (*GCPKMS, error) {
+func NewGCPKMS(client GCPKMSClient, keyID string, config map[string]any) (*GCPKMS, error) {
 	if client == nil {
 		return nil, errors.New("gcp-kms encrypter: client is required")
 	}

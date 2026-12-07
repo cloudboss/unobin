@@ -17,12 +17,12 @@ type restClient struct {
 	bucket  string
 }
 
-func newRESTClient(service *storage.Service, bucket string) client {
+func newRESTClient(service *storage.Service, bucket string) Client {
 	return &restClient{service: service, bucket: bucket}
 }
 
 // NewClient returns a GCS client backed by the Google Storage REST API.
-func NewClient(service *storage.Service, bucket string) client {
+func NewClient(service *storage.Service, bucket string) Client {
 	return newRESTClient(service, bucket)
 }
 

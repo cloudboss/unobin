@@ -14,7 +14,7 @@ import (
 	"google.golang.org/api/storage/v1"
 )
 
-func newTestRESTClient(t *testing.T, handler http.HandlerFunc) client {
+func newTestRESTClient(t *testing.T, handler http.HandlerFunc) Client {
 	t.Helper()
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)

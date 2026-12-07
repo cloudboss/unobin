@@ -16,7 +16,7 @@ import (
 	"google.golang.org/api/option"
 )
 
-func newTestGCPKMSRESTClient(t *testing.T, handler http.HandlerFunc) gcpKMSClient {
+func newTestGCPKMSRESTClient(t *testing.T, handler http.HandlerFunc) GCPKMSClient {
 	t.Helper()
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)

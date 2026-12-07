@@ -48,7 +48,8 @@ type deleteOptions struct {
 	generation int64
 }
 
-type client interface {
+// Client performs object operations against a GCS bucket.
+type Client interface {
 	headObject(ctx context.Context, key string) (objectInfo, error)
 	getObject(ctx context.Context, key string) ([]byte, error)
 	putObject(ctx context.Context, key string, body []byte, opts putOptions) (objectInfo, error)
@@ -62,7 +63,7 @@ type Store struct {
 	Prefix     string
 	KMSKeyName string
 
-	client client
+	client Client
 	stack  string
 	enc    sdkencrypt.Encrypter
 	dir    string
@@ -70,7 +71,7 @@ type Store struct {
 
 // NewStore returns a Store for factory and stack in bucket.
 func NewStore(
-	client client,
+	client Client,
 	bucket, prefix, kmsKeyName, factory, stack string,
 	enc sdkencrypt.Encrypter,
 ) (*Store, error) {

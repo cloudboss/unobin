@@ -14,7 +14,7 @@ import (
 func AnalyzeProgram(
 	refs map[string]resolve.ImportRef,
 	opts ImportAnalysisOptions,
-) (*program.Imports, error) {
+) (_ *program.Imports, retErr error) {
 	resolver := opts.Resolver
 	if opts.Mode == ModeNoFetch {
 		resolver = noFetchResolver{wrapped: resolver}
@@ -38,8 +38,15 @@ func AnalyzeProgram(
 	}
 	defer compatibility.EndAnalysis()
 	metadata := compatibility.Manifest()
+	prevCompatibility, prevErr := schemas.compatibility, schemas.compatibilityErr
 	schemas.compatibility = compatibility
 	schemas.compatibilityErr = nil
+	defer func() {
+		if retErr != nil {
+			schemas.compatibility = prevCompatibility
+			schemas.compatibilityErr = prevErr
+		}
+	}()
 	resolver = preflight
 	visitorOpts.Resolver = resolver
 	visitor := newImportVisitor(visitorOpts, schemas)

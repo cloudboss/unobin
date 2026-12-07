@@ -81,7 +81,7 @@ func TestStoreRequiredArguments(t *testing.T) {
 	enc := encrypters.Noop{}
 	tests := []struct {
 		name    string
-		client  client
+		client  Client
 		bucket  string
 		factory string
 		stack   string
@@ -304,18 +304,18 @@ func TestStoreLockHonorsPreCanceledContext(t *testing.T) {
 }
 
 type deadlineCheckingClient struct {
-	client
+	Client
 	sawDeadline bool
 }
 
 func (c *deadlineCheckingClient) getObject(ctx context.Context, key string) ([]byte, error) {
 	_, c.sawDeadline = ctx.Deadline()
-	return c.client.getObject(ctx, key)
+	return c.Client.getObject(ctx, key)
 }
 
 func TestStoreLockHolderDescriptionUsesTimeout(t *testing.T) {
 	fake := newFakeGCS()
-	wrapped := &deadlineCheckingClient{client: fake}
+	wrapped := &deadlineCheckingClient{Client: fake}
 	store, err := NewStore(
 		wrapped, testBucket, testPrefix, "", testFactory, testStack, encrypters.Noop{},
 	)

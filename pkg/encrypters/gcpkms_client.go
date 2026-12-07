@@ -15,7 +15,7 @@ type gcpKMSRESTClient struct {
 	service *cloudkms.Service
 }
 
-func newGCPKMSRESTClient(service *cloudkms.Service) gcpKMSClient {
+func newGCPKMSRESTClient(service *cloudkms.Service) GCPKMSClient {
 	return &gcpKMSRESTClient{service: service}
 }
 
