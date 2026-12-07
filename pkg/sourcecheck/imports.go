@@ -7,7 +7,6 @@ import (
 	"os"
 
 	"github.com/cloudboss/unobin/pkg/asset"
-	"github.com/cloudboss/unobin/pkg/codegen"
 	"github.com/cloudboss/unobin/pkg/deps"
 	"github.com/cloudboss/unobin/pkg/diagnostic"
 	"github.com/cloudboss/unobin/pkg/golibrary"
@@ -17,23 +16,7 @@ import (
 	"github.com/cloudboss/unobin/pkg/runtime"
 )
 
-// ImportAnalysis is the resolved import data shared by source checks,
-// compile, and graph printing.
-type ImportAnalysis struct {
-	Top                  []resolve.Resolution
-	Libraries            map[string]*runtime.Library
-	LibraryConfigSchemas map[string]runtime.LibraryConfigSchema
-	GoImports            map[string]string
-	GoModules            map[string]string
-	UBImports            map[string]string
-	UBPackages           map[string][]byte
-	Assets               *asset.Collection
-	RootAssetSetID       string
-	Compatibility        *golibrary.CompatibilityContext
-	LibraryMetadata      []golibrary.PackageMetadata
-}
-
-// ImportAnalysisOptions configures AnalyzeImports.
+// ImportAnalysisOptions configures AnalyzeProgram.
 type ImportAnalysisOptions struct {
 	ProjectDir              string
 	Source                  *resolve.Source
@@ -49,40 +32,6 @@ type ImportAnalysisOptions struct {
 	RootSourceFile          syntax.SourceFileSpec
 	GeneratedOutputPath     string
 	Compatibility           *golibrary.CompatibilityContext
-}
-
-func AnalyzeImports(
-	refs map[string]resolve.ImportRef,
-	opts ImportAnalysisOptions,
-) (*ImportAnalysis, error) {
-	checked, err := AnalyzeProgram(refs, opts)
-	if err != nil {
-		return nil, err
-	}
-	generated := &codegen.GeneratedImports{
-		GoImports: map[string]string{}, UBImports: map[string]string{},
-		UBPackages: map[string][]byte{},
-	}
-	if opts.GeneratePackages {
-		generated, err = codegen.GenerateImports(checked, opts.StackName)
-		if err != nil {
-			return nil, err
-		}
-	} else {
-		for _, imported := range checked.Top {
-			if imported.Kind == resolve.ResolutionGo {
-				generated.GoImports[imported.LocalAlias] = imported.Path
-			}
-		}
-	}
-	return &ImportAnalysis{
-		Top: checked.Top, Libraries: checked.Libraries,
-		LibraryConfigSchemas: checked.LibraryConfigSchemas,
-		GoImports:            generated.GoImports, GoModules: checked.GoModules,
-		UBImports: generated.UBImports, UBPackages: generated.UBPackages,
-		Assets: checked.Assets, RootAssetSetID: checked.RootAssetSetID,
-		Compatibility: checked.Compatibility, LibraryMetadata: checked.LibraryMetadata,
-	}, nil
 }
 
 func factoryBodyAssets(body *syntax.FactoryBody) []syntax.AssetDecl {
