@@ -183,6 +183,26 @@ func (c *SourceIndexCache) ReadLibraryConfiguration(dir string) (
 	return schema, index, warnings, nil
 }
 
+// AddRoots registers additional Go module roots without discarding cached entries.
+func (c *SourceIndexCache) AddRoots(extra ...ModuleRoot) {
+	if c == nil || len(extra) == 0 {
+		return
+	}
+	for _, root := range extra {
+		cleanDir := filepath.Clean(root.Dir)
+		exists := false
+		for _, existing := range c.extra {
+			if existing.Path == root.Path && filepath.Clean(existing.Dir) == cleanDir {
+				exists = true
+				break
+			}
+		}
+		if !exists {
+			c.extra = append(c.extra, root)
+		}
+	}
+}
+
 // Invalidate removes one directory from the cache.
 func (c *SourceIndexCache) Invalidate(dir string) {
 	if c == nil {

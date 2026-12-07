@@ -1,8 +1,6 @@
 package lsp
 
 import (
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -1057,32 +1055,28 @@ func compositeSelectorCompletions(
 	if err != nil || !resolved.found || !resolved.sourceOK {
 		return protocol.CompletionList{}, false, err
 	}
-	names, err := compositeExportNames(resolved.source, selectorKind)
+	names, err := compositeExportNames(resolved.source, selectorKind, projects)
 	if err != nil || len(names) == 0 {
 		return protocol.CompletionList{}, len(names) > 0, err
 	}
 	return completionList(namedCompletionItems(names, protocol.CompletionItemKindFunction)), true, nil
 }
 
-func compositeExportNames(src *resolve.Source, kind syntax.NodeKind) ([]string, error) {
+func compositeExportNames(
+	src *resolve.Source,
+	kind syntax.NodeKind,
+	projects *ProjectCache,
+) ([]string, error) {
 	if src == nil || src.Path == "" || kind == "" {
 		return nil, nil
 	}
-	matches, err := filepath.Glob(filepath.Join(src.Path, "*.ub"))
+	files, err := projects.compositeFiles(src.Path)
 	if err != nil {
 		return nil, err
 	}
 	names := make([]string, 0)
-	for _, path := range matches {
-		text, err := os.ReadFile(path)
-		if err != nil {
-			return nil, err
-		}
-		file, err := syntax.ParseSource(path, text)
-		if err != nil || file.Library == nil {
-			continue
-		}
-		for _, composite := range file.Library.Exports {
+	for _, parsed := range files {
+		for _, composite := range parsed.file.Library.Exports {
 			if composite.Kind == kind {
 				names = append(names, composite.Name.Name)
 			}
@@ -1320,31 +1314,24 @@ func compositeForNode(
 	if err != nil || !resolved.found || !resolved.sourceOK {
 		return nil, false, err
 	}
-	return findCompositeDecl(resolved.source, node.Kind, node.Selector.Export.Name)
+	return findCompositeDecl(resolved.source, node.Kind, node.Selector.Export.Name, projects)
 }
 
 func findCompositeDecl(
 	src *resolve.Source,
 	kind syntax.NodeKind,
 	export string,
+	projects *ProjectCache,
 ) (*syntax.CompositeDecl, bool, error) {
 	if src == nil || src.Path == "" {
 		return nil, false, nil
 	}
-	matches, err := filepath.Glob(filepath.Join(src.Path, "*.ub"))
+	files, err := projects.compositeFiles(src.Path)
 	if err != nil {
 		return nil, false, err
 	}
-	for _, path := range matches {
-		text, err := os.ReadFile(path)
-		if err != nil {
-			return nil, false, err
-		}
-		file, err := syntax.ParseSource(path, text)
-		if err != nil || file.Library == nil {
-			continue
-		}
-		for _, composite := range file.Library.Exports {
+	for _, parsed := range files {
+		for _, composite := range parsed.file.Library.Exports {
 			if composite.Kind == kind && composite.Name.Name == export {
 				return &composite, true, nil
 			}

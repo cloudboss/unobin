@@ -489,7 +489,7 @@ func compositeTarget(
 	if err != nil || !resolved.found || !resolved.sourceOK {
 		return definitionTarget{}, false, err
 	}
-	return findCompositeTarget(resolved.source, node.Kind, node.Selector.Export.Name, output)
+	return findCompositeTarget(resolved.source, node.Kind, node.Selector.Export.Name, output, projects)
 }
 
 func compositeInputTarget(
@@ -507,7 +507,9 @@ func compositeInputTarget(
 	if err != nil || !resolved.found || !resolved.sourceOK {
 		return definitionTarget{}, false, err
 	}
-	return findCompositeInputTarget(resolved.source, node.Kind, node.Selector.Export.Name, inputName)
+	return findCompositeInputTarget(
+		resolved.source, node.Kind, node.Selector.Export.Name, inputName, projects,
+	)
 }
 
 func findCompositeTarget(
@@ -515,33 +517,26 @@ func findCompositeTarget(
 	kind syntax.NodeKind,
 	export string,
 	output string,
+	projects *ProjectCache,
 ) (definitionTarget, bool, error) {
 	if src == nil || src.Path == "" {
 		return definitionTarget{}, false, nil
 	}
-	matches, err := filepath.Glob(filepath.Join(src.Path, "*.ub"))
+	files, err := projects.compositeFiles(src.Path)
 	if err != nil {
 		return definitionTarget{}, false, err
 	}
-	for _, path := range matches {
-		text, err := os.ReadFile(path)
-		if err != nil {
-			return definitionTarget{}, false, err
-		}
-		file, err := syntax.ParseSource(path, text)
-		if err != nil || file.Library == nil {
-			continue
-		}
-		for _, composite := range file.Library.Exports {
+	for _, parsed := range files {
+		for _, composite := range parsed.file.Library.Exports {
 			if composite.Kind != kind || composite.Name.Name != export {
 				continue
 			}
 			if output == "" {
-				return definitionTarget{path: path, text: string(text), span: composite.Name.S}, true, nil
+				return definitionTarget{path: parsed.path, text: parsed.text, span: composite.Name.S}, true, nil
 			}
 			for _, out := range composite.Body.Outputs {
 				if out.Name.Name == output {
-					return definitionTarget{path: path, text: string(text), span: out.Name.S}, true, nil
+					return definitionTarget{path: parsed.path, text: parsed.text, span: out.Name.S}, true, nil
 				}
 			}
 		}
@@ -554,30 +549,23 @@ func findCompositeInputTarget(
 	kind syntax.NodeKind,
 	export string,
 	input string,
+	projects *ProjectCache,
 ) (definitionTarget, bool, error) {
 	if src == nil || src.Path == "" {
 		return definitionTarget{}, false, nil
 	}
-	matches, err := filepath.Glob(filepath.Join(src.Path, "*.ub"))
+	files, err := projects.compositeFiles(src.Path)
 	if err != nil {
 		return definitionTarget{}, false, err
 	}
-	for _, path := range matches {
-		text, err := os.ReadFile(path)
-		if err != nil {
-			return definitionTarget{}, false, err
-		}
-		file, err := syntax.ParseSource(path, text)
-		if err != nil || file.Library == nil {
-			continue
-		}
-		for _, composite := range file.Library.Exports {
+	for _, parsed := range files {
+		for _, composite := range parsed.file.Library.Exports {
 			if composite.Kind != kind || composite.Name.Name != export {
 				continue
 			}
 			for _, in := range composite.Body.Inputs {
 				if in.Name.Name == input {
-					return definitionTarget{path: path, text: string(text), span: in.Name.S}, true, nil
+					return definitionTarget{path: parsed.path, text: parsed.text, span: in.Name.S}, true, nil
 				}
 			}
 		}
@@ -603,36 +591,31 @@ func goImportAliasDefinition(
 		return goLocationDefinition(index.LibraryFunc)
 	}
 	if resolved.sourceOK {
-		return singleCompositeExportDefinition(resolved.source)
+		return singleCompositeExportDefinition(resolved.source, projects)
 	}
 	return []protocol.Location{}, false, nil
 }
 
-func singleCompositeExportDefinition(src *resolve.Source) ([]protocol.Location, bool, error) {
+func singleCompositeExportDefinition(
+	src *resolve.Source,
+	projects *ProjectCache,
+) ([]protocol.Location, bool, error) {
 	if src == nil || src.Path == "" {
 		return []protocol.Location{}, false, nil
 	}
-	matches, err := filepath.Glob(filepath.Join(src.Path, "*.ub"))
+	files, err := projects.compositeFiles(src.Path)
 	if err != nil {
 		return nil, false, err
 	}
 	var target definitionTarget
 	count := 0
-	for _, path := range matches {
-		text, err := os.ReadFile(path)
-		if err != nil {
-			return nil, false, err
-		}
-		file, err := syntax.ParseSource(path, text)
-		if err != nil || file.Library == nil {
-			continue
-		}
-		for _, composite := range file.Library.Exports {
+	for _, parsed := range files {
+		for _, composite := range parsed.file.Library.Exports {
 			count++
 			if count > 1 {
 				return []protocol.Location{}, true, nil
 			}
-			target = definitionTarget{path: path, text: string(text), span: composite.Name.S}
+			target = definitionTarget{path: parsed.path, text: parsed.text, span: composite.Name.S}
 		}
 	}
 	if count == 0 {

@@ -12,6 +12,7 @@ import (
 	"github.com/cloudboss/unobin/pkg/asset"
 	"github.com/cloudboss/unobin/pkg/deps"
 	"github.com/cloudboss/unobin/pkg/goschema"
+	"github.com/cloudboss/unobin/pkg/lang/syntax"
 	"github.com/cloudboss/unobin/pkg/projectmarker"
 	"github.com/cloudboss/unobin/pkg/resolve"
 	"github.com/cloudboss/unobin/pkg/toolchain"
@@ -36,8 +37,17 @@ type ProjectCache struct {
 	remoteFactory  func() (cachedRemoteSource, error)
 	schemaRoots    []goschema.ModuleRoot
 	assetSets      map[string]*asset.Set
+	compositeDirs  map[string][]parsedCompositeFile
 	analysisGate   chan struct{}
 }
+
+type parsedCompositeFile struct {
+	path string
+	text string
+	file *syntax.File
+}
+
+const maxCachedAssetSets = 64
 
 // NewProjectCache returns an empty project cache.
 func NewProjectCache(workspaceRoot string) *ProjectCache {
@@ -80,6 +90,7 @@ func newProjectCacheWithRemoteAndSchemaRoots(
 		remoteFactory: remoteFactory,
 		schemaRoots:   uniqueModuleRoots(schemaRoots),
 		assetSets:     map[string]*asset.Set{},
+		compositeDirs: map[string][]parsedCompositeFile{},
 		analysisGate:  make(chan struct{}, 1),
 	}
 	cache.SetWorkspaceRoots(singleWorkspaceRoot(workspaceRoot))
@@ -152,14 +163,74 @@ func (c *ProjectCache) InvalidatePath(path string) {
 	if c == nil {
 		return
 	}
+	clean := filepath.Clean(path)
 	clear(c.assetSets)
+	c.invalidateCompositeDir(clean)
+	isConfig := isProjectConfigPath(clean)
+	isGo := isGoSourcePath(clean)
+	isDir := isDirPath(clean)
 	for root, project := range c.projects {
-		if pathInDir(path, root) || project.hasReplacementPath(path) {
+		inProject := pathInDir(clean, root) || project.hasReplacementPath(clean)
+		if inProject && (isConfig || isGo || isDir) {
 			delete(c.projects, root)
 			continue
 		}
-		project.invalidateGoPath(path)
+		if isGo || isConfig || isDir {
+			project.invalidateGoPath(clean)
+		}
 	}
+}
+
+func (c *ProjectCache) invalidateCompositeDir(path string) {
+	if len(c.compositeDirs) == 0 {
+		return
+	}
+	delete(c.compositeDirs, path)
+	delete(c.compositeDirs, filepath.Dir(path))
+	for dir := range c.compositeDirs {
+		if pathInDir(dir, path) {
+			delete(c.compositeDirs, dir)
+		}
+	}
+}
+
+func (c *ProjectCache) compositeFiles(dir string) ([]parsedCompositeFile, error) {
+	if dir == "" {
+		return nil, nil
+	}
+	clean := filepath.Clean(dir)
+	if c != nil {
+		if cached, ok := c.compositeDirs[clean]; ok {
+			return cached, nil
+		}
+	}
+	matches, err := filepath.Glob(filepath.Join(clean, "*.ub"))
+	if err != nil {
+		return nil, err
+	}
+	files := make([]parsedCompositeFile, 0, len(matches))
+	for _, path := range matches {
+		text, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		file, err := syntax.ParseSource(path, text)
+		if err != nil || file.Library == nil {
+			continue
+		}
+		files = append(files, parsedCompositeFile{
+			path: path,
+			text: string(text),
+			file: file,
+		})
+	}
+	if c != nil {
+		if c.compositeDirs == nil {
+			c.compositeDirs = map[string][]parsedCompositeFile{}
+		}
+		c.compositeDirs[clean] = files
+	}
+	return files, nil
 }
 
 func (c *ProjectCache) cachedAssetSet(key string) *asset.Set {
@@ -172,6 +243,19 @@ func (c *ProjectCache) cachedAssetSet(key string) *asset.Set {
 func (c *ProjectCache) cacheAssetSet(key string, set *asset.Set) {
 	if c == nil || set == nil {
 		return
+	}
+	docPrefix, _, _ := strings.Cut(key, "\x00")
+	for existing := range c.assetSets {
+		if existing == key {
+			continue
+		}
+		existingPrefix, _, _ := strings.Cut(existing, "\x00")
+		if existingPrefix == docPrefix {
+			delete(c.assetSets, existing)
+		}
+	}
+	if len(c.assetSets) >= maxCachedAssetSets {
+		clear(c.assetSets)
 	}
 	c.assetSets[key] = set
 }
@@ -215,7 +299,11 @@ func (p *Project) EnsureGoModuleRoot(source *resolve.Source) {
 		return
 	}
 	p.GoModuleRoots = append(p.GoModuleRoots, root)
-	p.GoIndex = goschema.NewSourceIndexCache(p.GoModuleRoots...)
+	if p.GoIndex == nil {
+		p.GoIndex = goschema.NewSourceIndexCache(p.GoModuleRoots...)
+		return
+	}
+	p.GoIndex.AddRoots(root)
 }
 
 func (p *Project) hasGoModuleRoot(root goschema.ModuleRoot) bool {
@@ -243,13 +331,35 @@ func (p *Project) hasReplacementPath(path string) bool {
 	return false
 }
 
-func (p *Project) invalidateGoPath(path string) {
+func (p *Project) invalidateGoPath(path string) bool {
 	for _, root := range p.GoModuleRoots {
 		if pathInDir(path, root.Dir) {
 			p.GoIndex = goschema.NewSourceIndexCache(p.GoModuleRoots...)
-			return
+			return true
 		}
 	}
+	return false
+}
+
+func isProjectConfigPath(path string) bool {
+	switch filepath.Base(path) {
+	case deps.ProjectFileName, deps.ProjectLockFileName, "go.mod", "go.sum", "go.work":
+		return true
+	}
+	return false
+}
+
+func isGoSourcePath(path string) bool {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".go", ".s", ".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx":
+		return true
+	}
+	return false
+}
+
+func isDirPath(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
 }
 
 func (c *ProjectCache) workspaceRootForPath(path string) (string, bool) {

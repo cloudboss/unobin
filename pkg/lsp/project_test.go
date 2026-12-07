@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/cloudboss/unobin/pkg/asset"
 	"github.com/cloudboss/unobin/pkg/deps"
 	"github.com/cloudboss/unobin/pkg/goschema"
 	"github.com/cloudboss/unobin/pkg/projectmarker"
@@ -289,6 +290,51 @@ func TestProjectCacheEditInvalidationDoesNotResolveRemote(t *testing.T) {
 
 	cache.InvalidatePath(filepath.Join(root, "factory.ub"))
 	require.Zero(t, fake.calls)
+}
+
+func TestProjectCachePreservesGoIndexOnUBSave(t *testing.T) {
+	root := writeUBProject(t, nil, nil)
+	factory := filepath.Join(root, "factory.ub")
+	cache := NewProjectCache("")
+
+	first, err := cache.ProjectForPath(factory)
+	require.NoError(t, err)
+	cache.compositeDirs[root] = []parsedCompositeFile{{path: factory}}
+	cache.cacheAssetSet(factory+"\x00a\x00file.txt", &asset.Set{})
+
+	cache.InvalidatePath(factory)
+	second, err := cache.ProjectForPath(factory)
+	require.NoError(t, err)
+	require.Same(t, first, second)
+	require.Same(t, first.GoIndex, second.GoIndex)
+	require.Empty(t, cache.compositeDirs)
+	require.Empty(t, cache.assetSets)
+}
+
+func TestProjectEnsureGoModuleRootPreservesGoIndex(t *testing.T) {
+	firstRoot := t.TempDir()
+	secondRoot := t.TempDir()
+	writeGoMod(t, firstRoot, "example.com/first")
+	writeGoMod(t, secondRoot, "example.com/second")
+	project := &Project{}
+
+	project.EnsureGoModuleRoot(&resolve.Source{Path: firstRoot})
+	firstIndex := project.GoIndex
+	require.NotNil(t, firstIndex)
+
+	project.EnsureGoModuleRoot(&resolve.Source{Path: secondRoot})
+	require.Same(t, firstIndex, project.GoIndex)
+	require.Len(t, project.GoModuleRoots, 2)
+}
+
+func TestProjectCacheReplacesAssetSetForSameDocument(t *testing.T) {
+	cache := NewProjectCache("")
+	first := &asset.Set{}
+	second := &asset.Set{}
+	cache.cacheAssetSet("/tmp/factory.ub\x00cfg\x00a.txt", first)
+	cache.cacheAssetSet("/tmp/factory.ub\x00cfg\x00b.txt", second)
+	require.Len(t, cache.assetSets, 1)
+	require.Same(t, second, cache.cachedAssetSet("/tmp/factory.ub\x00cfg\x00b.txt"))
 }
 
 type countingCachedRemote struct {
