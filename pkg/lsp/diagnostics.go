@@ -311,6 +311,19 @@ func diagnosticsForErrorWithLines(
 	if err == nil {
 		return nil
 	}
+	if joined, ok := err.(interface{ Unwrap() []error }); ok {
+		var out []protocol.Diagnostic
+		for _, sub := range joined.Unwrap() {
+			if sub == nil {
+				continue
+			}
+			if len(lines) == 0 && hasParseError(sub) {
+				lines = buildLineInfo(text)
+			}
+			out = append(out, diagnosticsForErrorWithLines(text, lines, sub)...)
+		}
+		return out
+	}
 	var list *parse.ErrorList
 	if errors.As(err, &list) {
 		if len(lines) == 0 {
@@ -335,6 +348,15 @@ func diagnosticsForErrorWithLines(
 		Source:   "unobin",
 		Message:  err.Error(),
 	}}
+}
+
+func hasParseError(err error) bool {
+	var list *parse.ErrorList
+	if errors.As(err, &list) {
+		return true
+	}
+	var parseErr *parse.Error
+	return errors.As(err, &parseErr)
 }
 
 func diagnosticsForParseFailure(text string, err error) []protocol.Diagnostic {

@@ -3,6 +3,7 @@ package lsp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -43,6 +44,24 @@ func TestDiagnosticsFromErrorListPreserveSourceOrder(t *testing.T) {
 	got := DiagnosticsForError("abc\ndef", errs)
 	require.Len(t, got, 2)
 	require.Equal(t, []string{"schema: first", "schema: second"}, diagnosticMessages(got))
+}
+
+func TestDiagnosticsForJoinedErrorsPreservesAllErrors(t *testing.T) {
+	first := parse.Errorf(parse.ErrType, parse.Position{
+		File: "factory.ub", Line: 1, Column: 1, Offset: 0,
+	}, "first error")
+	secondList := parse.NewErrorList(0)
+	secondList.Addf(parse.ErrSchema, parse.Position{
+		File: "factory.ub", Line: 2, Column: 1, Offset: 4,
+	}, "second error")
+	third := errors.New("plain error")
+
+	got := DiagnosticsForError("abc\ndef", errors.Join(first, secondList, third))
+	require.Len(t, got, 3)
+	require.Equal(t,
+		[]string{"type: first error", "schema: second error", "plain error"},
+		diagnosticMessages(got),
+	)
 }
 
 func TestDiagnosticsFixtures(t *testing.T) {

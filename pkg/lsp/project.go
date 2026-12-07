@@ -328,7 +328,7 @@ func defaultSchemaRoots() []goschema.ModuleRoot {
 
 func currentUnobinModuleRoot() (goschema.ModuleRoot, bool) {
 	_, file, _, ok := stdruntime.Caller(0)
-	if !ok {
+	if !ok || !filepath.IsAbs(file) {
 		return goschema.ModuleRoot{}, false
 	}
 	root, marker, err := deps.FindProjectMarkerDir(file)

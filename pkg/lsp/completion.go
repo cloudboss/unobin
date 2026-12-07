@@ -54,7 +54,7 @@ func completeForText(
 		file, err = parseCompletionSource(path, text, offset)
 	}
 	if err != nil {
-		return completionList([]protocol.CompletionItem{}), nil
+		return completionList(nil), nil
 	}
 	body, hasScope := definitionBodyForOffset(file, offset)
 	decls := analysis.declarationsFor(body)
@@ -66,7 +66,7 @@ func completeForText(
 			if err != nil {
 				return protocol.CompletionList{}, protocol.InternalError(err)
 			}
-			return list, nil
+			return ensureCompletionList(list), nil
 		}
 	}
 	tok := tokenAtOffset(text, offset)
@@ -77,7 +77,7 @@ func completeForText(
 	if err != nil {
 		return protocol.CompletionList{}, protocol.InternalError(err)
 	}
-	return list, nil
+	return ensureCompletionList(list), nil
 }
 
 func completionForSourceContext(
@@ -887,7 +887,7 @@ func completionForToken(
 		return completionList(rootCompletionItems()), nil
 	}
 	if len(parts) > 2 {
-		return protocol.CompletionList{}, nil
+		return completionList(nil), nil
 	}
 	switch parts[0] {
 	case "asset":
@@ -924,7 +924,7 @@ func completionForToken(
 			return list, err
 		}
 	}
-	return protocol.CompletionList{}, nil
+	return completionList(nil), nil
 }
 
 func rootCompletionItems() []protocol.CompletionItem {
@@ -1025,7 +1025,17 @@ func namedCompletionItems(
 }
 
 func completionList(items []protocol.CompletionItem) protocol.CompletionList {
+	if items == nil {
+		items = []protocol.CompletionItem{}
+	}
 	return protocol.CompletionList{Items: items}
+}
+
+func ensureCompletionList(list protocol.CompletionList) protocol.CompletionList {
+	if list.Items == nil {
+		list.Items = []protocol.CompletionItem{}
+	}
+	return list
 }
 
 func mapKeys[T any](m map[string]T) []string {
@@ -1482,7 +1492,7 @@ func goConfigFieldCompletionsForPath(
 		}
 		return goConfigFieldCompletions(path, alias, fieldPath, decls, projects)
 	}
-	return protocol.CompletionList{}, true, nil
+	return completionList(nil), true, nil
 }
 
 func goConfigFieldCompletions(
@@ -1645,8 +1655,8 @@ func fieldCompletionItems(
 	parent := fieldParentPath(fieldPath)
 	prefix := fieldLeafPrefix(fieldPath)
 	present := objectFieldNamesAtPath(obj, parent)
-	if fieldPath != "" {
-		delete(present, fieldPath)
+	if prefix != "" {
+		delete(present, prefix)
 	}
 	if parent == "" {
 		return namedFieldCompletionItems(mapKeys(fields), prefix, present)

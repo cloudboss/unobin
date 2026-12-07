@@ -12,8 +12,10 @@ import (
 
 	"github.com/cloudboss/unobin/internal/ubtest"
 	"github.com/cloudboss/unobin/pkg/deps"
+	"github.com/cloudboss/unobin/pkg/lang/parse"
 	"github.com/cloudboss/unobin/pkg/lsp/protocol"
 	"github.com/cloudboss/unobin/pkg/resolve"
+	"github.com/cloudboss/unobin/pkg/typecheck"
 )
 
 func TestCompletionFileRolesAtEmptySource(t *testing.T) {
@@ -1002,6 +1004,38 @@ func requireNotCompletionLabels(
 	for _, label := range labels {
 		require.Falsef(t, byLabel[label], "unexpected completion label %q in %#v", label, list.Items)
 	}
+}
+
+func TestCompletionListItemsNeverSerializesNull(t *testing.T) {
+	list, err := completionForToken(
+		"factory.ub", "a.b.c", 5, "a.b.c", nil, definitionDecls{}, NewProjectCache(""),
+	)
+	require.NoError(t, err)
+	require.NotNil(t, list.Items)
+	encoded, err := json.Marshal(list)
+	require.NoError(t, err)
+	require.Contains(t, string(encoded), `"items":[]`)
+}
+
+func TestFieldCompletionItemsRetainsActiveNestedPrefix(t *testing.T) {
+	fields := map[string]typecheck.Type{
+		"nested": typecheck.TObject([]typecheck.ObjectField{
+			{Name: "label", Type: typecheck.TString()},
+			{Name: "other", Type: typecheck.TString()},
+		}),
+	}
+	obj := &parse.ObjectLit{
+		Fields: []*parse.Field{{
+			Key: parse.FieldKey{Kind: parse.FieldIdent, Name: "nested"},
+			Value: &parse.ObjectLit{
+				Fields: []*parse.Field{{
+					Key: parse.FieldKey{Kind: parse.FieldIdent, Name: "label"},
+				}},
+			},
+		}},
+	}
+	items := fieldCompletionItems(fields, "nested.label", obj)
+	requireCompletionLabels(t, protocol.CompletionList{Items: items}, "label")
 }
 
 type failingCachedRemote struct {
