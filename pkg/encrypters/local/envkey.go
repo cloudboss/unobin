@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 
 	sdkencrypt "github.com/cloudboss/unobin/pkg/sdk/encrypt"
 )
@@ -24,6 +25,9 @@ type EnvKey struct {
 // EnvKey encrypter. Errors when the env var is unset, not base64, or
 // does not decode to 32 bytes.
 func NewEnvKey(envVar string) (*EnvKey, error) {
+	if strings.TrimSpace(envVar) == "" {
+		return nil, errors.New("env-key encrypter: env-var is required")
+	}
 	val := os.Getenv(envVar)
 	if val == "" {
 		return nil, fmt.Errorf("env-key encrypter: %s is not set", envVar)
@@ -32,6 +36,7 @@ func NewEnvKey(envVar string) (*EnvKey, error) {
 	if err != nil {
 		return nil, fmt.Errorf("env-key encrypter: %s is not valid base64: %w", envVar, err)
 	}
+	defer clear(key)
 	if len(key) != 32 {
 		return nil, fmt.Errorf(
 			"env-key encrypter: %s decodes to %d bytes, want 32", envVar, len(key))

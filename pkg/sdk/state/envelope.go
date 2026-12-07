@@ -110,6 +110,10 @@ func Open(
 	if err != nil {
 		return nil, err
 	}
+	if enc.Describe().KeySource == "noop" &&
+		env.Encrypter != nil && env.Encrypter.Name != "" && env.Encrypter.Name != "noop" {
+		return nil, fmt.Errorf("open: cannot decrypt with noop%s", refHint(env.Encrypter))
+	}
 	body, err := enc.Decrypt(env.Ciphertext)
 	if err != nil {
 		return nil, fmt.Errorf("open: decrypt: %w%s", err, refHint(env.Encrypter))

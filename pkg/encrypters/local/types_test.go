@@ -42,3 +42,13 @@ func TestTypesProvideLocalEncryption(t *testing.T) {
 		})
 	}
 }
+
+func TestNewEnvKeyRejectsEmptyEnvVar(t *testing.T) {
+	_, err := NewEnvKey("")
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "env-var is required")
+
+	_, err = NewEnvKey("   ")
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "env-var is required")
+}

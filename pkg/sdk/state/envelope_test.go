@@ -211,3 +211,27 @@ func TestOpenDecryptFailureWithoutRefStaysPlain(t *testing.T) {
 	require.Contains(t, err.Error(), "decrypt")
 	require.NotContains(t, err.Error(), "sealed with")
 }
+
+type noopTestEncrypter struct{}
+
+func (noopTestEncrypter) Encrypt(p []byte) ([]byte, error) { return p, nil }
+func (noopTestEncrypter) Decrypt(p []byte) ([]byte, error) { return p, nil }
+func (noopTestEncrypter) Describe() encrypt.Description {
+	return encrypt.Description{KeySource: "noop"}
+}
+
+func TestOpenRejectsNoopDecryptOnEncryptedEnvelope(t *testing.T) {
+	enc := failingEncrypter{desc: encrypt.Description{
+		KeySource: "env-key",
+		Config:    map[string]any{"env-var": "UNOBIN_ENCRYPTION_KEY"},
+	}}
+	sealed, err := Seal([]byte("body"), PayloadTypeState, enc)
+	require.NoError(t, err)
+
+	_, err = Open(sealed, PayloadTypeState, func(*Ref) (encrypt.Encrypter, error) {
+		return noopTestEncrypter{}, nil
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "cannot decrypt with noop")
+	assert.Contains(t, err.Error(), "sealed with env-key env-var UNOBIN_ENCRYPTION_KEY")
+}
