@@ -67,6 +67,10 @@ func (r apiRenderer) values(b *strings.Builder, heading string, vals []*doc.Valu
 		return
 	}
 	fmt.Fprintf(b, "\n## %s\n", heading)
+	r.valueDecls(b, vals)
+}
+
+func (r apiRenderer) valueDecls(b *strings.Builder, vals []*doc.Value) {
 	for _, v := range vals {
 		decl := *v.Decl
 		decl.Doc = nil
@@ -100,6 +104,8 @@ func (r apiRenderer) typ(b *strings.Builder, t *doc.Type) {
 	if d := r.comment(t.Doc); d != "" {
 		fmt.Fprintf(b, "\n%s", d)
 	}
+	r.valueDecls(b, t.Consts)
+	r.valueDecls(b, t.Vars)
 	for _, fn := range t.Funcs {
 		r.function(b, fn, 4)
 	}

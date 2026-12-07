@@ -78,6 +78,29 @@ func TestAPIReference(t *testing.T) {
 				"\n```go\nfunc Exported()\n```\n" +
 				"\nExported is shown.\n",
 		},
+		{
+			name: "type with constants and variables",
+			src: "package p\n\n" +
+				"// Mode chooses a mode.\n" +
+				"type Mode string\n\n" +
+				"// Mode values.\n" +
+				"const (\n" +
+				"\tModeFast Mode = \"fast\"\n" +
+				"\tModeSafe Mode = \"safe\"\n" +
+				")\n\n" +
+				"// DefaultMode is the default.\n" +
+				"var DefaultMode Mode = ModeSafe\n",
+			want: "# package p\n" +
+				"\n```\nimport \"example.com/p\"\n```\n" +
+				"\n## Types\n" +
+				"\n### type Mode\n" +
+				"\n```go\ntype Mode string\n```\n" +
+				"\nMode chooses a mode.\n" +
+				"\n```go\nconst (\n\tModeFast Mode = \"fast\"\n\tModeSafe Mode = \"safe\"\n)\n```\n" +
+				"\nMode values.\n" +
+				"\n```go\nvar DefaultMode Mode = ModeSafe\n```\n" +
+				"\nDefaultMode is the default.\n",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
