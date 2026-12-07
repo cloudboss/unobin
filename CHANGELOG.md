@@ -4,15 +4,33 @@ This changelog starts with v0.11.1. Earlier releases are listed in the [reposito
 
 ## [Unreleased]
 
+### Added
+
+- Add `e2etest.WithBuildProfile` to configure the build profile used by compiled end-to-end test cases.
+
 ### Changed
 
 - A default on a nested library configuration field now applies only when its parent object exists. Set the parent to `{}` to use its child defaults. An omitted optional parent stays absent, and an omitted required parent without its own default produces an error.
+- Reject unencrypted (`noop`) plans during `factory apply` by default; pass `--allow-unencrypted-plan` to apply them explicitly.
+- Load GCS state backend and GCP KMS encrypter client options through `gcpcfg.Load`, honoring impersonation, workload identity, proxy, endpoint, and retry configuration.
+- Remove descendant entries under composite scopes and prune dangling `depends-on` references during `factory state remove`.
+- Enforce the `deterministic` flag in `pkg/e2etest` by running marked compiled cases twice and comparing normalized outputs.
 
 ### Fixed
 
 - Refresh expired Tree-sitter download redirects after HTTP 618 failures in CI.
 - Wait for complete browser capture files before checking compiled UI test results.
 - Save library configuration defaults in plans and state so later plans compare against the values resources received.
+- Enforce `KeyId` on AWS KMS decrypt requests, fix GCP KMS CRC32C checksum verification, and require `payload-type` when opening state envelopes.
+- Reject path traversal and symlink escapes in state stores, stack names, remote refs, and asset capture.
+- Persist resource deletion before creating the replacement during `Replace`, persist state after rerun actions finish, and skip redundant state writes for unchanged resources.
+- Guard S3 lock release with `If-Match` ETags, harden local state locks and snapshot writes, bound GCS lock-holder lookups under cancellation, and cancel plan, refresh, state, and bucket bootstrap operations on OS signals.
+- Fix cross-composite leaf and scope state moves, `@for-each` pairing, composite reconciliation, action rerun planning, triggers, sensitivity, nonpersistence, and `stateref` bracket-key escaping.
+- Stop the runtime scheduler from busy-looping during drain and cancellation, and resolve assets before running `StableID` checks.
+- Guard Go schema inspection and local/replaced dependency walks against cycles, skip unexported Go struct fields, preserve `ConfigurationOpen` on open configuration schemas, and retain multi-package versions during `deps sync`.
+- Fix parser, formatter, typechecker, semantic check, codegen, gogen, `encoding/ub`, `structdecode`, `cfg`, and Tree-sitter edge cases, and render typed constants and variables in generated API docs.
+- Prefer workspace `project.ub` `replace` directives over `project-lock.ub` in the language server, preserve caches across `.ub` edits, and fix joined diagnostics, UTF-16 positions, LSP framing, UI step counts, `$BROWSER` launching, and concurrent apply stderr writes.
+- Release the KMS data-key cache lock during network RPCs, use metadata checks in GCS `SetCurrent`, memoize `tf.Adapter` provider schemas, stream build-input hashing, and skip unnecessary Go parsing during schema analysis.
 
 ## [0.14.0] - 2026-11-30
 
