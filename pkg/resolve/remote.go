@@ -275,17 +275,23 @@ func resolveRemoteRef(ctx context.Context, url string, refs []string) (string, s
 }
 
 func (r *RemoteResolver) fetchInto(ctx context.Context, url, ref, dir string) error {
-	tmp := dir + ".tmp"
-	_ = os.RemoveAll(tmp)
+	parent := filepath.Dir(dir)
+	if err := os.MkdirAll(parent, 0o755); err != nil {
+		return err
+	}
+	stage, err := os.MkdirTemp(parent, filepath.Base(dir)+".tmp-*")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(stage) }()
+	tmp := filepath.Join(stage, "repo")
 	if _, err := git.Clone(ctx, url, ref, tmp); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
-		_ = os.RemoveAll(tmp)
-		return err
-	}
 	if err := os.Rename(tmp, dir); err != nil {
-		_ = os.RemoveAll(tmp)
+		if dirExists(dir) {
+			return nil
+		}
 		return err
 	}
 	return nil

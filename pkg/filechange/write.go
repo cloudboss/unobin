@@ -18,6 +18,7 @@ func WriteFile(path string, content []byte, mode fs.FileMode) (Change, error) {
 		return Change{}, err
 	}
 	if before.exists && before.kind.IsRegular() &&
+		before.perm == mode.Perm() &&
 		before.size == int64(len(content)) && before.digest == sha256.Sum256(content) {
 		return Change{Path: path, Action: ActionUnchanged}, nil
 	}
@@ -69,6 +70,7 @@ func Observe(paths []string, mutate func() error) ([]Change, error) {
 type fileSnapshot struct {
 	exists bool
 	kind   fs.FileMode
+	perm   fs.FileMode
 	size   int64
 	digest [sha256.Size]byte
 }
@@ -81,7 +83,11 @@ func snapshotFile(path string) (fileSnapshot, error) {
 	if err != nil {
 		return fileSnapshot{}, err
 	}
-	snapshot := fileSnapshot{exists: true, kind: info.Mode().Type()}
+	snapshot := fileSnapshot{
+		exists: true,
+		kind:   info.Mode().Type(),
+		perm:   info.Mode().Perm(),
+	}
 	switch {
 	case info.Mode().IsRegular():
 		snapshot.size, snapshot.digest, err = hashFile(path)
@@ -120,8 +126,8 @@ func observedChange(path string, before, after fileSnapshot) Change {
 		return Change{Path: path, Action: ActionRemoved}
 	case before.exists && after.exists:
 		action := ActionUpdated
-		if before.kind == after.kind && before.size == after.size &&
-			before.digest == after.digest {
+		if before.kind == after.kind && before.perm == after.perm &&
+			before.size == after.size && before.digest == after.digest {
 			action = ActionUnchanged
 		}
 		return Change{Path: path, Action: action}

@@ -4,6 +4,9 @@
 package toolchain
 
 import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"io"
 	"os"
 	"path/filepath"
@@ -81,6 +84,14 @@ func lockCacheDependency(
 	cache *cachedeps.Cache,
 	dep cachedeps.Dependency,
 ) (func(), error) {
+	return lockCacheDependencyContext(context.Background(), cache, dep)
+}
+
+func lockCacheDependencyContext(
+	ctx context.Context,
+	cache *cachedeps.Cache,
+	dep cachedeps.Dependency,
+) (func(), error) {
 	root, err := cache.Root()
 	if err != nil {
 		return nil, err
@@ -91,16 +102,41 @@ func lockCacheDependency(
 	}
 	lockDir := filepath.Join(lockParent, dep.CacheKey()+".lock")
 	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if err := os.Mkdir(lockDir, 0o700); err == nil {
-			return func() { _ = os.Remove(lockDir) }, nil
+			ownerPath := writeLockOwner(lockDir)
+			return func() {
+				if ownerPath != "" {
+					_ = os.Remove(ownerPath)
+				}
+				_ = os.Remove(lockDir)
+			}, nil
 		} else if !os.IsExist(err) {
 			return nil, err
 		}
 		if err := removeStaleCacheLock(lockDir); err != nil {
 			return nil, err
 		}
-		time.Sleep(cacheLockPoll)
+		timer := time.NewTimer(cacheLockPoll)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, ctx.Err()
+		case <-timer.C:
+		}
 	}
+}
+
+func writeLockOwner(lockDir string) string {
+	var buf [8]byte
+	_, _ = rand.Read(buf[:])
+	ownerPath := filepath.Join(lockDir, "owner-"+hex.EncodeToString(buf[:]))
+	if err := os.WriteFile(ownerPath, nil, 0o600); err != nil {
+		return ""
+	}
+	return ownerPath
 }
 
 func removeStaleCacheLock(lockDir string) error {
@@ -114,7 +150,34 @@ func removeStaleCacheLock(lockDir string) error {
 	if time.Since(info.ModTime()) <= cacheLockStaleAfter {
 		return nil
 	}
+	entries, err := os.ReadDir(lockDir)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		entryPath := filepath.Join(lockDir, entry.Name())
+		entryInfo, statErr := entry.Info()
+		if os.IsNotExist(statErr) {
+			continue
+		}
+		if statErr != nil {
+			return statErr
+		}
+		if time.Since(entryInfo.ModTime()) <= cacheLockStaleAfter {
+			return nil
+		}
+		if rmErr := os.Remove(entryPath); rmErr != nil && !os.IsNotExist(rmErr) {
+			return rmErr
+		}
+	}
 	if err := os.Remove(lockDir); err != nil && !os.IsNotExist(err) {
+		// If a fresh holder just created an owner file, leave the active lock intact.
+		if curEntries, readErr := os.ReadDir(lockDir); readErr == nil && len(curEntries) > 0 {
+			return nil
+		}
 		return err
 	}
 	return nil

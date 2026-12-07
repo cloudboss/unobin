@@ -19,6 +19,9 @@ import (
 // url. ref may be a tag, branch, or a full commit SHA. No local clone
 // is created.
 func LsRemote(ctx context.Context, url, ref string) (string, error) {
+	if plumbing.IsHash(ref) {
+		return ref, nil
+	}
 	rem := gogit.NewRemote(memory.NewStorage(), &config.RemoteConfig{
 		Name: "origin",
 		URLs: []string{url},
@@ -30,21 +33,25 @@ func LsRemote(ctx context.Context, url, ref string) (string, error) {
 	wantTag := plumbing.NewTagReferenceName(ref).String()
 	wantPeeledTag := wantTag + "^{}"
 	wantBranch := plumbing.NewBranchReferenceName(ref).String()
-	var tagHash string
+	var peeledTagHash, tagHash, branchHash string
 	for _, r := range refs {
 		name := r.Name().String()
-		if name == wantPeeledTag || name == wantBranch {
-			return r.Hash().String(), nil
-		}
-		if name == wantTag {
+		switch name {
+		case wantPeeledTag:
+			peeledTagHash = r.Hash().String()
+		case wantTag:
 			tagHash = r.Hash().String()
+		case wantBranch:
+			branchHash = r.Hash().String()
 		}
 	}
-	if tagHash != "" {
+	switch {
+	case peeledTagHash != "":
+		return peeledTagHash, nil
+	case tagHash != "":
 		return tagHash, nil
-	}
-	if plumbing.IsHash(ref) {
-		return ref, nil
+	case branchHash != "":
+		return branchHash, nil
 	}
 	return "", fmt.Errorf("ls-remote %s: no ref matches %q", url, ref)
 }
@@ -84,6 +91,12 @@ func Clone(ctx context.Context, url, ref, dest string) (string, error) {
 	if _, err := os.Stat(dest); err == nil {
 		return "", fmt.Errorf("clone %s: %s already exists", url, dest)
 	}
+	completed := false
+	defer func() {
+		if !completed {
+			_ = os.RemoveAll(dest)
+		}
+	}()
 	repo, err := gogit.PlainCloneContext(ctx, dest, false, &gogit.CloneOptions{
 		URL: url,
 	})
@@ -101,5 +114,6 @@ func Clone(ctx context.Context, url, ref, dest string) (string, error) {
 	if err := wt.Checkout(&gogit.CheckoutOptions{Hash: *hash}); err != nil {
 		return "", fmt.Errorf("checkout %s: %w", ref, err)
 	}
+	completed = true
 	return hash.String(), nil
 }

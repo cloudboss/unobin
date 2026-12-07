@@ -133,6 +133,7 @@ type record struct {
 type output struct {
 	exists  bool
 	content []byte
+	mode    fs.FileMode
 }
 
 type update struct {
@@ -231,7 +232,7 @@ func readOutput(path string) (output, error) {
 		return output{}, fmt.Errorf("output is not a regular file: %s", path)
 	}
 	body, err := os.ReadFile(path)
-	return output{exists: true, content: body}, err
+	return output{exists: true, content: body, mode: info.Mode().Perm()}, err
 }
 
 func readManifest(dir string, generator Generator) (manifest, error) {
@@ -346,7 +347,8 @@ func prepareBatch(dir string, generator Generator, old manifest, files []File) (
 			RemoveIfUnchanged: file.RemoveIfUnchanged,
 			Managed:           file.Managed,
 		})
-		if !before.exists || !bytes.Equal(before.content, file.Content) {
+		if !before.exists || !bytes.Equal(before.content, file.Content) ||
+			before.mode != file.Mode.Perm() {
 			batch.updates = append(batch.updates, update{
 				path: file.Path, content: file.Content, mode: file.Mode,
 			})

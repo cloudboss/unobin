@@ -161,4 +161,29 @@ func TestCloneUnknownRef(t *testing.T) {
 
 	_, err := Clone(context.Background(), src, "no-such-ref", dest)
 	require.Error(t, err)
+	_, statErr := os.Stat(dest)
+	require.True(t, os.IsNotExist(statErr), "partial clone directory should be removed")
+}
+
+func TestLsRemotePrefersTagOverBranch(t *testing.T) {
+	src := filepath.Join(t.TempDir(), "src")
+	repo, first := initRepo(t, src)
+	_, err := repo.CreateTag("release", first, nil)
+	require.NoError(t, err)
+
+	wt, err := repo.Worktree()
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(src, "hello.txt"), []byte("second\n"), 0o644))
+	_, err = wt.Add("hello.txt")
+	require.NoError(t, err)
+	sig := &object.Signature{Name: "t", Email: "t@t"}
+	second, err := wt.Commit("second", &gogit.CommitOptions{Author: sig, Committer: sig})
+	require.NoError(t, err)
+	require.NoError(t, repo.Storer.SetReference(
+		plumbing.NewHashReference(plumbing.NewBranchReferenceName("release"), second),
+	))
+
+	got, err := LsRemote(context.Background(), src, "release")
+	require.NoError(t, err)
+	require.Equal(t, first.String(), got)
 }

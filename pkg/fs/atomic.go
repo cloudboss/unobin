@@ -7,20 +7,24 @@ import (
 	"path/filepath"
 )
 
-// WriteFileAtomic writes content to path via a sibling
-// `.<basename>.tmp` file: write, fsync, rename into place, fsync the
-// parent directory so the rename survives a crash. The parent
-// directory must already exist.
+// WriteFileAtomic writes content to path via a unique sibling temp
+// file: write, fsync, rename into place, fsync the parent directory so
+// the rename survives a crash. The parent directory must already exist.
 func WriteFileAtomic(path string, content []byte, mode os.FileMode) error {
 	dir := filepath.Dir(path)
 	base := filepath.Base(path)
 	if base == "" || base == "." || base == ".." {
 		return errors.New("WriteFileAtomic: invalid path")
 	}
-	tmp := filepath.Join(dir, "."+base+".tmp")
 
-	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode)
+	f, err := os.CreateTemp(dir, "."+base+".tmp-*")
 	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	if err := f.Chmod(mode); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmp)
 		return err
 	}
 	if _, err := f.Write(content); err != nil {

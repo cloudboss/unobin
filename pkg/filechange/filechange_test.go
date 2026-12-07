@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -83,7 +84,10 @@ func TestFilechangeContractGolden(t *testing.T) {
 		Writes: writes,
 		Failure: writeFailureGolden{
 			Change: failedChange,
-			Error:  strings.ReplaceAll(filepath.ToSlash(writeErr.Error()), filepath.ToSlash(dir), "$TMP"),
+			Error: regexp.MustCompile(`\.tmp-[0-9]+`).ReplaceAllString(
+				strings.ReplaceAll(filepath.ToSlash(writeErr.Error()), filepath.ToSlash(dir), "$TMP"),
+				".tmp",
+			),
 		},
 		Sort: sortGolden{
 			Input:          sortInput,
