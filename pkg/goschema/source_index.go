@@ -661,12 +661,6 @@ func parseIndexedPackageDirWithCache(
 	return parseIndexedPackageWithContextAndCache(dir, importPath, target, importNames, roots...)
 }
 
-func parseIndexedPackageWithContext(
-	dir, importPath string, target gopackage.Context, roots ...ModuleRoot,
-) (*indexedPackage, error) {
-	return parseIndexedPackageWithContextAndCache(dir, importPath, target, nil, roots...)
-}
-
 func parseIndexedPackageWithContextAndCache(
 	dir, importPath string, target gopackage.Context, importNames map[string]string, roots ...ModuleRoot,
 ) (*indexedPackage, error) {

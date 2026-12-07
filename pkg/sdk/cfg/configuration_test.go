@@ -40,10 +40,13 @@ func TestConfigurationTypeEmptyIgnoresUnexportedAndSkippedFields(t *testing.T) {
 		Region String
 	}
 
-	hidden := &ConfigurationType[*HiddenOnly]{New: func() *HiddenOnly { return &HiddenOnly{} }}
+	hidden := &ConfigurationType[*HiddenOnly]{
+		New: func() *HiddenOnly { return &HiddenOnly{internal: "ignored"} },
+	}
 	remain := &ConfigurationType[*RemainOnly]{New: func() *RemainOnly { return &RemainOnly{} }}
 	active := &ConfigurationType[*Active]{New: func() *Active { return &Active{} }}
 
+	require.Equal(t, "ignored", hidden.New().internal)
 	require.True(t, hidden.Empty())
 	require.False(t, remain.Empty())
 	require.False(t, active.Empty())

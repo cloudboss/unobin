@@ -307,7 +307,7 @@ func captureOSEntries(osRoot, displayRoot string) ([]CapturedEntry, error) {
 	if err != nil {
 		return nil, captureOSFileError(err, displayRoot)
 	}
-	defer rootDir.Close()
+	defer func() { _ = rootDir.Close() }()
 
 	if err := validateOSCapturePath(rootDir, displayRoot); err != nil {
 		return nil, err
