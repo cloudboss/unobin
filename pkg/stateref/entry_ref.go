@@ -149,7 +149,10 @@ func splitSegments(s string) ([]string, error) {
 		}
 		switch c {
 		case '[':
-			inKey = true
+			if i+1 < len(s) && s[i+1] == '\'' {
+				inKey = true
+				i++
+			}
 		case '/':
 			if i == start {
 				return nil, fmt.Errorf("empty state ref segment")
@@ -187,7 +190,10 @@ func containsOutsideKey(s string, target byte) bool {
 			continue
 		}
 		if c == '[' {
-			inKey = true
+			if i+1 < len(s) && s[i+1] == '\'' {
+				inKey = true
+				i++
+			}
 			continue
 		}
 		if c == target {
@@ -250,7 +256,16 @@ func parseKey(s, context string) (StringKey, error) {
 				return StringKey{}, fmt.Errorf("malformed instance key in %s", context)
 			}
 			i++
-			b.WriteByte(s[i])
+			switch s[i] {
+			case 'n':
+				b.WriteByte('\n')
+			case 'r':
+				b.WriteByte('\r')
+			case 't':
+				b.WriteByte('\t')
+			default:
+				b.WriteByte(s[i])
+			}
 		case '\'':
 			if i+1 >= len(s) || s[i+1] != ']' {
 				return StringKey{}, fmt.Errorf("malformed instance key in %s", context)
@@ -306,9 +321,16 @@ func (s StateAddressSegment) String() string {
 	return out
 }
 
+var keyEscaper = strings.NewReplacer(
+	`\`, `\\`,
+	"'", `\'`,
+	"\n", `\n`,
+	"\r", `\r`,
+	"\t", `\t`,
+)
+
 func escapeKey(s string) string {
-	s = strings.ReplaceAll(s, "\\", "\\\\")
-	return strings.ReplaceAll(s, "'", "\\'")
+	return keyEscaper.Replace(s)
 }
 
 func (r EntryRef) String() string {
