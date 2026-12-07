@@ -381,7 +381,7 @@ func (e *Executor) Plan(ctx context.Context) (*Plan, error) {
 					constraintInputs = step.constraintInputs
 				}
 				for _, err := range e.checkStepConstraints(rs, step, constraintInputs) {
-					constraintErrs = append(constraintErrs, fmt.Errorf("%s: %v", step.Address, err))
+					constraintErrs = append(constraintErrs, fmt.Errorf("%s: %w", step.Address, err))
 				}
 				constraintErrs = append(constraintErrs, e.checkCompositeConstraints(rs, step)...)
 			}
@@ -700,7 +700,7 @@ func (e *Executor) checkCompositeConstraints(rs *runState, step *PlanStep) []err
 	}
 	var out []error
 	for _, er := range checkCompositeConstraintValues(node, scope).Errors() {
-		out = append(out, fmt.Errorf("%s: %v", step.Address, er))
+		out = append(out, fmt.Errorf("%s: %w", step.Address, er))
 	}
 	return out
 }

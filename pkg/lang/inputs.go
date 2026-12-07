@@ -266,11 +266,11 @@ func applyDefaultSpecs(values map[string]any, specs []DefaultSpec, ev EvalFunc) 
 		}
 		expr, err := ParseExpr("default", []byte(spec.Value))
 		if err != nil {
-			return fmt.Errorf("field %q: invalid default: %v", path, err)
+			return fmt.Errorf("field %q: invalid default: %w", path, err)
 		}
 		value, err := ev(expr)
 		if err != nil {
-			return fmt.Errorf("field %q: invalid default: %v", path, err)
+			return fmt.Errorf("field %q: invalid default: %w", path, err)
 		}
 		applyDefaultValue(values, strings.Split(path, "."), value)
 	}
@@ -398,7 +398,7 @@ func checkObject(
 			}
 			def, err := ev(defaultExpr)
 			if err != nil {
-				return nil, fmt.Errorf("field %q: invalid default: %v", f.Name, err)
+				return nil, fmt.Errorf("field %q: invalid default: %w", f.Name, err)
 			}
 			raw, present = def, true
 		}
@@ -422,7 +422,7 @@ func checkObject(
 		}
 		if f.Decl != nil {
 			if err := checkModifiers(f.Decl, coerced); err != nil {
-				return nil, fmt.Errorf("field %q: %v", f.Name, err)
+				return nil, fmt.Errorf("field %q: %w", f.Name, err)
 			}
 		}
 		out[f.Name] = coerced

@@ -251,11 +251,11 @@ func overlayDefaults(
 func evalDefaultLiteral(field, src string) (any, error) {
 	expr, err := lang.ParseExpr("default", []byte(src))
 	if err != nil {
-		return nil, fmt.Errorf("default for %q: %v", field, err)
+		return nil, fmt.Errorf("default for %q: %w", field, err)
 	}
 	v, err := Eval(expr, &EvalContext{})
 	if err != nil {
-		return nil, fmt.Errorf("default for %q: %v", field, err)
+		return nil, fmt.Errorf("default for %q: %w", field, err)
 	}
 	return v, nil
 }
