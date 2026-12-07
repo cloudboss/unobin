@@ -82,9 +82,17 @@ func runGenerate(cmd *cobra.Command, cfg *golibraryConfig) error {
 	if err != nil {
 		return err
 	}
-	if strings.ToLower(cfg.from) == "tf" && len(cfg.provider) == 0 {
+	from := strings.ToLower(cfg.from)
+	switch from {
+	case "tf":
+		if len(cfg.provider) == 0 {
+			return cmdout.WriteOperationError(
+				cmd, format, nil, fmt.Errorf("--provider is required when --from is 'tf'"),
+			)
+		}
+	default:
 		return cmdout.WriteOperationError(
-			cmd, format, nil, fmt.Errorf("--provider is required when --from is 'tf'"),
+			cmd, format, nil, fmt.Errorf("unsupported --from %q (supported: tf)", cfg.from),
 		)
 	}
 	if len(cfg.goModulePath) == 0 {

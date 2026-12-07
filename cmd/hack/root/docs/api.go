@@ -3,6 +3,7 @@ package docs
 import (
 	"fmt"
 	"go/ast"
+	"go/build"
 	"go/doc"
 	"go/parser"
 	"go/token"
@@ -52,6 +53,7 @@ func runAPI(cmd *cobra.Command, roots []string) error {
 	}
 	slices.Sort(dirs)
 	var summary strings.Builder
+	written := map[string]bool{}
 	for _, dir := range dirs {
 		target, wrote, err := renderPackage(modPath, dir, byDir[dir])
 		if err != nil {
@@ -60,9 +62,13 @@ func runAPI(cmd *cobra.Command, roots []string) error {
 		if !wrote {
 			continue
 		}
+		written[filepath.Clean(target)] = true
 		fmt.Fprintf(cmd.ErrOrStderr(), "wrote %s\n", target)
 		rel := filepath.ToSlash(dir)
 		fmt.Fprintf(&summary, "* [%s](%s.md)\n", rel, rel)
+	}
+	if err := pruneStaleAPIDocs(roots, written); err != nil {
+		return err
 	}
 	if summary.Len() == 0 {
 		return nil
@@ -126,6 +132,13 @@ func renderPackage(modPath, dir string, goFiles []string) (string, bool, error) 
 	fset := token.NewFileSet()
 	files := make([]*ast.File, 0, len(goFiles))
 	for _, gf := range goFiles {
+		match, err := build.Default.MatchFile(dir, filepath.Base(gf))
+		if err != nil {
+			return "", false, err
+		}
+		if !match {
+			continue
+		}
 		f, err := parser.ParseFile(fset, gf, nil, parser.ParseComments)
 		if err != nil {
 			return "", false, err
@@ -134,6 +147,9 @@ func renderPackage(modPath, dir string, goFiles []string) (string, bool, error) 
 			return "", false, nil
 		}
 		files = append(files, f)
+	}
+	if len(files) == 0 {
+		return "", false, nil
 	}
 	importPath := modPath + "/" + filepath.ToSlash(dir)
 	pkg, err := doc.NewFromFiles(fset, files, importPath)
@@ -153,4 +169,28 @@ func renderPackage(modPath, dir string, goFiles []string) (string, bool, error) 
 		return "", false, err
 	}
 	return target, true, nil
+}
+
+func pruneStaleAPIDocs(roots []string, written map[string]bool) error {
+	for _, root := range roots {
+		base := filepath.Join(apiOut, "api", filepath.FromSlash(root))
+		if _, err := os.Stat(base); os.IsNotExist(err) {
+			continue
+		} else if err != nil {
+			return err
+		}
+		err := filepath.WalkDir(base, func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".md") {
+				return err
+			}
+			if written[filepath.Clean(path)] {
+				return nil
+			}
+			return os.Remove(path)
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }

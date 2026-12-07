@@ -111,6 +111,10 @@ func formatStdin(out io.Writer, in io.Reader, cfg *fmtConfig) error {
 // is true when the file's contents already match the canonical
 // output. The boolean lets the caller summarize across many files.
 func formatPath(out io.Writer, path string, cfg *fmtConfig) (bool, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return false, diagnostic.Context(fmt.Sprintf("stat %s", path), err)
+	}
 	src, err := os.ReadFile(path)
 	if err != nil {
 		return false, diagnostic.Context(fmt.Sprintf("read %s", path), err)
@@ -120,19 +124,19 @@ func formatPath(out io.Writer, path string, cfg *fmtConfig) (bool, error) {
 		return false, err
 	}
 	unchanged := bytes.Equal(src, formatted)
-	switch {
-	case cfg.list:
+	if cfg.list {
 		if !unchanged {
 			fmt.Fprintln(out, path)
 		}
-	case cfg.write:
-		if unchanged {
-			return unchanged, nil
+	}
+	if cfg.write {
+		if !unchanged {
+			if err := os.WriteFile(path, formatted, info.Mode().Perm()); err != nil {
+				return unchanged, diagnostic.Context(fmt.Sprintf("write %s", path), err)
+			}
 		}
-		if err := os.WriteFile(path, formatted, 0o644); err != nil {
-			return unchanged, diagnostic.Context(fmt.Sprintf("write %s", path), err)
-		}
-	default:
+	}
+	if !cfg.list && !cfg.write {
 		if _, err := out.Write(formatted); err != nil {
 			return unchanged, err
 		}
@@ -171,6 +175,9 @@ func expandFmtPaths(args []string) ([]string, error) {
 				return err
 			}
 			if d.IsDir() {
+				if path != arg && d.Name() == ".git" {
+					return filepath.SkipDir
+				}
 				return nil
 			}
 			if strings.HasSuffix(path, ".ub") {

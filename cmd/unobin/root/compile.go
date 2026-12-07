@@ -446,15 +446,20 @@ func (b *boundedToolOutput) String() string {
 }
 
 func completeUTF8Prefix(value []byte) []byte {
-	valid := 0
-	for valid < len(value) {
-		r, size := utf8.DecodeRune(value[valid:])
-		if r == utf8.RuneError && size == 1 {
-			break
+	// Only trim an incomplete trailing multi-byte UTF-8 sequence split by
+	// byte truncation; keep earlier output intact even if it contains an
+	// invalid byte mid-stream.
+	n := len(value)
+	for back := 1; back <= 3 && back <= n; back++ {
+		start := n - back
+		if utf8.RuneStart(value[start]) {
+			if !utf8.FullRune(value[start:]) {
+				return value[:start]
+			}
+			return value
 		}
-		valid += size
 	}
-	return value[:valid]
+	return value
 }
 
 func reportCompileToolOutput(

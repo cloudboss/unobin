@@ -17,6 +17,7 @@ var lspLogPath string
 var LSPCmd = &cobra.Command{
 	Use:   "lsp",
 	Short: "Run the Unobin language server over stdio",
+	Args:  cobra.NoArgs,
 	RunE:  runLSP,
 }
 
@@ -25,9 +26,8 @@ func init() {
 	LSPCmd.Flags().StringVar(&lspLogPath, "log", "", "write server log")
 }
 
-func runLSP(cmd *cobra.Command, args []string) (err error) {
-	_ = args
-	options := lsp.Options{Version: Version}
+func runLSP(cmd *cobra.Command, _ []string) (err error) {
+	options := lsp.Options{Version: cliVersion()}
 	traceFile, err := openLSPOutput(lspTracePath, "--trace")
 	if err != nil {
 		return err

@@ -17,6 +17,9 @@ import (
 // stanza, with each outgoing edge prefixed by "->". Addresses are
 // sorted lexicographically so the output is stable across runs.
 func Text(out io.Writer, dag *runtime.DAG) {
+	if dag == nil {
+		return
+	}
 	addrs := sortedNodeAddresses(dag)
 	for i, a := range addrs {
 		if i > 0 {
@@ -25,6 +28,7 @@ func Text(out io.Writer, dag *runtime.DAG) {
 		fmt.Fprintln(out, a)
 		deps := append([]string{}, dag.Edges[a]...)
 		slices.Sort(deps)
+		deps = slices.Compact(deps)
 		for _, d := range deps {
 			fmt.Fprintf(out, "  -> %s\n", d)
 		}
@@ -36,6 +40,10 @@ func Text(out io.Writer, dag *runtime.DAG) {
 // rendered graph contains only nodes the runtime actually executes.
 func DOT(out io.Writer, dag *runtime.DAG, name string) {
 	fmt.Fprintf(out, "digraph %q {\n", name)
+	if dag == nil {
+		fmt.Fprintln(out, "}")
+		return
+	}
 	addrs := sortedNodeAddresses(dag)
 	for _, a := range addrs {
 		fmt.Fprintf(out, "  %q;\n", a)
@@ -43,6 +51,7 @@ func DOT(out io.Writer, dag *runtime.DAG, name string) {
 	for _, from := range addrs {
 		deps := append([]string{}, dag.Edges[from]...)
 		slices.Sort(deps)
+		deps = slices.Compact(deps)
 		for _, dep := range deps {
 			if _, ok := dag.Nodes[dep]; !ok {
 				continue
@@ -54,6 +63,9 @@ func DOT(out io.Writer, dag *runtime.DAG, name string) {
 }
 
 func sortedNodeAddresses(dag *runtime.DAG) []string {
+	if dag == nil {
+		return nil
+	}
 	addrs := make([]string, 0, len(dag.Nodes))
 	for a := range dag.Nodes {
 		addrs = append(addrs, a)

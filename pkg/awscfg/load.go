@@ -69,7 +69,10 @@ func loadOptions(c *Configuration) ([]func(*sdkconfig.LoadOptions) error, error)
 	if vs := listValues(c.SharedCredentialsFiles); len(vs) > 0 {
 		opts = append(opts, sdkconfig.WithSharedCredentialsFiles(vs))
 	}
-	if c.MaxAttempts != nil && *c.MaxAttempts > 0 {
+	if c.MaxAttempts != nil {
+		if *c.MaxAttempts <= 0 {
+			return nil, fmt.Errorf("aws: max-attempts must be positive, got %d", *c.MaxAttempts)
+		}
 		opts = append(opts, sdkconfig.WithRetryMaxAttempts(int(*c.MaxAttempts)))
 	}
 	if v := stringValue(c.RetryMode); v != "" {

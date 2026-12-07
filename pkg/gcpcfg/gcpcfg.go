@@ -74,6 +74,9 @@ func (c *Configuration) Timeout() (time.Duration, error) {
 	if err != nil {
 		return 0, fmt.Errorf("gcp config: request-timeout: %w", err)
 	}
+	if d <= 0 {
+		return 0, fmt.Errorf("gcp config: request-timeout must be positive, got %s", value)
+	}
 	return d, nil
 }
 
