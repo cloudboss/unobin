@@ -1304,7 +1304,10 @@ func (e *Executor) planOneResource(
 	}
 	step.PriorOutputs = migrated.Outputs
 	step.PriorInputs = priorInputs
-	probe := rt.NewReceiver()
+	probe, err := newReceiverGuarded(rt)
+	if err != nil {
+		return nil, err
+	}
 	if err := e.decodeInputs(probe, inputs); err != nil {
 		return nil, err
 	}
@@ -1786,7 +1789,10 @@ func (e *Executor) planOneData(
 	if err != nil {
 		return nil, err
 	}
-	receiver := dt.NewReceiver()
+	receiver, err := newReceiverGuarded(dt)
+	if err != nil {
+		return nil, err
+	}
 	if err := e.decodeInputs(receiver, liveInputs); err != nil {
 		return nil, err
 	}
@@ -1870,7 +1876,11 @@ func readObserved(
 	cfg any,
 	prior resourcePrior,
 ) (map[string]any, error) {
-	receiver := rt.NewReceiver()
+	receiver, err := newReceiverGuarded(rt)
+	if err != nil {
+		blameLibrary(err, alias)
+		return nil, err
+	}
 	if err := Decode(receiver, prior.Inputs); err != nil {
 		return nil, err
 	}
@@ -1889,7 +1899,11 @@ func (e *Executor) readObserved(
 	cfg any,
 	prior resourcePrior,
 ) (map[string]any, error) {
-	receiver := rt.NewReceiver()
+	receiver, err := newReceiverGuarded(rt)
+	if err != nil {
+		blameLibrary(err, alias)
+		return nil, err
+	}
 	if err := e.decodeInputs(receiver, prior.Inputs); err != nil {
 		return nil, err
 	}

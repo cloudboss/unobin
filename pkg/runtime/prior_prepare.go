@@ -642,7 +642,10 @@ func (e *Executor) preparePriorDataInstance(
 		return fmt.Errorf("%s: library %s has no data-source %q",
 			instAddr, node.Alias, node.Export())
 	}
-	receiver := dt.NewReceiver()
+	receiver, err := newReceiverGuarded(dt)
+	if err != nil {
+		return diagnostic.Context(instAddr, err)
+	}
 	if err := e.decodeInputs(receiver, inputs); err != nil {
 		return diagnostic.Context(instAddr, err)
 	}

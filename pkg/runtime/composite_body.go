@@ -42,6 +42,7 @@ func compositeInputNames(n *Node) map[string]bool {
 }
 
 func applyCompositeInputDefaults(n *Node, inputs *evaluatedValue) error {
+	cloned := false
 	for _, decl := range n.CompositeSyntaxBody.Inputs {
 		if _, present := inputs.members[decl.Name.Name]; present || decl.Body == nil {
 			continue
@@ -56,6 +57,12 @@ func applyCompositeInputDefaults(n *Node, inputs *evaluatedValue) error {
 			}
 			if err != nil {
 				return diagnostic.Context(fmt.Sprintf("input %q: default", decl.Name.Name), err)
+			}
+			if !cloned {
+				members := make(map[string]*evaluatedValue, len(inputs.members)+1)
+				maps.Copy(members, inputs.members)
+				inputs.members = members
+				cloned = true
 			}
 			inputs.members[decl.Name.Name] = value
 		}

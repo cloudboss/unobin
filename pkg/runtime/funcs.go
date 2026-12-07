@@ -235,18 +235,12 @@ func toEvalValue(rv reflect.Value) any {
 		}
 		return toEvalValue(rv.Elem())
 	case reflect.Slice:
-		if rv.Type() == reflect.TypeFor[[]any]() {
-			return rv.Interface()
-		}
 		out := make([]any, rv.Len())
 		for i := range rv.Len() {
 			out[i] = toEvalValue(rv.Index(i))
 		}
 		return out
 	case reflect.Map:
-		if rv.Type() == reflect.TypeFor[map[string]any]() {
-			return rv.Interface()
-		}
 		out := make(map[string]any, rv.Len())
 		for _, k := range rv.MapKeys() {
 			out[k.String()] = toEvalValue(rv.MapIndex(k))

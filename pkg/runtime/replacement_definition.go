@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/cloudboss/unobin/pkg/encoding/ub"
 	"github.com/cloudboss/unobin/pkg/sdk/cfg"
@@ -567,12 +568,14 @@ func (definition resolvedResourceDefinition[In, Out, Config]) inputValuesEqual(
 	}
 
 	t := priorValue.Type()
+	hasExported := false
 	for i := range t.NumField() {
 		field := t.Field(i)
 		tag := ub.ParseTag(field.Tag.Get("ub"))
 		if !field.IsExported() || tag.Skip {
 			continue
 		}
+		hasExported = true
 		if tag.Remain && len(index) == 0 {
 			priorExtra := priorValue.Field(i)
 			desiredExtra := desiredValue.Field(i)
@@ -614,6 +617,15 @@ func (definition resolvedResourceDefinition[In, Out, Config]) inputValuesEqual(
 		if err != nil || !equal {
 			return equal, err
 		}
+	}
+	if !hasExported && len(index) > 0 && t.NumField() > 0 {
+		if t1, ok := priorValue.Interface().(time.Time); ok {
+			t2, ok2 := desiredValue.Interface().(time.Time)
+			if ok2 {
+				return t1.Equal(t2), nil
+			}
+		}
+		return reflect.DeepEqual(priorValue.Interface(), desiredValue.Interface()), nil
 	}
 	return true, nil
 }

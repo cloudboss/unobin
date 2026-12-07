@@ -572,10 +572,16 @@ func navigateSegment(
 				return nil, path, fmt.Errorf("eval: cannot index into %s at %s",
 					evaluatedTypeMessage(value), path)
 			}
+			if value.pendingDomain {
+				return pendingFromValues(value, selector), path, nil
+			}
 			elem, ok := value.element(int(position))
 			if !ok {
-				missing := missingValue(path, scope)
-				return controlledValue(missing, selector), path, nil
+				if scope.MissingAsNull || scope.literalOnly {
+					missing := missingValue(path, scope)
+					return controlledValue(missing, selector), path, nil
+				}
+				return nil, path, fmt.Errorf("eval: %s: %w", path, ErrEvalNotFound)
 			}
 			return controlledValue(elem, selector), path, nil
 		}
@@ -600,11 +606,25 @@ func navigateSegment(
 	}
 	selected, ok := value.member(key)
 	if !ok {
+		if segment.Index != nil && !value.pendingDomain &&
+			!scope.MissingAsNull && !scope.literalOnly &&
+			!isNodeRefPath(path) {
+			return nil, path, fmt.Errorf("eval: %s: %w", path, ErrEvalNotFound)
+		}
 		missing := missingValue(path, scope)
 		missing = attachParentMetadata(missing, value.origins, value.domainOrigins, value.evalPrereqs)
 		return controlledValue(missing, selector), path, nil
 	}
 	return controlledValue(selected, selector), path, nil
+}
+
+func isNodeRefPath(path string) bool {
+	return strings.HasPrefix(path, "resource.") ||
+		strings.HasPrefix(path, "data-source.") ||
+		strings.HasPrefix(path, "action.") ||
+		strings.Contains(path, "/resource.") ||
+		strings.Contains(path, "/data-source.") ||
+		strings.Contains(path, "/action.")
 }
 
 func pendingNavigationPath(path string, segments []lang.DotSegment) string {

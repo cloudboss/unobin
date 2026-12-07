@@ -291,7 +291,10 @@ func (e *Executor) applyAction(ctx context.Context, rs *runState, step *PlanStep
 	case DecisionSkip:
 		outputs = step.PriorOutputs
 	case DecisionRerun:
-		receiver := at.NewReceiver()
+		receiver, err := newReceiverGuarded(at)
+		if err != nil {
+			return err
+		}
 		if err := e.decodeInputs(receiver, prep.inputs); err != nil {
 			return err
 		}
@@ -359,7 +362,10 @@ func (e *Executor) applyResource(
 	if err != nil {
 		return err
 	}
-	receiver := rt.NewReceiver()
+	receiver, err := newReceiverGuarded(rt)
+	if err != nil {
+		return err
+	}
 	if err := e.decodeInputs(receiver, prep.inputs); err != nil {
 		return err
 	}
@@ -494,7 +500,10 @@ func (e *Executor) applyResource(
 		}
 	case DecisionReplace:
 		deleteRT := rt
-		deleteReceiver := rt.NewReceiver()
+		deleteReceiver, err := newReceiverGuarded(rt)
+		if err != nil {
+			return diagnostic.Context("replace: construct prior", err)
+		}
 		if err := e.decodeInputs(deleteReceiver, step.PriorInputs); err != nil {
 			return diagnostic.Context("replace: decode prior", err)
 		}
@@ -508,7 +517,10 @@ func (e *Executor) applyResource(
 				return err
 			}
 			deleteRT = priorRT
-			deleteReceiver = priorRT.NewReceiver()
+			deleteReceiver, err = newReceiverGuarded(priorRT)
+			if err != nil {
+				return diagnostic.Context("replace: construct prior", err)
+			}
 			if err := e.decodeInputs(deleteReceiver, step.PriorInputs); err != nil {
 				return diagnostic.Context("replace: decode prior", err)
 			}
@@ -725,7 +737,10 @@ func (e *Executor) applyDestroy(ctx context.Context, rs *runState, step *PlanSte
 	if !ok {
 		return fmt.Errorf("library %s has no resource %q", alias, typeName)
 	}
-	receiver := rt.NewReceiver()
+	receiver, err := newReceiverGuarded(rt)
+	if err != nil {
+		return err
+	}
 	if err := e.decodeInputs(receiver, step.Inputs); err != nil {
 		return err
 	}
@@ -899,7 +914,10 @@ func (e *Executor) applyData(ctx context.Context, rs *runState, step *PlanStep) 
 	if err != nil {
 		return err
 	}
-	receiver := dt.NewReceiver()
+	receiver, err := newReceiverGuarded(dt)
+	if err != nil {
+		return err
+	}
 	if err := e.decodeInputs(receiver, prep.inputs); err != nil {
 		return err
 	}
@@ -1015,7 +1033,8 @@ func shortValue(v any) string {
 // evalPlanOutputs evaluates each output node from the source against the
 // runtime context built up while applying the plan.
 func (e *Executor) evalPlanOutputs(rs *runState) error {
-	for _, n := range e.DAG.Nodes {
+	for _, addr := range slices.Sorted(maps.Keys(e.DAG.Nodes)) {
+		n := e.DAG.Nodes[addr]
 		if n.Category() != NodeOutput {
 			continue
 		}

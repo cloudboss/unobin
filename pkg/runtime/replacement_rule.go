@@ -98,8 +98,8 @@ func ReplaceWhen[In, Value any](
 	) (bool, bool, error) {
 		priorValue, priorKnown := selectedFieldValue[In, Value](prior, metadata.index)
 		desiredValue, desiredKnown := selectedFieldValue[In, Value](desired, metadata.index)
-		if !priorKnown || !desiredKnown {
-			return false, false, nil
+		if !priorKnown && !desiredKnown {
+			return false, true, nil
 		}
 		result, err := guard(
 			"checking replacement for input field "+metadata.path,
@@ -134,8 +134,8 @@ func ReplaceOnDrift[Out, Value any](
 			observed,
 			metadata.index,
 		)
-		if !recordedKnown || !observedKnown {
-			return false, false, nil
+		if !recordedKnown && !observedKnown {
+			return false, true, nil
 		}
 		result, err := guard(
 			"checking replacement for drift field "+metadata.path,

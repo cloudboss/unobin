@@ -213,6 +213,12 @@ func (r typedResourceReg[T, Out, Config, PT]) Migrate(
 	})
 }
 
+func newReceiverGuarded(reg interface{ NewReceiver() any }) (any, error) {
+	return guard("constructing receiver", false, func() (any, error) {
+		return reg.NewReceiver(), nil
+	})
+}
+
 func (r typedResourceReg[T, Out, Config, PT]) NewReceiver() any {
 	if r.construct != nil {
 		return r.construct()
