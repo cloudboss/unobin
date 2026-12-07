@@ -685,9 +685,44 @@ func fieldValueSource(
 }
 
 func trimTypeSource(src []byte) []byte {
-	out := bytes.TrimSpace(src)
+	out := stripTrailingComments(src)
+	out = bytes.TrimSpace(out)
 	if len(out) > 0 && out[len(out)-1] == ',' {
 		out = bytes.TrimSpace(out[:len(out)-1])
+	}
+	return out
+}
+
+func stripTrailingComments(src []byte) []byte {
+	var out []byte
+	inStr := false
+	for i := 0; i < len(src); i++ {
+		c := src[i]
+		if inStr {
+			out = append(out, c)
+			if c == '\\' && i+1 < len(src) {
+				i++
+				out = append(out, src[i])
+			} else if c == '\'' {
+				inStr = false
+			}
+			continue
+		}
+		if c == '\'' {
+			inStr = true
+			out = append(out, c)
+			continue
+		}
+		if c == '#' {
+			for i < len(src) && src[i] != '\n' {
+				i++
+			}
+			if i < len(src) {
+				out = append(out, '\n')
+			}
+			continue
+		}
+		out = append(out, c)
 	}
 	return out
 }

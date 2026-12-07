@@ -3,6 +3,7 @@ package parse
 import (
 	"fmt"
 	"sort"
+	"unicode/utf8"
 )
 
 // Position locates a byte in a source file.
@@ -75,14 +76,16 @@ func (f SourceFile) Span(start, end int) Span {
 
 func positionAt(start Position, source []byte, offset int) Position {
 	position := start
-	for _, b := range source[:offset] {
-		position.Offset++
-		if b == '\n' {
+	for i := 0; i < offset; {
+		r, size := utf8.DecodeRune(source[i:offset])
+		position.Offset += size
+		if r == '\n' {
 			position.Line++
 			position.Column = 1
 		} else {
 			position.Column++
 		}
+		i += size
 	}
 	return position
 }

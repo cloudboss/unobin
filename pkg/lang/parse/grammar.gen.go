@@ -59,14 +59,16 @@ func rebasePosition(pos, base Position) Position {
 func (c *current) rangeSpan() Span {
 	start := c.span().Start
 	end := start
-	for _, b := range c.text {
-		end.Offset++
-		if b == '\n' {
+	for i := 0; i < len(c.text); {
+		r, size := utf8.DecodeRune(c.text[i:])
+		end.Offset += size
+		if r == '\n' {
 			end.Line++
 			end.Column = 1
 		} else {
 			end.Column++
 		}
+		i += size
 	}
 	return Span{Start: start, End: end}
 }
@@ -465,10 +467,15 @@ func scanInterpolatedSlots(source interpolatedTripleSource) (string, []Interpola
 	s := source.body
 	for i := 0; i < len(s); {
 		c := s[i]
-		if c == '\\' && i+1 < len(s) {
-			out.WriteByte(c)
-			out.WriteByte(s[i+1])
-			i += 2
+		if c == 0 {
+			out.WriteByte(0)
+			out.WriteByte(1)
+			i++
+			continue
+		}
+		if c == '\\' && i+2 < len(s) && s[i+1] == '{' && s[i+2] == '{' {
+			out.WriteString(`\{{`)
+			i += 3
 			continue
 		}
 		if c == '{' && i+1 < len(s) && s[i+1] == '{' {
@@ -503,7 +510,7 @@ func parseInterpolatedSlot(
 	colon := -1
 	for j := start + 2; j < len(s); {
 		c := s[j]
-		if c == '\n' {
+		if c == '\n' || c == '\r' {
 			return 0, InterpolatedPart{}, fmt.Errorf("interpolation slot must be on one line")
 		}
 		if inStr {
@@ -606,9 +613,17 @@ func splitInterpolatedValue(
 	}
 	for i := 0; i < len(value); {
 		if value[i] == 0 {
+			if i+1 < len(value) && value[i+1] == 1 {
+				lit.WriteByte(0)
+				i += 2
+				continue
+			}
 			j := i + 1
 			for j < len(value) && value[j] != 0 {
 				j++
+			}
+			if j >= len(value) {
+				return nil, fmt.Errorf("interpolation: bad slot marker")
 			}
 			idx, err := strconv.Atoi(value[i+1 : j])
 			if err != nil || idx < 0 || idx >= len(slots) {
@@ -689,30 +704,30 @@ var g = &grammar{
 	rules: []*rule{
 		{
 			name: "File",
-			pos:  position{line: 684, col: 1, offset: 17794},
+			pos:  position{line: 700, col: 1, offset: 18162},
 			expr: &actionExpr{
-				pos: position{line: 684, col: 9, offset: 17802},
+				pos: position{line: 700, col: 9, offset: 18170},
 				run: (*parser).callonFile1,
 				expr: &seqExpr{
-					pos: position{line: 684, col: 9, offset: 17802},
+					pos: position{line: 700, col: 9, offset: 18170},
 					exprs: []any{
 						&ruleRefExpr{
-							pos:  position{line: 684, col: 9, offset: 17802},
+							pos:  position{line: 700, col: 9, offset: 18170},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 684, col: 11, offset: 17804},
+							pos:   position{line: 700, col: 11, offset: 18172},
 							label: "pairs",
 							expr: &zeroOrMoreExpr{
-								pos: position{line: 684, col: 17, offset: 17810},
+								pos: position{line: 700, col: 17, offset: 18178},
 								expr: &ruleRefExpr{
-									pos:  position{line: 684, col: 17, offset: 17810},
+									pos:  position{line: 700, col: 17, offset: 18178},
 									name: "Pair",
 								},
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 684, col: 23, offset: 17816},
+							pos:  position{line: 700, col: 23, offset: 18184},
 							name: "EOF",
 						},
 					},
@@ -721,31 +736,31 @@ var g = &grammar{
 		},
 		{
 			name: "TypeFile",
-			pos:  position{line: 694, col: 1, offset: 18066},
+			pos:  position{line: 710, col: 1, offset: 18434},
 			expr: &actionExpr{
-				pos: position{line: 694, col: 13, offset: 18078},
+				pos: position{line: 710, col: 13, offset: 18446},
 				run: (*parser).callonTypeFile1,
 				expr: &seqExpr{
-					pos: position{line: 694, col: 13, offset: 18078},
+					pos: position{line: 710, col: 13, offset: 18446},
 					exprs: []any{
 						&ruleRefExpr{
-							pos:  position{line: 694, col: 13, offset: 18078},
+							pos:  position{line: 710, col: 13, offset: 18446},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 694, col: 15, offset: 18080},
+							pos:   position{line: 710, col: 15, offset: 18448},
 							label: "t",
 							expr: &ruleRefExpr{
-								pos:  position{line: 694, col: 17, offset: 18082},
+								pos:  position{line: 710, col: 17, offset: 18450},
 								name: "TypeExprRule",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 694, col: 30, offset: 18095},
+							pos:  position{line: 710, col: 30, offset: 18463},
 							name: "_",
 						},
 						&ruleRefExpr{
-							pos:  position{line: 694, col: 32, offset: 18097},
+							pos:  position{line: 710, col: 32, offset: 18465},
 							name: "EOF",
 						},
 					},
@@ -754,31 +769,31 @@ var g = &grammar{
 		},
 		{
 			name: "ExprFile",
-			pos:  position{line: 698, col: 1, offset: 18121},
+			pos:  position{line: 714, col: 1, offset: 18489},
 			expr: &actionExpr{
-				pos: position{line: 698, col: 13, offset: 18133},
+				pos: position{line: 714, col: 13, offset: 18501},
 				run: (*parser).callonExprFile1,
 				expr: &seqExpr{
-					pos: position{line: 698, col: 13, offset: 18133},
+					pos: position{line: 714, col: 13, offset: 18501},
 					exprs: []any{
 						&ruleRefExpr{
-							pos:  position{line: 698, col: 13, offset: 18133},
+							pos:  position{line: 714, col: 13, offset: 18501},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 698, col: 15, offset: 18135},
+							pos:   position{line: 714, col: 15, offset: 18503},
 							label: "e",
 							expr: &ruleRefExpr{
-								pos:  position{line: 698, col: 17, offset: 18137},
+								pos:  position{line: 714, col: 17, offset: 18505},
 								name: "Value",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 698, col: 23, offset: 18143},
+							pos:  position{line: 714, col: 23, offset: 18511},
 							name: "_",
 						},
 						&ruleRefExpr{
-							pos:  position{line: 698, col: 25, offset: 18145},
+							pos:  position{line: 714, col: 25, offset: 18513},
 							name: "EOF",
 						},
 					},
@@ -787,40 +802,40 @@ var g = &grammar{
 		},
 		{
 			name: "TypeExprRule",
-			pos:  position{line: 702, col: 1, offset: 18169},
+			pos:  position{line: 718, col: 1, offset: 18537},
 			expr: &choiceExpr{
-				pos: position{line: 702, col: 17, offset: 18185},
+				pos: position{line: 718, col: 17, offset: 18553},
 				alternatives: []any{
 					&ruleRefExpr{
-						pos:  position{line: 702, col: 17, offset: 18185},
+						pos:  position{line: 718, col: 17, offset: 18553},
 						name: "OpenType",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 702, col: 28, offset: 18196},
+						pos:  position{line: 718, col: 28, offset: 18564},
 						name: "OptionalType",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 702, col: 43, offset: 18211},
+						pos:  position{line: 718, col: 43, offset: 18579},
 						name: "ListType",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 702, col: 54, offset: 18222},
+						pos:  position{line: 718, col: 54, offset: 18590},
 						name: "MapType",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 702, col: 64, offset: 18232},
+						pos:  position{line: 718, col: 64, offset: 18600},
 						name: "TupleType",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 702, col: 76, offset: 18244},
+						pos:  position{line: 718, col: 76, offset: 18612},
 						name: "ObjectType",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 702, col: 89, offset: 18257},
+						pos:  position{line: 718, col: 89, offset: 18625},
 						name: "LibraryConfigType",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 702, col: 109, offset: 18277},
+						pos:  position{line: 718, col: 109, offset: 18645},
 						name: "AtomicType",
 					},
 				},
@@ -828,43 +843,43 @@ var g = &grammar{
 		},
 		{
 			name: "ListType",
-			pos:  position{line: 704, col: 1, offset: 18289},
+			pos:  position{line: 720, col: 1, offset: 18657},
 			expr: &actionExpr{
-				pos: position{line: 704, col: 13, offset: 18301},
+				pos: position{line: 720, col: 13, offset: 18669},
 				run: (*parser).callonListType1,
 				expr: &seqExpr{
-					pos: position{line: 704, col: 13, offset: 18301},
+					pos: position{line: 720, col: 13, offset: 18669},
 					exprs: []any{
 						&litMatcher{
-							pos:        position{line: 704, col: 13, offset: 18301},
+							pos:        position{line: 720, col: 13, offset: 18669},
 							val:        "list",
 							ignoreCase: false,
 							want:       "\"list\"",
 						},
 						&litMatcher{
-							pos:        position{line: 704, col: 20, offset: 18308},
+							pos:        position{line: 720, col: 20, offset: 18676},
 							val:        "(",
 							ignoreCase: false,
 							want:       "\"(\"",
 						},
 						&ruleRefExpr{
-							pos:  position{line: 704, col: 24, offset: 18312},
+							pos:  position{line: 720, col: 24, offset: 18680},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 704, col: 26, offset: 18314},
+							pos:   position{line: 720, col: 26, offset: 18682},
 							label: "args",
 							expr: &ruleRefExpr{
-								pos:  position{line: 704, col: 31, offset: 18319},
+								pos:  position{line: 720, col: 31, offset: 18687},
 								name: "TypeArgs",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 704, col: 40, offset: 18328},
+							pos:  position{line: 720, col: 40, offset: 18696},
 							name: "_",
 						},
 						&litMatcher{
-							pos:        position{line: 704, col: 42, offset: 18330},
+							pos:        position{line: 720, col: 42, offset: 18698},
 							val:        ")",
 							ignoreCase: false,
 							want:       "\")\"",
@@ -875,43 +890,43 @@ var g = &grammar{
 		},
 		{
 			name: "MapType",
-			pos:  position{line: 713, col: 1, offset: 18558},
+			pos:  position{line: 729, col: 1, offset: 18926},
 			expr: &actionExpr{
-				pos: position{line: 713, col: 12, offset: 18569},
+				pos: position{line: 729, col: 12, offset: 18937},
 				run: (*parser).callonMapType1,
 				expr: &seqExpr{
-					pos: position{line: 713, col: 12, offset: 18569},
+					pos: position{line: 729, col: 12, offset: 18937},
 					exprs: []any{
 						&litMatcher{
-							pos:        position{line: 713, col: 12, offset: 18569},
+							pos:        position{line: 729, col: 12, offset: 18937},
 							val:        "map",
 							ignoreCase: false,
 							want:       "\"map\"",
 						},
 						&litMatcher{
-							pos:        position{line: 713, col: 18, offset: 18575},
+							pos:        position{line: 729, col: 18, offset: 18943},
 							val:        "(",
 							ignoreCase: false,
 							want:       "\"(\"",
 						},
 						&ruleRefExpr{
-							pos:  position{line: 713, col: 22, offset: 18579},
+							pos:  position{line: 729, col: 22, offset: 18947},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 713, col: 24, offset: 18581},
+							pos:   position{line: 729, col: 24, offset: 18949},
 							label: "args",
 							expr: &ruleRefExpr{
-								pos:  position{line: 713, col: 29, offset: 18586},
+								pos:  position{line: 729, col: 29, offset: 18954},
 								name: "TypeArgs",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 713, col: 38, offset: 18595},
+							pos:  position{line: 729, col: 38, offset: 18963},
 							name: "_",
 						},
 						&litMatcher{
-							pos:        position{line: 713, col: 40, offset: 18597},
+							pos:        position{line: 729, col: 40, offset: 18965},
 							val:        ")",
 							ignoreCase: false,
 							want:       "\")\"",
@@ -922,43 +937,43 @@ var g = &grammar{
 		},
 		{
 			name: "TupleType",
-			pos:  position{line: 722, col: 1, offset: 18822},
+			pos:  position{line: 738, col: 1, offset: 19190},
 			expr: &actionExpr{
-				pos: position{line: 722, col: 14, offset: 18835},
+				pos: position{line: 738, col: 14, offset: 19203},
 				run: (*parser).callonTupleType1,
 				expr: &seqExpr{
-					pos: position{line: 722, col: 14, offset: 18835},
+					pos: position{line: 738, col: 14, offset: 19203},
 					exprs: []any{
 						&litMatcher{
-							pos:        position{line: 722, col: 14, offset: 18835},
+							pos:        position{line: 738, col: 14, offset: 19203},
 							val:        "tuple",
 							ignoreCase: false,
 							want:       "\"tuple\"",
 						},
 						&litMatcher{
-							pos:        position{line: 722, col: 22, offset: 18843},
+							pos:        position{line: 738, col: 22, offset: 19211},
 							val:        "(",
 							ignoreCase: false,
 							want:       "\"(\"",
 						},
 						&ruleRefExpr{
-							pos:  position{line: 722, col: 26, offset: 18847},
+							pos:  position{line: 738, col: 26, offset: 19215},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 722, col: 28, offset: 18849},
+							pos:   position{line: 738, col: 28, offset: 19217},
 							label: "args",
 							expr: &ruleRefExpr{
-								pos:  position{line: 722, col: 33, offset: 18854},
+								pos:  position{line: 738, col: 33, offset: 19222},
 								name: "TypeArgs",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 722, col: 42, offset: 18863},
+							pos:  position{line: 738, col: 42, offset: 19231},
 							name: "_",
 						},
 						&litMatcher{
-							pos:        position{line: 722, col: 44, offset: 18865},
+							pos:        position{line: 738, col: 44, offset: 19233},
 							val:        ")",
 							ignoreCase: false,
 							want:       "\")\"",
@@ -969,43 +984,43 @@ var g = &grammar{
 		},
 		{
 			name: "OptionalType",
-			pos:  position{line: 731, col: 1, offset: 19098},
+			pos:  position{line: 747, col: 1, offset: 19466},
 			expr: &actionExpr{
-				pos: position{line: 731, col: 17, offset: 19114},
+				pos: position{line: 747, col: 17, offset: 19482},
 				run: (*parser).callonOptionalType1,
 				expr: &seqExpr{
-					pos: position{line: 731, col: 17, offset: 19114},
+					pos: position{line: 747, col: 17, offset: 19482},
 					exprs: []any{
 						&litMatcher{
-							pos:        position{line: 731, col: 17, offset: 19114},
+							pos:        position{line: 747, col: 17, offset: 19482},
 							val:        "optional",
 							ignoreCase: false,
 							want:       "\"optional\"",
 						},
 						&litMatcher{
-							pos:        position{line: 731, col: 28, offset: 19125},
+							pos:        position{line: 747, col: 28, offset: 19493},
 							val:        "(",
 							ignoreCase: false,
 							want:       "\"(\"",
 						},
 						&ruleRefExpr{
-							pos:  position{line: 731, col: 32, offset: 19129},
+							pos:  position{line: 747, col: 32, offset: 19497},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 731, col: 34, offset: 19131},
+							pos:   position{line: 747, col: 34, offset: 19499},
 							label: "args",
 							expr: &ruleRefExpr{
-								pos:  position{line: 731, col: 39, offset: 19136},
+								pos:  position{line: 747, col: 39, offset: 19504},
 								name: "TypeArgs",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 731, col: 48, offset: 19145},
+							pos:  position{line: 747, col: 48, offset: 19513},
 							name: "_",
 						},
 						&litMatcher{
-							pos:        position{line: 731, col: 50, offset: 19147},
+							pos:        position{line: 747, col: 50, offset: 19515},
 							val:        ")",
 							ignoreCase: false,
 							want:       "\")\"",
@@ -1016,43 +1031,43 @@ var g = &grammar{
 		},
 		{
 			name: "OpenType",
-			pos:  position{line: 740, col: 1, offset: 19387},
+			pos:  position{line: 756, col: 1, offset: 19755},
 			expr: &actionExpr{
-				pos: position{line: 740, col: 13, offset: 19399},
+				pos: position{line: 756, col: 13, offset: 19767},
 				run: (*parser).callonOpenType1,
 				expr: &seqExpr{
-					pos: position{line: 740, col: 13, offset: 19399},
+					pos: position{line: 756, col: 13, offset: 19767},
 					exprs: []any{
 						&litMatcher{
-							pos:        position{line: 740, col: 13, offset: 19399},
+							pos:        position{line: 756, col: 13, offset: 19767},
 							val:        "open",
 							ignoreCase: false,
 							want:       "\"open\"",
 						},
 						&litMatcher{
-							pos:        position{line: 740, col: 20, offset: 19406},
+							pos:        position{line: 756, col: 20, offset: 19774},
 							val:        "(",
 							ignoreCase: false,
 							want:       "\"(\"",
 						},
 						&ruleRefExpr{
-							pos:  position{line: 740, col: 24, offset: 19410},
+							pos:  position{line: 756, col: 24, offset: 19778},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 740, col: 26, offset: 19412},
+							pos:   position{line: 756, col: 26, offset: 19780},
 							label: "args",
 							expr: &ruleRefExpr{
-								pos:  position{line: 740, col: 31, offset: 19417},
+								pos:  position{line: 756, col: 31, offset: 19785},
 								name: "TypeArgs",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 740, col: 40, offset: 19426},
+							pos:  position{line: 756, col: 40, offset: 19794},
 							name: "_",
 						},
 						&litMatcher{
-							pos:        position{line: 740, col: 42, offset: 19428},
+							pos:        position{line: 756, col: 42, offset: 19796},
 							val:        ")",
 							ignoreCase: false,
 							want:       "\")\"",
@@ -1063,56 +1078,56 @@ var g = &grammar{
 		},
 		{
 			name: "ObjectType",
-			pos:  position{line: 764, col: 1, offset: 20134},
+			pos:  position{line: 780, col: 1, offset: 20502},
 			expr: &actionExpr{
-				pos: position{line: 764, col: 15, offset: 20148},
+				pos: position{line: 780, col: 15, offset: 20516},
 				run: (*parser).callonObjectType1,
 				expr: &seqExpr{
-					pos: position{line: 764, col: 15, offset: 20148},
+					pos: position{line: 780, col: 15, offset: 20516},
 					exprs: []any{
 						&litMatcher{
-							pos:        position{line: 764, col: 15, offset: 20148},
+							pos:        position{line: 780, col: 15, offset: 20516},
 							val:        "object",
 							ignoreCase: false,
 							want:       "\"object\"",
 						},
 						&litMatcher{
-							pos:        position{line: 764, col: 24, offset: 20157},
+							pos:        position{line: 780, col: 24, offset: 20525},
 							val:        "(",
 							ignoreCase: false,
 							want:       "\"(\"",
 						},
 						&ruleRefExpr{
-							pos:  position{line: 764, col: 28, offset: 20161},
+							pos:  position{line: 780, col: 28, offset: 20529},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 764, col: 30, offset: 20163},
+							pos:   position{line: 780, col: 30, offset: 20531},
 							label: "fields",
 							expr: &ruleRefExpr{
-								pos:  position{line: 764, col: 37, offset: 20170},
+								pos:  position{line: 780, col: 37, offset: 20538},
 								name: "TypeObjectBody",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 764, col: 52, offset: 20185},
+							pos:  position{line: 780, col: 52, offset: 20553},
 							name: "_",
 						},
 						&zeroOrOneExpr{
-							pos: position{line: 764, col: 54, offset: 20187},
+							pos: position{line: 780, col: 54, offset: 20555},
 							expr: &litMatcher{
-								pos:        position{line: 764, col: 54, offset: 20187},
+								pos:        position{line: 780, col: 54, offset: 20555},
 								val:        ",",
 								ignoreCase: false,
 								want:       "\",\"",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 764, col: 59, offset: 20192},
+							pos:  position{line: 780, col: 59, offset: 20560},
 							name: "_",
 						},
 						&litMatcher{
-							pos:        position{line: 764, col: 61, offset: 20194},
+							pos:        position{line: 780, col: 61, offset: 20562},
 							val:        ")",
 							ignoreCase: false,
 							want:       "\")\"",
@@ -1123,46 +1138,46 @@ var g = &grammar{
 		},
 		{
 			name: "LibraryConfigType",
-			pos:  position{line: 768, col: 1, offset: 20278},
+			pos:  position{line: 784, col: 1, offset: 20646},
 			expr: &actionExpr{
-				pos: position{line: 768, col: 22, offset: 20299},
+				pos: position{line: 784, col: 22, offset: 20667},
 				run: (*parser).callonLibraryConfigType1,
 				expr: &seqExpr{
-					pos: position{line: 768, col: 22, offset: 20299},
+					pos: position{line: 784, col: 22, offset: 20667},
 					exprs: []any{
 						&litMatcher{
-							pos:        position{line: 768, col: 22, offset: 20299},
+							pos:        position{line: 784, col: 22, offset: 20667},
 							val:        "library-config",
 							ignoreCase: false,
 							want:       "\"library-config\"",
 						},
 						&litMatcher{
-							pos:        position{line: 768, col: 39, offset: 20316},
+							pos:        position{line: 784, col: 39, offset: 20684},
 							val:        "(",
 							ignoreCase: false,
 							want:       "\"(\"",
 						},
 						&ruleRefExpr{
-							pos:  position{line: 768, col: 43, offset: 20320},
+							pos:  position{line: 784, col: 43, offset: 20688},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 768, col: 45, offset: 20322},
+							pos:   position{line: 784, col: 45, offset: 20690},
 							label: "args",
 							expr: &zeroOrOneExpr{
-								pos: position{line: 768, col: 50, offset: 20327},
+								pos: position{line: 784, col: 50, offset: 20695},
 								expr: &ruleRefExpr{
-									pos:  position{line: 768, col: 50, offset: 20327},
+									pos:  position{line: 784, col: 50, offset: 20695},
 									name: "LibraryConfigArgs",
 								},
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 768, col: 69, offset: 20346},
+							pos:  position{line: 784, col: 69, offset: 20714},
 							name: "_",
 						},
 						&litMatcher{
-							pos:        position{line: 768, col: 71, offset: 20348},
+							pos:        position{line: 784, col: 71, offset: 20716},
 							val:        ")",
 							ignoreCase: false,
 							want:       "\")\"",
@@ -1173,51 +1188,51 @@ var g = &grammar{
 		},
 		{
 			name: "LibraryConfigArgs",
-			pos:  position{line: 787, col: 1, offset: 20926},
+			pos:  position{line: 803, col: 1, offset: 21294},
 			expr: &actionExpr{
-				pos: position{line: 787, col: 22, offset: 20947},
+				pos: position{line: 803, col: 22, offset: 21315},
 				run: (*parser).callonLibraryConfigArgs1,
 				expr: &seqExpr{
-					pos: position{line: 787, col: 22, offset: 20947},
+					pos: position{line: 803, col: 22, offset: 21315},
 					exprs: []any{
 						&labeledExpr{
-							pos:   position{line: 787, col: 22, offset: 20947},
+							pos:   position{line: 803, col: 22, offset: 21315},
 							label: "first",
 							expr: &ruleRefExpr{
-								pos:  position{line: 787, col: 28, offset: 20953},
+								pos:  position{line: 803, col: 28, offset: 21321},
 								name: "Value",
 							},
 						},
 						&labeledExpr{
-							pos:   position{line: 787, col: 34, offset: 20959},
+							pos:   position{line: 803, col: 34, offset: 21327},
 							label: "rest",
 							expr: &zeroOrMoreExpr{
-								pos: position{line: 787, col: 39, offset: 20964},
+								pos: position{line: 803, col: 39, offset: 21332},
 								expr: &actionExpr{
-									pos: position{line: 787, col: 41, offset: 20966},
+									pos: position{line: 803, col: 41, offset: 21334},
 									run: (*parser).callonLibraryConfigArgs7,
 									expr: &seqExpr{
-										pos: position{line: 787, col: 41, offset: 20966},
+										pos: position{line: 803, col: 41, offset: 21334},
 										exprs: []any{
 											&ruleRefExpr{
-												pos:  position{line: 787, col: 41, offset: 20966},
+												pos:  position{line: 803, col: 41, offset: 21334},
 												name: "_",
 											},
 											&litMatcher{
-												pos:        position{line: 787, col: 43, offset: 20968},
+												pos:        position{line: 803, col: 43, offset: 21336},
 												val:        ",",
 												ignoreCase: false,
 												want:       "\",\"",
 											},
 											&ruleRefExpr{
-												pos:  position{line: 787, col: 47, offset: 20972},
+												pos:  position{line: 803, col: 47, offset: 21340},
 												name: "_",
 											},
 											&labeledExpr{
-												pos:   position{line: 787, col: 49, offset: 20974},
+												pos:   position{line: 803, col: 49, offset: 21342},
 												label: "v",
 												expr: &ruleRefExpr{
-													pos:  position{line: 787, col: 51, offset: 20976},
+													pos:  position{line: 803, col: 51, offset: 21344},
 													name: "Value",
 												},
 											},
@@ -1227,13 +1242,13 @@ var g = &grammar{
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 787, col: 78, offset: 21003},
+							pos:  position{line: 803, col: 78, offset: 21371},
 							name: "_",
 						},
 						&zeroOrOneExpr{
-							pos: position{line: 787, col: 80, offset: 21005},
+							pos: position{line: 803, col: 80, offset: 21373},
 							expr: &litMatcher{
-								pos:        position{line: 787, col: 80, offset: 21005},
+								pos:        position{line: 803, col: 80, offset: 21373},
 								val:        ",",
 								ignoreCase: false,
 								want:       "\",\"",
@@ -1245,56 +1260,56 @@ var g = &grammar{
 		},
 		{
 			name: "TypeArgs",
-			pos:  position{line: 793, col: 1, offset: 21089},
+			pos:  position{line: 809, col: 1, offset: 21457},
 			expr: &actionExpr{
-				pos: position{line: 793, col: 13, offset: 21101},
+				pos: position{line: 809, col: 13, offset: 21469},
 				run: (*parser).callonTypeArgs1,
 				expr: &labeledExpr{
-					pos:   position{line: 793, col: 13, offset: 21101},
+					pos:   position{line: 809, col: 13, offset: 21469},
 					label: "args",
 					expr: &zeroOrOneExpr{
-						pos: position{line: 793, col: 18, offset: 21106},
+						pos: position{line: 809, col: 18, offset: 21474},
 						expr: &seqExpr{
-							pos: position{line: 793, col: 20, offset: 21108},
+							pos: position{line: 809, col: 20, offset: 21476},
 							exprs: []any{
 								&labeledExpr{
-									pos:   position{line: 793, col: 20, offset: 21108},
+									pos:   position{line: 809, col: 20, offset: 21476},
 									label: "first",
 									expr: &ruleRefExpr{
-										pos:  position{line: 793, col: 26, offset: 21114},
+										pos:  position{line: 809, col: 26, offset: 21482},
 										name: "TypeExprRule",
 									},
 								},
 								&labeledExpr{
-									pos:   position{line: 793, col: 39, offset: 21127},
+									pos:   position{line: 809, col: 39, offset: 21495},
 									label: "rest",
 									expr: &zeroOrMoreExpr{
-										pos: position{line: 793, col: 44, offset: 21132},
+										pos: position{line: 809, col: 44, offset: 21500},
 										expr: &actionExpr{
-											pos: position{line: 793, col: 46, offset: 21134},
+											pos: position{line: 809, col: 46, offset: 21502},
 											run: (*parser).callonTypeArgs9,
 											expr: &seqExpr{
-												pos: position{line: 793, col: 46, offset: 21134},
+												pos: position{line: 809, col: 46, offset: 21502},
 												exprs: []any{
 													&ruleRefExpr{
-														pos:  position{line: 793, col: 46, offset: 21134},
+														pos:  position{line: 809, col: 46, offset: 21502},
 														name: "_",
 													},
 													&litMatcher{
-														pos:        position{line: 793, col: 48, offset: 21136},
+														pos:        position{line: 809, col: 48, offset: 21504},
 														val:        ",",
 														ignoreCase: false,
 														want:       "\",\"",
 													},
 													&ruleRefExpr{
-														pos:  position{line: 793, col: 52, offset: 21140},
+														pos:  position{line: 809, col: 52, offset: 21508},
 														name: "_",
 													},
 													&labeledExpr{
-														pos:   position{line: 793, col: 54, offset: 21142},
+														pos:   position{line: 809, col: 54, offset: 21510},
 														label: "t",
 														expr: &ruleRefExpr{
-															pos:  position{line: 793, col: 56, offset: 21144},
+															pos:  position{line: 809, col: 56, offset: 21512},
 															name: "TypeExprRule",
 														},
 													},
@@ -1304,13 +1319,13 @@ var g = &grammar{
 									},
 								},
 								&ruleRefExpr{
-									pos:  position{line: 793, col: 90, offset: 21178},
+									pos:  position{line: 809, col: 90, offset: 21546},
 									name: "_",
 								},
 								&zeroOrOneExpr{
-									pos: position{line: 793, col: 92, offset: 21180},
+									pos: position{line: 809, col: 92, offset: 21548},
 									expr: &litMatcher{
-										pos:        position{line: 793, col: 92, offset: 21180},
+										pos:        position{line: 809, col: 92, offset: 21548},
 										val:        ",",
 										ignoreCase: false,
 										want:       "\",\"",
@@ -1324,40 +1339,40 @@ var g = &grammar{
 		},
 		{
 			name: "TypeObjectBody",
-			pos:  position{line: 806, col: 1, offset: 21411},
+			pos:  position{line: 822, col: 1, offset: 21779},
 			expr: &actionExpr{
-				pos: position{line: 806, col: 19, offset: 21429},
+				pos: position{line: 822, col: 19, offset: 21797},
 				run: (*parser).callonTypeObjectBody1,
 				expr: &seqExpr{
-					pos: position{line: 806, col: 19, offset: 21429},
+					pos: position{line: 822, col: 19, offset: 21797},
 					exprs: []any{
 						&litMatcher{
-							pos:        position{line: 806, col: 19, offset: 21429},
+							pos:        position{line: 822, col: 19, offset: 21797},
 							val:        "{",
 							ignoreCase: false,
 							want:       "\"{\"",
 						},
 						&ruleRefExpr{
-							pos:  position{line: 806, col: 23, offset: 21433},
+							pos:  position{line: 822, col: 23, offset: 21801},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 806, col: 25, offset: 21435},
+							pos:   position{line: 822, col: 25, offset: 21803},
 							label: "fields",
 							expr: &zeroOrMoreExpr{
-								pos: position{line: 806, col: 32, offset: 21442},
+								pos: position{line: 822, col: 32, offset: 21810},
 								expr: &ruleRefExpr{
-									pos:  position{line: 806, col: 32, offset: 21442},
+									pos:  position{line: 822, col: 32, offset: 21810},
 									name: "TypeObjectField",
 								},
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 806, col: 49, offset: 21459},
+							pos:  position{line: 822, col: 49, offset: 21827},
 							name: "_",
 						},
 						&litMatcher{
-							pos:        position{line: 806, col: 51, offset: 21461},
+							pos:        position{line: 822, col: 51, offset: 21829},
 							val:        "}",
 							ignoreCase: false,
 							want:       "\"}\"",
@@ -1368,67 +1383,67 @@ var g = &grammar{
 		},
 		{
 			name: "TypeObjectField",
-			pos:  position{line: 815, col: 1, offset: 21610},
+			pos:  position{line: 831, col: 1, offset: 21978},
 			expr: &actionExpr{
-				pos: position{line: 815, col: 20, offset: 21629},
+				pos: position{line: 831, col: 20, offset: 21997},
 				run: (*parser).callonTypeObjectField1,
 				expr: &seqExpr{
-					pos: position{line: 815, col: 20, offset: 21629},
+					pos: position{line: 831, col: 20, offset: 21997},
 					exprs: []any{
 						&labeledExpr{
-							pos:   position{line: 815, col: 20, offset: 21629},
+							pos:   position{line: 831, col: 20, offset: 21997},
 							label: "key",
 							expr: &ruleRefExpr{
-								pos:  position{line: 815, col: 24, offset: 21633},
+								pos:  position{line: 831, col: 24, offset: 22001},
 								name: "PlainIdentKey",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 815, col: 38, offset: 21647},
+							pos:  position{line: 831, col: 38, offset: 22015},
 							name: "_",
 						},
 						&litMatcher{
-							pos:        position{line: 815, col: 40, offset: 21649},
+							pos:        position{line: 831, col: 40, offset: 22017},
 							val:        ":",
 							ignoreCase: false,
 							want:       "\":\"",
 						},
 						&ruleRefExpr{
-							pos:  position{line: 815, col: 44, offset: 21653},
+							pos:  position{line: 831, col: 44, offset: 22021},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 815, col: 46, offset: 21655},
+							pos:   position{line: 831, col: 46, offset: 22023},
 							label: "value",
 							expr: &choiceExpr{
-								pos: position{line: 815, col: 54, offset: 21663},
+								pos: position{line: 831, col: 54, offset: 22031},
 								alternatives: []any{
 									&ruleRefExpr{
-										pos:  position{line: 815, col: 54, offset: 21663},
+										pos:  position{line: 831, col: 54, offset: 22031},
 										name: "TypeInputDecl",
 									},
 									&ruleRefExpr{
-										pos:  position{line: 815, col: 70, offset: 21679},
+										pos:  position{line: 831, col: 70, offset: 22047},
 										name: "TypeExprRule",
 									},
 								},
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 815, col: 85, offset: 21694},
+							pos:  position{line: 831, col: 85, offset: 22062},
 							name: "_",
 						},
 						&zeroOrOneExpr{
-							pos: position{line: 815, col: 87, offset: 21696},
+							pos: position{line: 831, col: 87, offset: 22064},
 							expr: &litMatcher{
-								pos:        position{line: 815, col: 87, offset: 21696},
+								pos:        position{line: 831, col: 87, offset: 22064},
 								val:        ",",
 								ignoreCase: false,
 								want:       "\",\"",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 815, col: 92, offset: 21701},
+							pos:  position{line: 831, col: 92, offset: 22069},
 							name: "_",
 						},
 					},
@@ -1437,40 +1452,40 @@ var g = &grammar{
 		},
 		{
 			name: "TypeInputDecl",
-			pos:  position{line: 827, col: 1, offset: 21899},
+			pos:  position{line: 843, col: 1, offset: 22267},
 			expr: &actionExpr{
-				pos: position{line: 827, col: 18, offset: 21916},
+				pos: position{line: 843, col: 18, offset: 22284},
 				run: (*parser).callonTypeInputDecl1,
 				expr: &seqExpr{
-					pos: position{line: 827, col: 18, offset: 21916},
+					pos: position{line: 843, col: 18, offset: 22284},
 					exprs: []any{
 						&litMatcher{
-							pos:        position{line: 827, col: 18, offset: 21916},
+							pos:        position{line: 843, col: 18, offset: 22284},
 							val:        "{",
 							ignoreCase: false,
 							want:       "\"{\"",
 						},
 						&ruleRefExpr{
-							pos:  position{line: 827, col: 22, offset: 21920},
+							pos:  position{line: 843, col: 22, offset: 22288},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 827, col: 24, offset: 21922},
+							pos:   position{line: 843, col: 24, offset: 22290},
 							label: "fields",
 							expr: &zeroOrMoreExpr{
-								pos: position{line: 827, col: 31, offset: 21929},
+								pos: position{line: 843, col: 31, offset: 22297},
 								expr: &ruleRefExpr{
-									pos:  position{line: 827, col: 31, offset: 21929},
+									pos:  position{line: 843, col: 31, offset: 22297},
 									name: "TypeInputDeclField",
 								},
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 827, col: 51, offset: 21949},
+							pos:  position{line: 843, col: 51, offset: 22317},
 							name: "_",
 						},
 						&litMatcher{
-							pos:        position{line: 827, col: 53, offset: 21951},
+							pos:        position{line: 843, col: 53, offset: 22319},
 							val:        "}",
 							ignoreCase: false,
 							want:       "\"}\"",
@@ -1481,68 +1496,68 @@ var g = &grammar{
 		},
 		{
 			name: "TypeInputDeclField",
-			pos:  position{line: 835, col: 1, offset: 22189},
+			pos:  position{line: 851, col: 1, offset: 22557},
 			expr: &choiceExpr{
-				pos: position{line: 835, col: 23, offset: 22211},
+				pos: position{line: 851, col: 23, offset: 22579},
 				alternatives: []any{
 					&actionExpr{
-						pos: position{line: 835, col: 23, offset: 22211},
+						pos: position{line: 851, col: 23, offset: 22579},
 						run: (*parser).callonTypeInputDeclField2,
 						expr: &seqExpr{
-							pos: position{line: 835, col: 23, offset: 22211},
+							pos: position{line: 851, col: 23, offset: 22579},
 							exprs: []any{
 								&labeledExpr{
-									pos:   position{line: 835, col: 23, offset: 22211},
+									pos:   position{line: 851, col: 23, offset: 22579},
 									label: "key",
 									expr: &ruleRefExpr{
-										pos:  position{line: 835, col: 27, offset: 22215},
+										pos:  position{line: 851, col: 27, offset: 22583},
 										name: "TypeKey",
 									},
 								},
 								&ruleRefExpr{
-									pos:  position{line: 835, col: 35, offset: 22223},
+									pos:  position{line: 851, col: 35, offset: 22591},
 									name: "_",
 								},
 								&litMatcher{
-									pos:        position{line: 835, col: 37, offset: 22225},
+									pos:        position{line: 851, col: 37, offset: 22593},
 									val:        ":",
 									ignoreCase: false,
 									want:       "\":\"",
 								},
 								&ruleRefExpr{
-									pos:  position{line: 835, col: 41, offset: 22229},
+									pos:  position{line: 851, col: 41, offset: 22597},
 									name: "_",
 								},
 								&labeledExpr{
-									pos:   position{line: 835, col: 43, offset: 22231},
+									pos:   position{line: 851, col: 43, offset: 22599},
 									label: "value",
 									expr: &ruleRefExpr{
-										pos:  position{line: 835, col: 49, offset: 22237},
+										pos:  position{line: 851, col: 49, offset: 22605},
 										name: "TypeExprRule",
 									},
 								},
 								&ruleRefExpr{
-									pos:  position{line: 835, col: 62, offset: 22250},
+									pos:  position{line: 851, col: 62, offset: 22618},
 									name: "_",
 								},
 								&zeroOrOneExpr{
-									pos: position{line: 835, col: 64, offset: 22252},
+									pos: position{line: 851, col: 64, offset: 22620},
 									expr: &litMatcher{
-										pos:        position{line: 835, col: 64, offset: 22252},
+										pos:        position{line: 851, col: 64, offset: 22620},
 										val:        ",",
 										ignoreCase: false,
 										want:       "\",\"",
 									},
 								},
 								&ruleRefExpr{
-									pos:  position{line: 835, col: 69, offset: 22257},
+									pos:  position{line: 851, col: 69, offset: 22625},
 									name: "_",
 								},
 							},
 						},
 					},
 					&ruleRefExpr{
-						pos:  position{line: 838, col: 5, offset: 22346},
+						pos:  position{line: 854, col: 5, offset: 22714},
 						name: "ValuePair",
 					},
 				},
@@ -1550,23 +1565,23 @@ var g = &grammar{
 		},
 		{
 			name: "TypeKey",
-			pos:  position{line: 840, col: 1, offset: 22357},
+			pos:  position{line: 856, col: 1, offset: 22725},
 			expr: &actionExpr{
-				pos: position{line: 840, col: 12, offset: 22368},
+				pos: position{line: 856, col: 12, offset: 22736},
 				run: (*parser).callonTypeKey1,
 				expr: &seqExpr{
-					pos: position{line: 840, col: 12, offset: 22368},
+					pos: position{line: 856, col: 12, offset: 22736},
 					exprs: []any{
 						&litMatcher{
-							pos:        position{line: 840, col: 12, offset: 22368},
+							pos:        position{line: 856, col: 12, offset: 22736},
 							val:        "type",
 							ignoreCase: false,
 							want:       "\"type\"",
 						},
 						&notExpr{
-							pos: position{line: 840, col: 19, offset: 22375},
+							pos: position{line: 856, col: 19, offset: 22743},
 							expr: &ruleRefExpr{
-								pos:  position{line: 840, col: 20, offset: 22376},
+								pos:  position{line: 856, col: 20, offset: 22744},
 								name: "IdentChar",
 							},
 						},
@@ -1576,15 +1591,15 @@ var g = &grammar{
 		},
 		{
 			name: "AtomicType",
-			pos:  position{line: 844, col: 1, offset: 22458},
+			pos:  position{line: 860, col: 1, offset: 22826},
 			expr: &actionExpr{
-				pos: position{line: 844, col: 15, offset: 22472},
+				pos: position{line: 860, col: 15, offset: 22840},
 				run: (*parser).callonAtomicType1,
 				expr: &labeledExpr{
-					pos:   position{line: 844, col: 15, offset: 22472},
+					pos:   position{line: 860, col: 15, offset: 22840},
 					label: "name",
 					expr: &ruleRefExpr{
-						pos:  position{line: 844, col: 20, offset: 22477},
+						pos:  position{line: 860, col: 20, offset: 22845},
 						name: "IdentText",
 					},
 				},
@@ -1592,20 +1607,20 @@ var g = &grammar{
 		},
 		{
 			name: "Pair",
-			pos:  position{line: 861, col: 1, offset: 23136},
+			pos:  position{line: 877, col: 1, offset: 23504},
 			expr: &choiceExpr{
-				pos: position{line: 861, col: 9, offset: 23144},
+				pos: position{line: 877, col: 9, offset: 23512},
 				alternatives: []any{
 					&ruleRefExpr{
-						pos:  position{line: 861, col: 9, offset: 23144},
+						pos:  position{line: 877, col: 9, offset: 23512},
 						name: "NamedSelectorBody",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 861, col: 29, offset: 23164},
+						pos:  position{line: 877, col: 29, offset: 23532},
 						name: "DefaultSelectorBody",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 861, col: 51, offset: 23186},
+						pos:  position{line: 877, col: 51, offset: 23554},
 						name: "ValuePair",
 					},
 				},
@@ -1613,70 +1628,70 @@ var g = &grammar{
 		},
 		{
 			name: "NamedSelectorBody",
-			pos:  position{line: 863, col: 1, offset: 23197},
+			pos:  position{line: 879, col: 1, offset: 23565},
 			expr: &actionExpr{
-				pos: position{line: 863, col: 22, offset: 23218},
+				pos: position{line: 879, col: 22, offset: 23586},
 				run: (*parser).callonNamedSelectorBody1,
 				expr: &seqExpr{
-					pos: position{line: 863, col: 22, offset: 23218},
+					pos: position{line: 879, col: 22, offset: 23586},
 					exprs: []any{
 						&labeledExpr{
-							pos:   position{line: 863, col: 22, offset: 23218},
+							pos:   position{line: 879, col: 22, offset: 23586},
 							label: "key",
 							expr: &ruleRefExpr{
-								pos:  position{line: 863, col: 26, offset: 23222},
+								pos:  position{line: 879, col: 26, offset: 23590},
 								name: "PlainIdentKey",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 863, col: 40, offset: 23236},
+							pos:  position{line: 879, col: 40, offset: 23604},
 							name: "_",
 						},
 						&litMatcher{
-							pos:        position{line: 863, col: 42, offset: 23238},
+							pos:        position{line: 879, col: 42, offset: 23606},
 							val:        ":",
 							ignoreCase: false,
 							want:       "\":\"",
 						},
 						&ruleRefExpr{
-							pos:  position{line: 863, col: 46, offset: 23242},
+							pos:  position{line: 879, col: 46, offset: 23610},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 863, col: 48, offset: 23244},
+							pos:   position{line: 879, col: 48, offset: 23612},
 							label: "sel",
 							expr: &ruleRefExpr{
-								pos:  position{line: 863, col: 52, offset: 23248},
+								pos:  position{line: 879, col: 52, offset: 23616},
 								name: "Selector",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 863, col: 61, offset: 23257},
+							pos:  position{line: 879, col: 61, offset: 23625},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 863, col: 63, offset: 23259},
+							pos:   position{line: 879, col: 63, offset: 23627},
 							label: "body",
 							expr: &ruleRefExpr{
-								pos:  position{line: 863, col: 68, offset: 23264},
+								pos:  position{line: 879, col: 68, offset: 23632},
 								name: "ObjectLitNode",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 863, col: 82, offset: 23278},
+							pos:  position{line: 879, col: 82, offset: 23646},
 							name: "_",
 						},
 						&zeroOrOneExpr{
-							pos: position{line: 863, col: 84, offset: 23280},
+							pos: position{line: 879, col: 84, offset: 23648},
 							expr: &litMatcher{
-								pos:        position{line: 863, col: 84, offset: 23280},
+								pos:        position{line: 879, col: 84, offset: 23648},
 								val:        ",",
 								ignoreCase: false,
 								want:       "\",\"",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 863, col: 89, offset: 23285},
+							pos:  position{line: 879, col: 89, offset: 23653},
 							name: "_",
 						},
 					},
@@ -1685,48 +1700,48 @@ var g = &grammar{
 		},
 		{
 			name: "DefaultSelectorBody",
-			pos:  position{line: 871, col: 1, offset: 23514},
+			pos:  position{line: 887, col: 1, offset: 23882},
 			expr: &actionExpr{
-				pos: position{line: 871, col: 24, offset: 23537},
+				pos: position{line: 887, col: 24, offset: 23905},
 				run: (*parser).callonDefaultSelectorBody1,
 				expr: &seqExpr{
-					pos: position{line: 871, col: 24, offset: 23537},
+					pos: position{line: 887, col: 24, offset: 23905},
 					exprs: []any{
 						&labeledExpr{
-							pos:   position{line: 871, col: 24, offset: 23537},
+							pos:   position{line: 887, col: 24, offset: 23905},
 							label: "sel",
 							expr: &ruleRefExpr{
-								pos:  position{line: 871, col: 28, offset: 23541},
+								pos:  position{line: 887, col: 28, offset: 23909},
 								name: "Selector",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 871, col: 37, offset: 23550},
+							pos:  position{line: 887, col: 37, offset: 23918},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 871, col: 39, offset: 23552},
+							pos:   position{line: 887, col: 39, offset: 23920},
 							label: "body",
 							expr: &ruleRefExpr{
-								pos:  position{line: 871, col: 44, offset: 23557},
+								pos:  position{line: 887, col: 44, offset: 23925},
 								name: "ObjectLitNode",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 871, col: 58, offset: 23571},
+							pos:  position{line: 887, col: 58, offset: 23939},
 							name: "_",
 						},
 						&zeroOrOneExpr{
-							pos: position{line: 871, col: 60, offset: 23573},
+							pos: position{line: 887, col: 60, offset: 23941},
 							expr: &litMatcher{
-								pos:        position{line: 871, col: 60, offset: 23573},
+								pos:        position{line: 887, col: 60, offset: 23941},
 								val:        ",",
 								ignoreCase: false,
 								want:       "\",\"",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 871, col: 65, offset: 23578},
+							pos:  position{line: 887, col: 65, offset: 23946},
 							name: "_",
 						},
 					},
@@ -1735,58 +1750,58 @@ var g = &grammar{
 		},
 		{
 			name: "ValuePair",
-			pos:  position{line: 879, col: 1, offset: 23847},
+			pos:  position{line: 895, col: 1, offset: 24215},
 			expr: &actionExpr{
-				pos: position{line: 879, col: 14, offset: 23860},
+				pos: position{line: 895, col: 14, offset: 24228},
 				run: (*parser).callonValuePair1,
 				expr: &seqExpr{
-					pos: position{line: 879, col: 14, offset: 23860},
+					pos: position{line: 895, col: 14, offset: 24228},
 					exprs: []any{
 						&labeledExpr{
-							pos:   position{line: 879, col: 14, offset: 23860},
+							pos:   position{line: 895, col: 14, offset: 24228},
 							label: "key",
 							expr: &ruleRefExpr{
-								pos:  position{line: 879, col: 18, offset: 23864},
+								pos:  position{line: 895, col: 18, offset: 24232},
 								name: "Key",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 879, col: 22, offset: 23868},
+							pos:  position{line: 895, col: 22, offset: 24236},
 							name: "_",
 						},
 						&litMatcher{
-							pos:        position{line: 879, col: 24, offset: 23870},
+							pos:        position{line: 895, col: 24, offset: 24238},
 							val:        ":",
 							ignoreCase: false,
 							want:       "\":\"",
 						},
 						&ruleRefExpr{
-							pos:  position{line: 879, col: 28, offset: 23874},
+							pos:  position{line: 895, col: 28, offset: 24242},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 879, col: 30, offset: 23876},
+							pos:   position{line: 895, col: 30, offset: 24244},
 							label: "value",
 							expr: &ruleRefExpr{
-								pos:  position{line: 879, col: 36, offset: 23882},
+								pos:  position{line: 895, col: 36, offset: 24250},
 								name: "Value",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 879, col: 42, offset: 23888},
+							pos:  position{line: 895, col: 42, offset: 24256},
 							name: "_",
 						},
 						&zeroOrOneExpr{
-							pos: position{line: 879, col: 44, offset: 23890},
+							pos: position{line: 895, col: 44, offset: 24258},
 							expr: &litMatcher{
-								pos:        position{line: 879, col: 44, offset: 23890},
+								pos:        position{line: 895, col: 44, offset: 24258},
 								val:        ",",
 								ignoreCase: false,
 								want:       "\",\"",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 879, col: 49, offset: 23895},
+							pos:  position{line: 895, col: 49, offset: 24263},
 							name: "_",
 						},
 					},
@@ -1795,24 +1810,24 @@ var g = &grammar{
 		},
 		{
 			name: "Key",
-			pos:  position{line: 885, col: 1, offset: 23984},
+			pos:  position{line: 901, col: 1, offset: 24352},
 			expr: &choiceExpr{
-				pos: position{line: 885, col: 8, offset: 23991},
+				pos: position{line: 901, col: 8, offset: 24359},
 				alternatives: []any{
 					&ruleRefExpr{
-						pos:  position{line: 885, col: 8, offset: 23991},
+						pos:  position{line: 901, col: 8, offset: 24359},
 						name: "DottedKey",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 885, col: 20, offset: 24003},
+						pos:  position{line: 901, col: 20, offset: 24371},
 						name: "IdentKey",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 885, col: 31, offset: 24014},
+						pos:  position{line: 901, col: 31, offset: 24382},
 						name: "StringKey",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 885, col: 43, offset: 24026},
+						pos:  position{line: 901, col: 43, offset: 24394},
 						name: "DoubleQuotedKey",
 					},
 				},
@@ -1820,28 +1835,28 @@ var g = &grammar{
 		},
 		{
 			name: "DottedKey",
-			pos:  position{line: 890, col: 1, offset: 24212},
+			pos:  position{line: 906, col: 1, offset: 24580},
 			expr: &actionExpr{
-				pos: position{line: 890, col: 14, offset: 24225},
+				pos: position{line: 906, col: 14, offset: 24593},
 				run: (*parser).callonDottedKey1,
 				expr: &seqExpr{
-					pos: position{line: 890, col: 14, offset: 24225},
+					pos: position{line: 906, col: 14, offset: 24593},
 					exprs: []any{
 						&labeledExpr{
-							pos:   position{line: 890, col: 14, offset: 24225},
+							pos:   position{line: 906, col: 14, offset: 24593},
 							label: "root",
 							expr: &ruleRefExpr{
-								pos:  position{line: 890, col: 19, offset: 24230},
+								pos:  position{line: 906, col: 19, offset: 24598},
 								name: "IdentText",
 							},
 						},
 						&labeledExpr{
-							pos:   position{line: 890, col: 29, offset: 24240},
+							pos:   position{line: 906, col: 29, offset: 24608},
 							label: "segs",
 							expr: &oneOrMoreExpr{
-								pos: position{line: 890, col: 34, offset: 24245},
+								pos: position{line: 906, col: 34, offset: 24613},
 								expr: &ruleRefExpr{
-									pos:  position{line: 890, col: 34, offset: 24245},
+									pos:  position{line: 906, col: 34, offset: 24613},
 									name: "DottedKeyTail",
 								},
 							},
@@ -1852,24 +1867,24 @@ var g = &grammar{
 		},
 		{
 			name: "DottedKeyTail",
-			pos:  position{line: 898, col: 1, offset: 24437},
+			pos:  position{line: 914, col: 1, offset: 24805},
 			expr: &actionExpr{
-				pos: position{line: 898, col: 18, offset: 24454},
+				pos: position{line: 914, col: 18, offset: 24822},
 				run: (*parser).callonDottedKeyTail1,
 				expr: &seqExpr{
-					pos: position{line: 898, col: 18, offset: 24454},
+					pos: position{line: 914, col: 18, offset: 24822},
 					exprs: []any{
 						&litMatcher{
-							pos:        position{line: 898, col: 18, offset: 24454},
+							pos:        position{line: 914, col: 18, offset: 24822},
 							val:        ".",
 							ignoreCase: false,
 							want:       "\".\"",
 						},
 						&labeledExpr{
-							pos:   position{line: 898, col: 22, offset: 24458},
+							pos:   position{line: 914, col: 22, offset: 24826},
 							label: "name",
 							expr: &ruleRefExpr{
-								pos:  position{line: 898, col: 27, offset: 24463},
+								pos:  position{line: 914, col: 27, offset: 24831},
 								name: "IdentText",
 							},
 						},
@@ -1879,15 +1894,15 @@ var g = &grammar{
 		},
 		{
 			name: "IdentKey",
-			pos:  position{line: 902, col: 1, offset: 24496},
+			pos:  position{line: 918, col: 1, offset: 24864},
 			expr: &actionExpr{
-				pos: position{line: 902, col: 13, offset: 24508},
+				pos: position{line: 918, col: 13, offset: 24876},
 				run: (*parser).callonIdentKey1,
 				expr: &labeledExpr{
-					pos:   position{line: 902, col: 13, offset: 24508},
+					pos:   position{line: 918, col: 13, offset: 24876},
 					label: "name",
 					expr: &ruleRefExpr{
-						pos:  position{line: 902, col: 18, offset: 24513},
+						pos:  position{line: 918, col: 18, offset: 24881},
 						name: "IdentText",
 					},
 				},
@@ -1895,15 +1910,15 @@ var g = &grammar{
 		},
 		{
 			name: "PlainIdentKey",
-			pos:  position{line: 906, col: 1, offset: 24602},
+			pos:  position{line: 922, col: 1, offset: 24970},
 			expr: &actionExpr{
-				pos: position{line: 906, col: 18, offset: 24619},
+				pos: position{line: 922, col: 18, offset: 24987},
 				run: (*parser).callonPlainIdentKey1,
 				expr: &labeledExpr{
-					pos:   position{line: 906, col: 18, offset: 24619},
+					pos:   position{line: 922, col: 18, offset: 24987},
 					label: "name",
 					expr: &ruleRefExpr{
-						pos:  position{line: 906, col: 23, offset: 24624},
+						pos:  position{line: 922, col: 23, offset: 24992},
 						name: "SelectorIdentText",
 					},
 				},
@@ -1911,15 +1926,15 @@ var g = &grammar{
 		},
 		{
 			name: "StringKey",
-			pos:  position{line: 910, col: 1, offset: 24721},
+			pos:  position{line: 926, col: 1, offset: 25089},
 			expr: &actionExpr{
-				pos: position{line: 910, col: 14, offset: 24734},
+				pos: position{line: 926, col: 14, offset: 25102},
 				run: (*parser).callonStringKey1,
 				expr: &labeledExpr{
-					pos:   position{line: 910, col: 14, offset: 24734},
+					pos:   position{line: 926, col: 14, offset: 25102},
 					label: "s",
 					expr: &ruleRefExpr{
-						pos:  position{line: 910, col: 16, offset: 24736},
+						pos:  position{line: 926, col: 16, offset: 25104},
 						name: "StringLitNode",
 					},
 				},
@@ -1927,16 +1942,16 @@ var g = &grammar{
 		},
 		{
 			name: "Value",
-			pos:  position{line: 916, col: 1, offset: 24846},
+			pos:  position{line: 932, col: 1, offset: 25214},
 			expr: &choiceExpr{
-				pos: position{line: 916, col: 10, offset: 24855},
+				pos: position{line: 932, col: 10, offset: 25223},
 				alternatives: []any{
 					&ruleRefExpr{
-						pos:  position{line: 916, col: 10, offset: 24855},
+						pos:  position{line: 932, col: 10, offset: 25223},
 						name: "Conditional",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 916, col: 24, offset: 24869},
+						pos:  position{line: 932, col: 24, offset: 25237},
 						name: "Expr",
 					},
 				},
@@ -1944,93 +1959,93 @@ var g = &grammar{
 		},
 		{
 			name: "Conditional",
-			pos:  position{line: 924, col: 1, offset: 25263},
+			pos:  position{line: 940, col: 1, offset: 25631},
 			expr: &actionExpr{
-				pos: position{line: 924, col: 16, offset: 25278},
+				pos: position{line: 940, col: 16, offset: 25646},
 				run: (*parser).callonConditional1,
 				expr: &seqExpr{
-					pos: position{line: 924, col: 16, offset: 25278},
+					pos: position{line: 940, col: 16, offset: 25646},
 					exprs: []any{
 						&litMatcher{
-							pos:        position{line: 924, col: 16, offset: 25278},
+							pos:        position{line: 940, col: 16, offset: 25646},
 							val:        "if",
 							ignoreCase: false,
 							want:       "\"if\"",
 						},
 						&notExpr{
-							pos: position{line: 924, col: 21, offset: 25283},
+							pos: position{line: 940, col: 21, offset: 25651},
 							expr: &ruleRefExpr{
-								pos:  position{line: 924, col: 22, offset: 25284},
+								pos:  position{line: 940, col: 22, offset: 25652},
 								name: "IdentChar",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 924, col: 32, offset: 25294},
+							pos:  position{line: 940, col: 32, offset: 25662},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 924, col: 34, offset: 25296},
+							pos:   position{line: 940, col: 34, offset: 25664},
 							label: "cond",
 							expr: &ruleRefExpr{
-								pos:  position{line: 924, col: 39, offset: 25301},
+								pos:  position{line: 940, col: 39, offset: 25669},
 								name: "Expr",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 924, col: 44, offset: 25306},
+							pos:  position{line: 940, col: 44, offset: 25674},
 							name: "_",
 						},
 						&litMatcher{
-							pos:        position{line: 924, col: 46, offset: 25308},
+							pos:        position{line: 940, col: 46, offset: 25676},
 							val:        "then",
 							ignoreCase: false,
 							want:       "\"then\"",
 						},
 						&notExpr{
-							pos: position{line: 924, col: 53, offset: 25315},
+							pos: position{line: 940, col: 53, offset: 25683},
 							expr: &ruleRefExpr{
-								pos:  position{line: 924, col: 54, offset: 25316},
+								pos:  position{line: 940, col: 54, offset: 25684},
 								name: "IdentChar",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 924, col: 64, offset: 25326},
+							pos:  position{line: 940, col: 64, offset: 25694},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 924, col: 66, offset: 25328},
+							pos:   position{line: 940, col: 66, offset: 25696},
 							label: "then",
 							expr: &ruleRefExpr{
-								pos:  position{line: 924, col: 71, offset: 25333},
+								pos:  position{line: 940, col: 71, offset: 25701},
 								name: "Value",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 924, col: 77, offset: 25339},
+							pos:  position{line: 940, col: 77, offset: 25707},
 							name: "_",
 						},
 						&litMatcher{
-							pos:        position{line: 924, col: 79, offset: 25341},
+							pos:        position{line: 940, col: 79, offset: 25709},
 							val:        "else",
 							ignoreCase: false,
 							want:       "\"else\"",
 						},
 						&notExpr{
-							pos: position{line: 924, col: 86, offset: 25348},
+							pos: position{line: 940, col: 86, offset: 25716},
 							expr: &ruleRefExpr{
-								pos:  position{line: 924, col: 87, offset: 25349},
+								pos:  position{line: 940, col: 87, offset: 25717},
 								name: "IdentChar",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 924, col: 97, offset: 25359},
+							pos:  position{line: 940, col: 97, offset: 25727},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 924, col: 99, offset: 25361},
+							pos:   position{line: 940, col: 99, offset: 25729},
 							label: "els",
 							expr: &ruleRefExpr{
-								pos:  position{line: 924, col: 103, offset: 25365},
+								pos:  position{line: 940, col: 103, offset: 25733},
 								name: "Value",
 							},
 						},
@@ -2040,28 +2055,28 @@ var g = &grammar{
 		},
 		{
 			name: "Expr",
-			pos:  position{line: 939, col: 1, offset: 25863},
+			pos:  position{line: 955, col: 1, offset: 26231},
 			expr: &actionExpr{
-				pos: position{line: 939, col: 9, offset: 25871},
+				pos: position{line: 955, col: 9, offset: 26239},
 				run: (*parser).callonExpr1,
 				expr: &seqExpr{
-					pos: position{line: 939, col: 9, offset: 25871},
+					pos: position{line: 955, col: 9, offset: 26239},
 					exprs: []any{
 						&labeledExpr{
-							pos:   position{line: 939, col: 9, offset: 25871},
+							pos:   position{line: 955, col: 9, offset: 26239},
 							label: "left",
 							expr: &ruleRefExpr{
-								pos:  position{line: 939, col: 14, offset: 25876},
+								pos:  position{line: 955, col: 14, offset: 26244},
 								name: "OrExpr",
 							},
 						},
 						&labeledExpr{
-							pos:   position{line: 939, col: 21, offset: 25883},
+							pos:   position{line: 955, col: 21, offset: 26251},
 							label: "rest",
 							expr: &zeroOrMoreExpr{
-								pos: position{line: 939, col: 26, offset: 25888},
+								pos: position{line: 955, col: 26, offset: 26256},
 								expr: &ruleRefExpr{
-									pos:  position{line: 939, col: 26, offset: 25888},
+									pos:  position{line: 955, col: 26, offset: 26256},
 									name: "CoalesceTail",
 								},
 							},
@@ -2072,32 +2087,32 @@ var g = &grammar{
 		},
 		{
 			name: "CoalesceTail",
-			pos:  position{line: 943, col: 1, offset: 25944},
+			pos:  position{line: 959, col: 1, offset: 26312},
 			expr: &actionExpr{
-				pos: position{line: 943, col: 17, offset: 25960},
+				pos: position{line: 959, col: 17, offset: 26328},
 				run: (*parser).callonCoalesceTail1,
 				expr: &seqExpr{
-					pos: position{line: 943, col: 17, offset: 25960},
+					pos: position{line: 959, col: 17, offset: 26328},
 					exprs: []any{
 						&ruleRefExpr{
-							pos:  position{line: 943, col: 17, offset: 25960},
+							pos:  position{line: 959, col: 17, offset: 26328},
 							name: "_",
 						},
 						&litMatcher{
-							pos:        position{line: 943, col: 19, offset: 25962},
+							pos:        position{line: 959, col: 19, offset: 26330},
 							val:        "??",
 							ignoreCase: false,
 							want:       "\"??\"",
 						},
 						&ruleRefExpr{
-							pos:  position{line: 943, col: 24, offset: 25967},
+							pos:  position{line: 959, col: 24, offset: 26335},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 943, col: 26, offset: 25969},
+							pos:   position{line: 959, col: 26, offset: 26337},
 							label: "right",
 							expr: &ruleRefExpr{
-								pos:  position{line: 943, col: 32, offset: 25975},
+								pos:  position{line: 959, col: 32, offset: 26343},
 								name: "OrExpr",
 							},
 						},
@@ -2107,28 +2122,28 @@ var g = &grammar{
 		},
 		{
 			name: "OrExpr",
-			pos:  position{line: 947, col: 1, offset: 26045},
+			pos:  position{line: 963, col: 1, offset: 26413},
 			expr: &actionExpr{
-				pos: position{line: 947, col: 11, offset: 26055},
+				pos: position{line: 963, col: 11, offset: 26423},
 				run: (*parser).callonOrExpr1,
 				expr: &seqExpr{
-					pos: position{line: 947, col: 11, offset: 26055},
+					pos: position{line: 963, col: 11, offset: 26423},
 					exprs: []any{
 						&labeledExpr{
-							pos:   position{line: 947, col: 11, offset: 26055},
+							pos:   position{line: 963, col: 11, offset: 26423},
 							label: "left",
 							expr: &ruleRefExpr{
-								pos:  position{line: 947, col: 16, offset: 26060},
+								pos:  position{line: 963, col: 16, offset: 26428},
 								name: "AndExpr",
 							},
 						},
 						&labeledExpr{
-							pos:   position{line: 947, col: 24, offset: 26068},
+							pos:   position{line: 963, col: 24, offset: 26436},
 							label: "rest",
 							expr: &zeroOrMoreExpr{
-								pos: position{line: 947, col: 29, offset: 26073},
+								pos: position{line: 963, col: 29, offset: 26441},
 								expr: &ruleRefExpr{
-									pos:  position{line: 947, col: 29, offset: 26073},
+									pos:  position{line: 963, col: 29, offset: 26441},
 									name: "OrTail",
 								},
 							},
@@ -2139,32 +2154,32 @@ var g = &grammar{
 		},
 		{
 			name: "OrTail",
-			pos:  position{line: 951, col: 1, offset: 26123},
+			pos:  position{line: 967, col: 1, offset: 26491},
 			expr: &actionExpr{
-				pos: position{line: 951, col: 11, offset: 26133},
+				pos: position{line: 967, col: 11, offset: 26501},
 				run: (*parser).callonOrTail1,
 				expr: &seqExpr{
-					pos: position{line: 951, col: 11, offset: 26133},
+					pos: position{line: 967, col: 11, offset: 26501},
 					exprs: []any{
 						&ruleRefExpr{
-							pos:  position{line: 951, col: 11, offset: 26133},
+							pos:  position{line: 967, col: 11, offset: 26501},
 							name: "_",
 						},
 						&litMatcher{
-							pos:        position{line: 951, col: 13, offset: 26135},
+							pos:        position{line: 967, col: 13, offset: 26503},
 							val:        "||",
 							ignoreCase: false,
 							want:       "\"||\"",
 						},
 						&ruleRefExpr{
-							pos:  position{line: 951, col: 18, offset: 26140},
+							pos:  position{line: 967, col: 18, offset: 26508},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 951, col: 20, offset: 26142},
+							pos:   position{line: 967, col: 20, offset: 26510},
 							label: "right",
 							expr: &ruleRefExpr{
-								pos:  position{line: 951, col: 26, offset: 26148},
+								pos:  position{line: 967, col: 26, offset: 26516},
 								name: "AndExpr",
 							},
 						},
@@ -2174,28 +2189,28 @@ var g = &grammar{
 		},
 		{
 			name: "AndExpr",
-			pos:  position{line: 955, col: 1, offset: 26219},
+			pos:  position{line: 971, col: 1, offset: 26587},
 			expr: &actionExpr{
-				pos: position{line: 955, col: 12, offset: 26230},
+				pos: position{line: 971, col: 12, offset: 26598},
 				run: (*parser).callonAndExpr1,
 				expr: &seqExpr{
-					pos: position{line: 955, col: 12, offset: 26230},
+					pos: position{line: 971, col: 12, offset: 26598},
 					exprs: []any{
 						&labeledExpr{
-							pos:   position{line: 955, col: 12, offset: 26230},
+							pos:   position{line: 971, col: 12, offset: 26598},
 							label: "left",
 							expr: &ruleRefExpr{
-								pos:  position{line: 955, col: 17, offset: 26235},
+								pos:  position{line: 971, col: 17, offset: 26603},
 								name: "EqualityExpr",
 							},
 						},
 						&labeledExpr{
-							pos:   position{line: 955, col: 30, offset: 26248},
+							pos:   position{line: 971, col: 30, offset: 26616},
 							label: "rest",
 							expr: &zeroOrMoreExpr{
-								pos: position{line: 955, col: 35, offset: 26253},
+								pos: position{line: 971, col: 35, offset: 26621},
 								expr: &ruleRefExpr{
-									pos:  position{line: 955, col: 35, offset: 26253},
+									pos:  position{line: 971, col: 35, offset: 26621},
 									name: "AndTail",
 								},
 							},
@@ -2206,32 +2221,32 @@ var g = &grammar{
 		},
 		{
 			name: "AndTail",
-			pos:  position{line: 959, col: 1, offset: 26304},
+			pos:  position{line: 975, col: 1, offset: 26672},
 			expr: &actionExpr{
-				pos: position{line: 959, col: 12, offset: 26315},
+				pos: position{line: 975, col: 12, offset: 26683},
 				run: (*parser).callonAndTail1,
 				expr: &seqExpr{
-					pos: position{line: 959, col: 12, offset: 26315},
+					pos: position{line: 975, col: 12, offset: 26683},
 					exprs: []any{
 						&ruleRefExpr{
-							pos:  position{line: 959, col: 12, offset: 26315},
+							pos:  position{line: 975, col: 12, offset: 26683},
 							name: "_",
 						},
 						&litMatcher{
-							pos:        position{line: 959, col: 14, offset: 26317},
+							pos:        position{line: 975, col: 14, offset: 26685},
 							val:        "&&",
 							ignoreCase: false,
 							want:       "\"&&\"",
 						},
 						&ruleRefExpr{
-							pos:  position{line: 959, col: 19, offset: 26322},
+							pos:  position{line: 975, col: 19, offset: 26690},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 959, col: 21, offset: 26324},
+							pos:   position{line: 975, col: 21, offset: 26692},
 							label: "right",
 							expr: &ruleRefExpr{
-								pos:  position{line: 959, col: 27, offset: 26330},
+								pos:  position{line: 975, col: 27, offset: 26698},
 								name: "EqualityExpr",
 							},
 						},
@@ -2241,28 +2256,28 @@ var g = &grammar{
 		},
 		{
 			name: "EqualityExpr",
-			pos:  position{line: 963, col: 1, offset: 26406},
+			pos:  position{line: 979, col: 1, offset: 26774},
 			expr: &actionExpr{
-				pos: position{line: 963, col: 17, offset: 26422},
+				pos: position{line: 979, col: 17, offset: 26790},
 				run: (*parser).callonEqualityExpr1,
 				expr: &seqExpr{
-					pos: position{line: 963, col: 17, offset: 26422},
+					pos: position{line: 979, col: 17, offset: 26790},
 					exprs: []any{
 						&labeledExpr{
-							pos:   position{line: 963, col: 17, offset: 26422},
+							pos:   position{line: 979, col: 17, offset: 26790},
 							label: "left",
 							expr: &ruleRefExpr{
-								pos:  position{line: 963, col: 22, offset: 26427},
+								pos:  position{line: 979, col: 22, offset: 26795},
 								name: "ComparisonExpr",
 							},
 						},
 						&labeledExpr{
-							pos:   position{line: 963, col: 37, offset: 26442},
+							pos:   position{line: 979, col: 37, offset: 26810},
 							label: "rest",
 							expr: &zeroOrMoreExpr{
-								pos: position{line: 963, col: 42, offset: 26447},
+								pos: position{line: 979, col: 42, offset: 26815},
 								expr: &ruleRefExpr{
-									pos:  position{line: 963, col: 42, offset: 26447},
+									pos:  position{line: 979, col: 42, offset: 26815},
 									name: "EqualityTail",
 								},
 							},
@@ -2273,31 +2288,31 @@ var g = &grammar{
 		},
 		{
 			name: "EqualityTail",
-			pos:  position{line: 967, col: 1, offset: 26503},
+			pos:  position{line: 983, col: 1, offset: 26871},
 			expr: &actionExpr{
-				pos: position{line: 967, col: 17, offset: 26519},
+				pos: position{line: 983, col: 17, offset: 26887},
 				run: (*parser).callonEqualityTail1,
 				expr: &seqExpr{
-					pos: position{line: 967, col: 17, offset: 26519},
+					pos: position{line: 983, col: 17, offset: 26887},
 					exprs: []any{
 						&ruleRefExpr{
-							pos:  position{line: 967, col: 17, offset: 26519},
+							pos:  position{line: 983, col: 17, offset: 26887},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 967, col: 19, offset: 26521},
+							pos:   position{line: 983, col: 19, offset: 26889},
 							label: "op",
 							expr: &choiceExpr{
-								pos: position{line: 967, col: 24, offset: 26526},
+								pos: position{line: 983, col: 24, offset: 26894},
 								alternatives: []any{
 									&litMatcher{
-										pos:        position{line: 967, col: 24, offset: 26526},
+										pos:        position{line: 983, col: 24, offset: 26894},
 										val:        "==",
 										ignoreCase: false,
 										want:       "\"==\"",
 									},
 									&litMatcher{
-										pos:        position{line: 967, col: 31, offset: 26533},
+										pos:        position{line: 983, col: 31, offset: 26901},
 										val:        "!=",
 										ignoreCase: false,
 										want:       "\"!=\"",
@@ -2306,14 +2321,14 @@ var g = &grammar{
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 967, col: 38, offset: 26540},
+							pos:  position{line: 983, col: 38, offset: 26908},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 967, col: 40, offset: 26542},
+							pos:   position{line: 983, col: 40, offset: 26910},
 							label: "right",
 							expr: &ruleRefExpr{
-								pos:  position{line: 967, col: 46, offset: 26548},
+								pos:  position{line: 983, col: 46, offset: 26916},
 								name: "ComparisonExpr",
 							},
 						},
@@ -2323,28 +2338,28 @@ var g = &grammar{
 		},
 		{
 			name: "ComparisonExpr",
-			pos:  position{line: 971, col: 1, offset: 26641},
+			pos:  position{line: 987, col: 1, offset: 27009},
 			expr: &actionExpr{
-				pos: position{line: 971, col: 19, offset: 26659},
+				pos: position{line: 987, col: 19, offset: 27027},
 				run: (*parser).callonComparisonExpr1,
 				expr: &seqExpr{
-					pos: position{line: 971, col: 19, offset: 26659},
+					pos: position{line: 987, col: 19, offset: 27027},
 					exprs: []any{
 						&labeledExpr{
-							pos:   position{line: 971, col: 19, offset: 26659},
+							pos:   position{line: 987, col: 19, offset: 27027},
 							label: "left",
 							expr: &ruleRefExpr{
-								pos:  position{line: 971, col: 24, offset: 26664},
+								pos:  position{line: 987, col: 24, offset: 27032},
 								name: "AdditiveExpr",
 							},
 						},
 						&labeledExpr{
-							pos:   position{line: 971, col: 37, offset: 26677},
+							pos:   position{line: 987, col: 37, offset: 27045},
 							label: "rest",
 							expr: &zeroOrMoreExpr{
-								pos: position{line: 971, col: 42, offset: 26682},
+								pos: position{line: 987, col: 42, offset: 27050},
 								expr: &ruleRefExpr{
-									pos:  position{line: 971, col: 42, offset: 26682},
+									pos:  position{line: 987, col: 42, offset: 27050},
 									name: "ComparisonTail",
 								},
 							},
@@ -2355,43 +2370,43 @@ var g = &grammar{
 		},
 		{
 			name: "ComparisonTail",
-			pos:  position{line: 975, col: 1, offset: 26740},
+			pos:  position{line: 991, col: 1, offset: 27108},
 			expr: &actionExpr{
-				pos: position{line: 975, col: 19, offset: 26758},
+				pos: position{line: 991, col: 19, offset: 27126},
 				run: (*parser).callonComparisonTail1,
 				expr: &seqExpr{
-					pos: position{line: 975, col: 19, offset: 26758},
+					pos: position{line: 991, col: 19, offset: 27126},
 					exprs: []any{
 						&ruleRefExpr{
-							pos:  position{line: 975, col: 19, offset: 26758},
+							pos:  position{line: 991, col: 19, offset: 27126},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 975, col: 21, offset: 26760},
+							pos:   position{line: 991, col: 21, offset: 27128},
 							label: "op",
 							expr: &choiceExpr{
-								pos: position{line: 975, col: 26, offset: 26765},
+								pos: position{line: 991, col: 26, offset: 27133},
 								alternatives: []any{
 									&litMatcher{
-										pos:        position{line: 975, col: 26, offset: 26765},
+										pos:        position{line: 991, col: 26, offset: 27133},
 										val:        "<=",
 										ignoreCase: false,
 										want:       "\"<=\"",
 									},
 									&litMatcher{
-										pos:        position{line: 975, col: 33, offset: 26772},
+										pos:        position{line: 991, col: 33, offset: 27140},
 										val:        ">=",
 										ignoreCase: false,
 										want:       "\">=\"",
 									},
 									&litMatcher{
-										pos:        position{line: 975, col: 40, offset: 26779},
+										pos:        position{line: 991, col: 40, offset: 27147},
 										val:        "<",
 										ignoreCase: false,
 										want:       "\"<\"",
 									},
 									&litMatcher{
-										pos:        position{line: 975, col: 46, offset: 26785},
+										pos:        position{line: 991, col: 46, offset: 27153},
 										val:        ">",
 										ignoreCase: false,
 										want:       "\">\"",
@@ -2400,14 +2415,14 @@ var g = &grammar{
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 975, col: 52, offset: 26791},
+							pos:  position{line: 991, col: 52, offset: 27159},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 975, col: 54, offset: 26793},
+							pos:   position{line: 991, col: 54, offset: 27161},
 							label: "right",
 							expr: &ruleRefExpr{
-								pos:  position{line: 975, col: 60, offset: 26799},
+								pos:  position{line: 991, col: 60, offset: 27167},
 								name: "AdditiveExpr",
 							},
 						},
@@ -2417,28 +2432,28 @@ var g = &grammar{
 		},
 		{
 			name: "AdditiveExpr",
-			pos:  position{line: 979, col: 1, offset: 26890},
+			pos:  position{line: 995, col: 1, offset: 27258},
 			expr: &actionExpr{
-				pos: position{line: 979, col: 17, offset: 26906},
+				pos: position{line: 995, col: 17, offset: 27274},
 				run: (*parser).callonAdditiveExpr1,
 				expr: &seqExpr{
-					pos: position{line: 979, col: 17, offset: 26906},
+					pos: position{line: 995, col: 17, offset: 27274},
 					exprs: []any{
 						&labeledExpr{
-							pos:   position{line: 979, col: 17, offset: 26906},
+							pos:   position{line: 995, col: 17, offset: 27274},
 							label: "left",
 							expr: &ruleRefExpr{
-								pos:  position{line: 979, col: 22, offset: 26911},
+								pos:  position{line: 995, col: 22, offset: 27279},
 								name: "MultiplicativeExpr",
 							},
 						},
 						&labeledExpr{
-							pos:   position{line: 979, col: 41, offset: 26930},
+							pos:   position{line: 995, col: 41, offset: 27298},
 							label: "rest",
 							expr: &zeroOrMoreExpr{
-								pos: position{line: 979, col: 46, offset: 26935},
+								pos: position{line: 995, col: 46, offset: 27303},
 								expr: &ruleRefExpr{
-									pos:  position{line: 979, col: 46, offset: 26935},
+									pos:  position{line: 995, col: 46, offset: 27303},
 									name: "AdditiveTail",
 								},
 							},
@@ -2449,31 +2464,31 @@ var g = &grammar{
 		},
 		{
 			name: "AdditiveTail",
-			pos:  position{line: 983, col: 1, offset: 26991},
+			pos:  position{line: 999, col: 1, offset: 27359},
 			expr: &actionExpr{
-				pos: position{line: 983, col: 17, offset: 27007},
+				pos: position{line: 999, col: 17, offset: 27375},
 				run: (*parser).callonAdditiveTail1,
 				expr: &seqExpr{
-					pos: position{line: 983, col: 17, offset: 27007},
+					pos: position{line: 999, col: 17, offset: 27375},
 					exprs: []any{
 						&ruleRefExpr{
-							pos:  position{line: 983, col: 17, offset: 27007},
+							pos:  position{line: 999, col: 17, offset: 27375},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 983, col: 19, offset: 27009},
+							pos:   position{line: 999, col: 19, offset: 27377},
 							label: "op",
 							expr: &choiceExpr{
-								pos: position{line: 983, col: 24, offset: 27014},
+								pos: position{line: 999, col: 24, offset: 27382},
 								alternatives: []any{
 									&litMatcher{
-										pos:        position{line: 983, col: 24, offset: 27014},
+										pos:        position{line: 999, col: 24, offset: 27382},
 										val:        "+",
 										ignoreCase: false,
 										want:       "\"+\"",
 									},
 									&litMatcher{
-										pos:        position{line: 983, col: 30, offset: 27020},
+										pos:        position{line: 999, col: 30, offset: 27388},
 										val:        "-",
 										ignoreCase: false,
 										want:       "\"-\"",
@@ -2482,14 +2497,14 @@ var g = &grammar{
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 983, col: 36, offset: 27026},
+							pos:  position{line: 999, col: 36, offset: 27394},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 983, col: 38, offset: 27028},
+							pos:   position{line: 999, col: 38, offset: 27396},
 							label: "right",
 							expr: &ruleRefExpr{
-								pos:  position{line: 983, col: 44, offset: 27034},
+								pos:  position{line: 999, col: 44, offset: 27402},
 								name: "MultiplicativeExpr",
 							},
 						},
@@ -2499,28 +2514,28 @@ var g = &grammar{
 		},
 		{
 			name: "MultiplicativeExpr",
-			pos:  position{line: 987, col: 1, offset: 27131},
+			pos:  position{line: 1003, col: 1, offset: 27499},
 			expr: &actionExpr{
-				pos: position{line: 987, col: 23, offset: 27153},
+				pos: position{line: 1003, col: 23, offset: 27521},
 				run: (*parser).callonMultiplicativeExpr1,
 				expr: &seqExpr{
-					pos: position{line: 987, col: 23, offset: 27153},
+					pos: position{line: 1003, col: 23, offset: 27521},
 					exprs: []any{
 						&labeledExpr{
-							pos:   position{line: 987, col: 23, offset: 27153},
+							pos:   position{line: 1003, col: 23, offset: 27521},
 							label: "left",
 							expr: &ruleRefExpr{
-								pos:  position{line: 987, col: 28, offset: 27158},
+								pos:  position{line: 1003, col: 28, offset: 27526},
 								name: "UnaryExpr",
 							},
 						},
 						&labeledExpr{
-							pos:   position{line: 987, col: 38, offset: 27168},
+							pos:   position{line: 1003, col: 38, offset: 27536},
 							label: "rest",
 							expr: &zeroOrMoreExpr{
-								pos: position{line: 987, col: 43, offset: 27173},
+								pos: position{line: 1003, col: 43, offset: 27541},
 								expr: &ruleRefExpr{
-									pos:  position{line: 987, col: 43, offset: 27173},
+									pos:  position{line: 1003, col: 43, offset: 27541},
 									name: "MultiplicativeTail",
 								},
 							},
@@ -2531,31 +2546,31 @@ var g = &grammar{
 		},
 		{
 			name: "MultiplicativeTail",
-			pos:  position{line: 991, col: 1, offset: 27235},
+			pos:  position{line: 1007, col: 1, offset: 27603},
 			expr: &actionExpr{
-				pos: position{line: 991, col: 23, offset: 27257},
+				pos: position{line: 1007, col: 23, offset: 27625},
 				run: (*parser).callonMultiplicativeTail1,
 				expr: &seqExpr{
-					pos: position{line: 991, col: 23, offset: 27257},
+					pos: position{line: 1007, col: 23, offset: 27625},
 					exprs: []any{
 						&ruleRefExpr{
-							pos:  position{line: 991, col: 23, offset: 27257},
+							pos:  position{line: 1007, col: 23, offset: 27625},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 991, col: 25, offset: 27259},
+							pos:   position{line: 1007, col: 25, offset: 27627},
 							label: "op",
 							expr: &choiceExpr{
-								pos: position{line: 991, col: 30, offset: 27264},
+								pos: position{line: 1007, col: 30, offset: 27632},
 								alternatives: []any{
 									&litMatcher{
-										pos:        position{line: 991, col: 30, offset: 27264},
+										pos:        position{line: 1007, col: 30, offset: 27632},
 										val:        "*",
 										ignoreCase: false,
 										want:       "\"*\"",
 									},
 									&litMatcher{
-										pos:        position{line: 991, col: 36, offset: 27270},
+										pos:        position{line: 1007, col: 36, offset: 27638},
 										val:        "/",
 										ignoreCase: false,
 										want:       "\"/\"",
@@ -2564,14 +2579,14 @@ var g = &grammar{
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 991, col: 42, offset: 27276},
+							pos:  position{line: 1007, col: 42, offset: 27644},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 991, col: 44, offset: 27278},
+							pos:   position{line: 1007, col: 44, offset: 27646},
 							label: "right",
 							expr: &ruleRefExpr{
-								pos:  position{line: 991, col: 50, offset: 27284},
+								pos:  position{line: 1007, col: 50, offset: 27652},
 								name: "UnaryExpr",
 							},
 						},
@@ -2581,34 +2596,34 @@ var g = &grammar{
 		},
 		{
 			name: "UnaryExpr",
-			pos:  position{line: 995, col: 1, offset: 27372},
+			pos:  position{line: 1011, col: 1, offset: 27740},
 			expr: &choiceExpr{
-				pos: position{line: 995, col: 14, offset: 27385},
+				pos: position{line: 1011, col: 14, offset: 27753},
 				alternatives: []any{
 					&ruleRefExpr{
-						pos:  position{line: 995, col: 14, offset: 27385},
+						pos:  position{line: 1011, col: 14, offset: 27753},
 						name: "Primary",
 					},
 					&actionExpr{
-						pos: position{line: 995, col: 24, offset: 27395},
+						pos: position{line: 1011, col: 24, offset: 27763},
 						run: (*parser).callonUnaryExpr3,
 						expr: &seqExpr{
-							pos: position{line: 995, col: 24, offset: 27395},
+							pos: position{line: 1011, col: 24, offset: 27763},
 							exprs: []any{
 								&labeledExpr{
-									pos:   position{line: 995, col: 24, offset: 27395},
+									pos:   position{line: 1011, col: 24, offset: 27763},
 									label: "op",
 									expr: &choiceExpr{
-										pos: position{line: 995, col: 29, offset: 27400},
+										pos: position{line: 1011, col: 29, offset: 27768},
 										alternatives: []any{
 											&litMatcher{
-												pos:        position{line: 995, col: 29, offset: 27400},
+												pos:        position{line: 1011, col: 29, offset: 27768},
 												val:        "!",
 												ignoreCase: false,
 												want:       "\"!\"",
 											},
 											&litMatcher{
-												pos:        position{line: 995, col: 35, offset: 27406},
+												pos:        position{line: 1011, col: 35, offset: 27774},
 												val:        "-",
 												ignoreCase: false,
 												want:       "\"-\"",
@@ -2617,14 +2632,14 @@ var g = &grammar{
 									},
 								},
 								&ruleRefExpr{
-									pos:  position{line: 995, col: 41, offset: 27412},
+									pos:  position{line: 1011, col: 41, offset: 27780},
 									name: "_",
 								},
 								&labeledExpr{
-									pos:   position{line: 995, col: 43, offset: 27414},
+									pos:   position{line: 1011, col: 43, offset: 27782},
 									label: "inner",
 									expr: &ruleRefExpr{
-										pos:  position{line: 995, col: 49, offset: 27420},
+										pos:  position{line: 1011, col: 49, offset: 27788},
 										name: "UnaryExpr",
 									},
 								},
@@ -2636,60 +2651,60 @@ var g = &grammar{
 		},
 		{
 			name: "Primary",
-			pos:  position{line: 999, col: 1, offset: 27514},
+			pos:  position{line: 1015, col: 1, offset: 27882},
 			expr: &choiceExpr{
-				pos: position{line: 999, col: 12, offset: 27525},
+				pos: position{line: 1015, col: 12, offset: 27893},
 				alternatives: []any{
 					&ruleRefExpr{
-						pos:  position{line: 999, col: 12, offset: 27525},
+						pos:  position{line: 1015, col: 12, offset: 27893},
 						name: "ParenExpr",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 999, col: 24, offset: 27537},
+						pos:  position{line: 1015, col: 24, offset: 27905},
 						name: "MapComp",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 999, col: 34, offset: 27547},
+						pos:  position{line: 1015, col: 34, offset: 27915},
 						name: "ListComp",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 999, col: 45, offset: 27558},
+						pos:  position{line: 1015, col: 45, offset: 27926},
 						name: "ObjectLitNode",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 999, col: 61, offset: 27574},
+						pos:  position{line: 1015, col: 61, offset: 27942},
 						name: "ArrayLitNode",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 999, col: 76, offset: 27589},
+						pos:  position{line: 1015, col: 76, offset: 27957},
 						name: "InterpolatedStringNode",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 999, col: 101, offset: 27614},
+						pos:  position{line: 1015, col: 101, offset: 27982},
 						name: "TripleQuoteStringLitNode",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 999, col: 128, offset: 27641},
+						pos:  position{line: 1015, col: 128, offset: 28009},
 						name: "StringLitNode",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 999, col: 144, offset: 27657},
+						pos:  position{line: 1015, col: 144, offset: 28025},
 						name: "NumberLitNode",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 999, col: 160, offset: 27673},
+						pos:  position{line: 1015, col: 160, offset: 28041},
 						name: "BoolLitNode",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 999, col: 174, offset: 27687},
+						pos:  position{line: 1015, col: 174, offset: 28055},
 						name: "NullLitNode",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 999, col: 188, offset: 27701},
+						pos:  position{line: 1015, col: 188, offset: 28069},
 						name: "NameExpression",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 999, col: 205, offset: 27718},
+						pos:  position{line: 1015, col: 205, offset: 28086},
 						name: "DoubleQuotedString",
 					},
 				},
@@ -2697,37 +2712,37 @@ var g = &grammar{
 		},
 		{
 			name: "ParenExpr",
-			pos:  position{line: 1001, col: 1, offset: 27738},
+			pos:  position{line: 1017, col: 1, offset: 28106},
 			expr: &actionExpr{
-				pos: position{line: 1001, col: 14, offset: 27751},
+				pos: position{line: 1017, col: 14, offset: 28119},
 				run: (*parser).callonParenExpr1,
 				expr: &seqExpr{
-					pos: position{line: 1001, col: 14, offset: 27751},
+					pos: position{line: 1017, col: 14, offset: 28119},
 					exprs: []any{
 						&litMatcher{
-							pos:        position{line: 1001, col: 14, offset: 27751},
+							pos:        position{line: 1017, col: 14, offset: 28119},
 							val:        "(",
 							ignoreCase: false,
 							want:       "\"(\"",
 						},
 						&ruleRefExpr{
-							pos:  position{line: 1001, col: 18, offset: 27755},
+							pos:  position{line: 1017, col: 18, offset: 28123},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 1001, col: 20, offset: 27757},
+							pos:   position{line: 1017, col: 20, offset: 28125},
 							label: "e",
 							expr: &ruleRefExpr{
-								pos:  position{line: 1001, col: 22, offset: 27759},
+								pos:  position{line: 1017, col: 22, offset: 28127},
 								name: "Value",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 1001, col: 28, offset: 27765},
+							pos:  position{line: 1017, col: 28, offset: 28133},
 							name: "_",
 						},
 						&litMatcher{
-							pos:        position{line: 1001, col: 30, offset: 27767},
+							pos:        position{line: 1017, col: 30, offset: 28135},
 							val:        ")",
 							ignoreCase: false,
 							want:       "\")\"",
@@ -2738,24 +2753,24 @@ var g = &grammar{
 		},
 		{
 			name: "NameExpression",
-			pos:  position{line: 1005, col: 1, offset: 27791},
+			pos:  position{line: 1021, col: 1, offset: 28159},
 			expr: &choiceExpr{
-				pos: position{line: 1005, col: 19, offset: 27809},
+				pos: position{line: 1021, col: 19, offset: 28177},
 				alternatives: []any{
 					&ruleRefExpr{
-						pos:  position{line: 1005, col: 19, offset: 27809},
+						pos:  position{line: 1021, col: 19, offset: 28177},
 						name: "LibraryCall",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 1005, col: 33, offset: 27823},
+						pos:  position{line: 1021, col: 33, offset: 28191},
 						name: "BareCall",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 1005, col: 44, offset: 27834},
+						pos:  position{line: 1021, col: 44, offset: 28202},
 						name: "DotPath",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 1005, col: 54, offset: 27844},
+						pos:  position{line: 1021, col: 54, offset: 28212},
 						name: "IdentValue",
 					},
 				},
@@ -2763,59 +2778,59 @@ var g = &grammar{
 		},
 		{
 			name: "LibraryCall",
-			pos:  position{line: 1007, col: 1, offset: 27856},
+			pos:  position{line: 1023, col: 1, offset: 28224},
 			expr: &actionExpr{
-				pos: position{line: 1007, col: 16, offset: 27871},
+				pos: position{line: 1023, col: 16, offset: 28239},
 				run: (*parser).callonLibraryCall1,
 				expr: &seqExpr{
-					pos: position{line: 1007, col: 16, offset: 27871},
+					pos: position{line: 1023, col: 16, offset: 28239},
 					exprs: []any{
 						&labeledExpr{
-							pos:   position{line: 1007, col: 16, offset: 27871},
+							pos:   position{line: 1023, col: 16, offset: 28239},
 							label: "lib",
 							expr: &ruleRefExpr{
-								pos:  position{line: 1007, col: 20, offset: 27875},
+								pos:  position{line: 1023, col: 20, offset: 28243},
 								name: "IdentText",
 							},
 						},
 						&litMatcher{
-							pos:        position{line: 1007, col: 30, offset: 27885},
+							pos:        position{line: 1023, col: 30, offset: 28253},
 							val:        ".",
 							ignoreCase: false,
 							want:       "\".\"",
 						},
 						&labeledExpr{
-							pos:   position{line: 1007, col: 34, offset: 27889},
+							pos:   position{line: 1023, col: 34, offset: 28257},
 							label: "fn",
 							expr: &ruleRefExpr{
-								pos:  position{line: 1007, col: 37, offset: 27892},
+								pos:  position{line: 1023, col: 37, offset: 28260},
 								name: "IdentText",
 							},
 						},
 						&litMatcher{
-							pos:        position{line: 1007, col: 47, offset: 27902},
+							pos:        position{line: 1023, col: 47, offset: 28270},
 							val:        "(",
 							ignoreCase: false,
 							want:       "\"(\"",
 						},
 						&ruleRefExpr{
-							pos:  position{line: 1007, col: 51, offset: 27906},
+							pos:  position{line: 1023, col: 51, offset: 28274},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 1007, col: 53, offset: 27908},
+							pos:   position{line: 1023, col: 53, offset: 28276},
 							label: "args",
 							expr: &ruleRefExpr{
-								pos:  position{line: 1007, col: 58, offset: 27913},
+								pos:  position{line: 1023, col: 58, offset: 28281},
 								name: "CallArgs",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 1007, col: 67, offset: 27922},
+							pos:  position{line: 1023, col: 67, offset: 28290},
 							name: "_",
 						},
 						&litMatcher{
-							pos:        position{line: 1007, col: 69, offset: 27924},
+							pos:        position{line: 1023, col: 69, offset: 28292},
 							val:        ")",
 							ignoreCase: false,
 							want:       "\")\"",
@@ -2826,45 +2841,45 @@ var g = &grammar{
 		},
 		{
 			name: "BareCall",
-			pos:  position{line: 1017, col: 1, offset: 28116},
+			pos:  position{line: 1033, col: 1, offset: 28484},
 			expr: &actionExpr{
-				pos: position{line: 1017, col: 13, offset: 28128},
+				pos: position{line: 1033, col: 13, offset: 28496},
 				run: (*parser).callonBareCall1,
 				expr: &seqExpr{
-					pos: position{line: 1017, col: 13, offset: 28128},
+					pos: position{line: 1033, col: 13, offset: 28496},
 					exprs: []any{
 						&labeledExpr{
-							pos:   position{line: 1017, col: 13, offset: 28128},
+							pos:   position{line: 1033, col: 13, offset: 28496},
 							label: "name",
 							expr: &ruleRefExpr{
-								pos:  position{line: 1017, col: 18, offset: 28133},
+								pos:  position{line: 1033, col: 18, offset: 28501},
 								name: "IdentText",
 							},
 						},
 						&litMatcher{
-							pos:        position{line: 1017, col: 28, offset: 28143},
+							pos:        position{line: 1033, col: 28, offset: 28511},
 							val:        "(",
 							ignoreCase: false,
 							want:       "\"(\"",
 						},
 						&ruleRefExpr{
-							pos:  position{line: 1017, col: 32, offset: 28147},
+							pos:  position{line: 1033, col: 32, offset: 28515},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 1017, col: 34, offset: 28149},
+							pos:   position{line: 1033, col: 34, offset: 28517},
 							label: "args",
 							expr: &ruleRefExpr{
-								pos:  position{line: 1017, col: 39, offset: 28154},
+								pos:  position{line: 1033, col: 39, offset: 28522},
 								name: "CallArgs",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 1017, col: 48, offset: 28163},
+							pos:  position{line: 1033, col: 48, offset: 28531},
 							name: "_",
 						},
 						&litMatcher{
-							pos:        position{line: 1017, col: 50, offset: 28165},
+							pos:        position{line: 1033, col: 50, offset: 28533},
 							val:        ")",
 							ignoreCase: false,
 							want:       "\")\"",
@@ -2875,56 +2890,56 @@ var g = &grammar{
 		},
 		{
 			name: "CallArgs",
-			pos:  position{line: 1026, col: 1, offset: 28311},
+			pos:  position{line: 1042, col: 1, offset: 28679},
 			expr: &actionExpr{
-				pos: position{line: 1026, col: 13, offset: 28323},
+				pos: position{line: 1042, col: 13, offset: 28691},
 				run: (*parser).callonCallArgs1,
 				expr: &labeledExpr{
-					pos:   position{line: 1026, col: 13, offset: 28323},
+					pos:   position{line: 1042, col: 13, offset: 28691},
 					label: "args",
 					expr: &zeroOrOneExpr{
-						pos: position{line: 1026, col: 18, offset: 28328},
+						pos: position{line: 1042, col: 18, offset: 28696},
 						expr: &seqExpr{
-							pos: position{line: 1026, col: 20, offset: 28330},
+							pos: position{line: 1042, col: 20, offset: 28698},
 							exprs: []any{
 								&labeledExpr{
-									pos:   position{line: 1026, col: 20, offset: 28330},
+									pos:   position{line: 1042, col: 20, offset: 28698},
 									label: "first",
 									expr: &ruleRefExpr{
-										pos:  position{line: 1026, col: 26, offset: 28336},
+										pos:  position{line: 1042, col: 26, offset: 28704},
 										name: "Value",
 									},
 								},
 								&labeledExpr{
-									pos:   position{line: 1026, col: 32, offset: 28342},
+									pos:   position{line: 1042, col: 32, offset: 28710},
 									label: "rest",
 									expr: &zeroOrMoreExpr{
-										pos: position{line: 1026, col: 37, offset: 28347},
+										pos: position{line: 1042, col: 37, offset: 28715},
 										expr: &actionExpr{
-											pos: position{line: 1026, col: 39, offset: 28349},
+											pos: position{line: 1042, col: 39, offset: 28717},
 											run: (*parser).callonCallArgs9,
 											expr: &seqExpr{
-												pos: position{line: 1026, col: 39, offset: 28349},
+												pos: position{line: 1042, col: 39, offset: 28717},
 												exprs: []any{
 													&ruleRefExpr{
-														pos:  position{line: 1026, col: 39, offset: 28349},
+														pos:  position{line: 1042, col: 39, offset: 28717},
 														name: "_",
 													},
 													&litMatcher{
-														pos:        position{line: 1026, col: 41, offset: 28351},
+														pos:        position{line: 1042, col: 41, offset: 28719},
 														val:        ",",
 														ignoreCase: false,
 														want:       "\",\"",
 													},
 													&ruleRefExpr{
-														pos:  position{line: 1026, col: 45, offset: 28355},
+														pos:  position{line: 1042, col: 45, offset: 28723},
 														name: "_",
 													},
 													&labeledExpr{
-														pos:   position{line: 1026, col: 47, offset: 28357},
+														pos:   position{line: 1042, col: 47, offset: 28725},
 														label: "v",
 														expr: &ruleRefExpr{
-															pos:  position{line: 1026, col: 49, offset: 28359},
+															pos:  position{line: 1042, col: 49, offset: 28727},
 															name: "Value",
 														},
 													},
@@ -2934,13 +2949,13 @@ var g = &grammar{
 									},
 								},
 								&ruleRefExpr{
-									pos:  position{line: 1026, col: 76, offset: 28386},
+									pos:  position{line: 1042, col: 76, offset: 28754},
 									name: "_",
 								},
 								&zeroOrOneExpr{
-									pos: position{line: 1026, col: 78, offset: 28388},
+									pos: position{line: 1042, col: 78, offset: 28756},
 									expr: &litMatcher{
-										pos:        position{line: 1026, col: 78, offset: 28388},
+										pos:        position{line: 1042, col: 78, offset: 28756},
 										val:        ",",
 										ignoreCase: false,
 										want:       "\",\"",
@@ -2954,28 +2969,28 @@ var g = &grammar{
 		},
 		{
 			name: "DotPath",
-			pos:  position{line: 1039, col: 1, offset: 28619},
+			pos:  position{line: 1055, col: 1, offset: 28987},
 			expr: &actionExpr{
-				pos: position{line: 1039, col: 12, offset: 28630},
+				pos: position{line: 1055, col: 12, offset: 28998},
 				run: (*parser).callonDotPath1,
 				expr: &seqExpr{
-					pos: position{line: 1039, col: 12, offset: 28630},
+					pos: position{line: 1055, col: 12, offset: 28998},
 					exprs: []any{
 						&labeledExpr{
-							pos:   position{line: 1039, col: 12, offset: 28630},
+							pos:   position{line: 1055, col: 12, offset: 28998},
 							label: "root",
 							expr: &ruleRefExpr{
-								pos:  position{line: 1039, col: 17, offset: 28635},
+								pos:  position{line: 1055, col: 17, offset: 29003},
 								name: "IdentText",
 							},
 						},
 						&labeledExpr{
-							pos:   position{line: 1039, col: 27, offset: 28645},
+							pos:   position{line: 1055, col: 27, offset: 29013},
 							label: "segs",
 							expr: &oneOrMoreExpr{
-								pos: position{line: 1039, col: 32, offset: 28650},
+								pos: position{line: 1055, col: 32, offset: 29018},
 								expr: &ruleRefExpr{
-									pos:  position{line: 1039, col: 32, offset: 28650},
+									pos:  position{line: 1055, col: 32, offset: 29018},
 									name: "DotSegmentRule",
 								},
 							},
@@ -2986,27 +3001,27 @@ var g = &grammar{
 		},
 		{
 			name: "DotSegmentRule",
-			pos:  position{line: 1048, col: 1, offset: 28814},
+			pos:  position{line: 1064, col: 1, offset: 29182},
 			expr: &choiceExpr{
-				pos: position{line: 1048, col: 19, offset: 28832},
+				pos: position{line: 1064, col: 19, offset: 29200},
 				alternatives: []any{
 					&actionExpr{
-						pos: position{line: 1048, col: 19, offset: 28832},
+						pos: position{line: 1064, col: 19, offset: 29200},
 						run: (*parser).callonDotSegmentRule2,
 						expr: &seqExpr{
-							pos: position{line: 1048, col: 19, offset: 28832},
+							pos: position{line: 1064, col: 19, offset: 29200},
 							exprs: []any{
 								&litMatcher{
-									pos:        position{line: 1048, col: 19, offset: 28832},
+									pos:        position{line: 1064, col: 19, offset: 29200},
 									val:        "?.",
 									ignoreCase: false,
 									want:       "\"?.\"",
 								},
 								&labeledExpr{
-									pos:   position{line: 1048, col: 24, offset: 28837},
+									pos:   position{line: 1064, col: 24, offset: 29205},
 									label: "name",
 									expr: &ruleRefExpr{
-										pos:  position{line: 1048, col: 29, offset: 28842},
+										pos:  position{line: 1064, col: 29, offset: 29210},
 										name: "IdentText",
 									},
 								},
@@ -3014,22 +3029,22 @@ var g = &grammar{
 						},
 					},
 					&actionExpr{
-						pos: position{line: 1050, col: 5, offset: 28931},
+						pos: position{line: 1066, col: 5, offset: 29299},
 						run: (*parser).callonDotSegmentRule7,
 						expr: &seqExpr{
-							pos: position{line: 1050, col: 5, offset: 28931},
+							pos: position{line: 1066, col: 5, offset: 29299},
 							exprs: []any{
 								&litMatcher{
-									pos:        position{line: 1050, col: 5, offset: 28931},
+									pos:        position{line: 1066, col: 5, offset: 29299},
 									val:        ".",
 									ignoreCase: false,
 									want:       "\".\"",
 								},
 								&labeledExpr{
-									pos:   position{line: 1050, col: 9, offset: 28935},
+									pos:   position{line: 1066, col: 9, offset: 29303},
 									label: "name",
 									expr: &ruleRefExpr{
-										pos:  position{line: 1050, col: 14, offset: 28940},
+										pos:  position{line: 1066, col: 14, offset: 29308},
 										name: "IdentText",
 									},
 								},
@@ -3037,33 +3052,33 @@ var g = &grammar{
 						},
 					},
 					&actionExpr{
-						pos: position{line: 1052, col: 5, offset: 29014},
+						pos: position{line: 1068, col: 5, offset: 29382},
 						run: (*parser).callonDotSegmentRule12,
 						expr: &seqExpr{
-							pos: position{line: 1052, col: 5, offset: 29014},
+							pos: position{line: 1068, col: 5, offset: 29382},
 							exprs: []any{
 								&litMatcher{
-									pos:        position{line: 1052, col: 5, offset: 29014},
+									pos:        position{line: 1068, col: 5, offset: 29382},
 									val:        "[",
 									ignoreCase: false,
 									want:       "\"[\"",
 								},
 								&ruleRefExpr{
-									pos:  position{line: 1052, col: 9, offset: 29018},
+									pos:  position{line: 1068, col: 9, offset: 29386},
 									name: "_",
 								},
 								&litMatcher{
-									pos:        position{line: 1052, col: 11, offset: 29020},
+									pos:        position{line: 1068, col: 11, offset: 29388},
 									val:        "*",
 									ignoreCase: false,
 									want:       "\"*\"",
 								},
 								&ruleRefExpr{
-									pos:  position{line: 1052, col: 15, offset: 29024},
+									pos:  position{line: 1068, col: 15, offset: 29392},
 									name: "_",
 								},
 								&litMatcher{
-									pos:        position{line: 1052, col: 17, offset: 29026},
+									pos:        position{line: 1068, col: 17, offset: 29394},
 									val:        "]",
 									ignoreCase: false,
 									want:       "\"]\"",
@@ -3072,35 +3087,35 @@ var g = &grammar{
 						},
 					},
 					&actionExpr{
-						pos: position{line: 1054, col: 5, offset: 29086},
+						pos: position{line: 1070, col: 5, offset: 29454},
 						run: (*parser).callonDotSegmentRule19,
 						expr: &seqExpr{
-							pos: position{line: 1054, col: 5, offset: 29086},
+							pos: position{line: 1070, col: 5, offset: 29454},
 							exprs: []any{
 								&litMatcher{
-									pos:        position{line: 1054, col: 5, offset: 29086},
+									pos:        position{line: 1070, col: 5, offset: 29454},
 									val:        "[",
 									ignoreCase: false,
 									want:       "\"[\"",
 								},
 								&ruleRefExpr{
-									pos:  position{line: 1054, col: 9, offset: 29090},
+									pos:  position{line: 1070, col: 9, offset: 29458},
 									name: "_",
 								},
 								&labeledExpr{
-									pos:   position{line: 1054, col: 11, offset: 29092},
+									pos:   position{line: 1070, col: 11, offset: 29460},
 									label: "key",
 									expr: &ruleRefExpr{
-										pos:  position{line: 1054, col: 15, offset: 29096},
+										pos:  position{line: 1070, col: 15, offset: 29464},
 										name: "Value",
 									},
 								},
 								&ruleRefExpr{
-									pos:  position{line: 1054, col: 21, offset: 29102},
+									pos:  position{line: 1070, col: 21, offset: 29470},
 									name: "_",
 								},
 								&litMatcher{
-									pos:        position{line: 1054, col: 23, offset: 29104},
+									pos:        position{line: 1070, col: 23, offset: 29472},
 									val:        "]",
 									ignoreCase: false,
 									want:       "\"]\"",
@@ -3113,15 +3128,15 @@ var g = &grammar{
 		},
 		{
 			name: "IdentValue",
-			pos:  position{line: 1058, col: 1, offset: 29169},
+			pos:  position{line: 1074, col: 1, offset: 29537},
 			expr: &actionExpr{
-				pos: position{line: 1058, col: 15, offset: 29183},
+				pos: position{line: 1074, col: 15, offset: 29551},
 				run: (*parser).callonIdentValue1,
 				expr: &labeledExpr{
-					pos:   position{line: 1058, col: 15, offset: 29183},
+					pos:   position{line: 1074, col: 15, offset: 29551},
 					label: "name",
 					expr: &ruleRefExpr{
-						pos:  position{line: 1058, col: 20, offset: 29188},
+						pos:  position{line: 1074, col: 20, offset: 29556},
 						name: "IdentText",
 					},
 				},
@@ -3129,43 +3144,43 @@ var g = &grammar{
 		},
 		{
 			name: "Selector",
-			pos:  position{line: 1062, col: 1, offset: 29257},
+			pos:  position{line: 1078, col: 1, offset: 29625},
 			expr: &actionExpr{
-				pos: position{line: 1062, col: 13, offset: 29269},
+				pos: position{line: 1078, col: 13, offset: 29637},
 				run: (*parser).callonSelector1,
 				expr: &seqExpr{
-					pos: position{line: 1062, col: 13, offset: 29269},
+					pos: position{line: 1078, col: 13, offset: 29637},
 					exprs: []any{
 						&labeledExpr{
-							pos:   position{line: 1062, col: 13, offset: 29269},
+							pos:   position{line: 1078, col: 13, offset: 29637},
 							label: "first",
 							expr: &ruleRefExpr{
-								pos:  position{line: 1062, col: 19, offset: 29275},
+								pos:  position{line: 1078, col: 19, offset: 29643},
 								name: "SelectorIdent",
 							},
 						},
 						&labeledExpr{
-							pos:   position{line: 1062, col: 33, offset: 29289},
+							pos:   position{line: 1078, col: 33, offset: 29657},
 							label: "rest",
 							expr: &zeroOrMoreExpr{
-								pos: position{line: 1062, col: 38, offset: 29294},
+								pos: position{line: 1078, col: 38, offset: 29662},
 								expr: &actionExpr{
-									pos: position{line: 1062, col: 40, offset: 29296},
+									pos: position{line: 1078, col: 40, offset: 29664},
 									run: (*parser).callonSelector7,
 									expr: &seqExpr{
-										pos: position{line: 1062, col: 40, offset: 29296},
+										pos: position{line: 1078, col: 40, offset: 29664},
 										exprs: []any{
 											&litMatcher{
-												pos:        position{line: 1062, col: 40, offset: 29296},
+												pos:        position{line: 1078, col: 40, offset: 29664},
 												val:        ".",
 												ignoreCase: false,
 												want:       "\".\"",
 											},
 											&labeledExpr{
-												pos:   position{line: 1062, col: 44, offset: 29300},
+												pos:   position{line: 1078, col: 44, offset: 29668},
 												label: "part",
 												expr: &ruleRefExpr{
-													pos:  position{line: 1062, col: 49, offset: 29305},
+													pos:  position{line: 1078, col: 49, offset: 29673},
 													name: "SelectorIdent",
 												},
 											},
@@ -3180,15 +3195,15 @@ var g = &grammar{
 		},
 		{
 			name: "SelectorIdent",
-			pos:  position{line: 1070, col: 1, offset: 29507},
+			pos:  position{line: 1086, col: 1, offset: 29875},
 			expr: &actionExpr{
-				pos: position{line: 1070, col: 18, offset: 29524},
+				pos: position{line: 1086, col: 18, offset: 29892},
 				run: (*parser).callonSelectorIdent1,
 				expr: &labeledExpr{
-					pos:   position{line: 1070, col: 18, offset: 29524},
+					pos:   position{line: 1086, col: 18, offset: 29892},
 					label: "name",
 					expr: &ruleRefExpr{
-						pos:  position{line: 1070, col: 23, offset: 29529},
+						pos:  position{line: 1086, col: 23, offset: 29897},
 						name: "SelectorIdentText",
 					},
 				},
@@ -3196,36 +3211,36 @@ var g = &grammar{
 		},
 		{
 			name: "ObjectLitNode",
-			pos:  position{line: 1074, col: 1, offset: 29610},
+			pos:  position{line: 1090, col: 1, offset: 29978},
 			expr: &actionExpr{
-				pos: position{line: 1074, col: 18, offset: 29627},
+				pos: position{line: 1090, col: 18, offset: 29995},
 				run: (*parser).callonObjectLitNode1,
 				expr: &seqExpr{
-					pos: position{line: 1074, col: 18, offset: 29627},
+					pos: position{line: 1090, col: 18, offset: 29995},
 					exprs: []any{
 						&litMatcher{
-							pos:        position{line: 1074, col: 18, offset: 29627},
+							pos:        position{line: 1090, col: 18, offset: 29995},
 							val:        "{",
 							ignoreCase: false,
 							want:       "\"{\"",
 						},
 						&ruleRefExpr{
-							pos:  position{line: 1074, col: 22, offset: 29631},
+							pos:  position{line: 1090, col: 22, offset: 29999},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 1074, col: 24, offset: 29633},
+							pos:   position{line: 1090, col: 24, offset: 30001},
 							label: "pairs",
 							expr: &zeroOrMoreExpr{
-								pos: position{line: 1074, col: 30, offset: 29639},
+								pos: position{line: 1090, col: 30, offset: 30007},
 								expr: &ruleRefExpr{
-									pos:  position{line: 1074, col: 30, offset: 29639},
+									pos:  position{line: 1090, col: 30, offset: 30007},
 									name: "Pair",
 								},
 							},
 						},
 						&litMatcher{
-							pos:        position{line: 1074, col: 36, offset: 29645},
+							pos:        position{line: 1090, col: 36, offset: 30013},
 							val:        "}",
 							ignoreCase: false,
 							want:       "\"}\"",
@@ -3236,40 +3251,40 @@ var g = &grammar{
 		},
 		{
 			name: "ArrayLitNode",
-			pos:  position{line: 1078, col: 1, offset: 29747},
+			pos:  position{line: 1094, col: 1, offset: 30115},
 			expr: &actionExpr{
-				pos: position{line: 1078, col: 17, offset: 29763},
+				pos: position{line: 1094, col: 17, offset: 30131},
 				run: (*parser).callonArrayLitNode1,
 				expr: &seqExpr{
-					pos: position{line: 1078, col: 17, offset: 29763},
+					pos: position{line: 1094, col: 17, offset: 30131},
 					exprs: []any{
 						&litMatcher{
-							pos:        position{line: 1078, col: 17, offset: 29763},
+							pos:        position{line: 1094, col: 17, offset: 30131},
 							val:        "[",
 							ignoreCase: false,
 							want:       "\"[\"",
 						},
 						&ruleRefExpr{
-							pos:  position{line: 1078, col: 21, offset: 29767},
+							pos:  position{line: 1094, col: 21, offset: 30135},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 1078, col: 23, offset: 29769},
+							pos:   position{line: 1094, col: 23, offset: 30137},
 							label: "elems",
 							expr: &zeroOrOneExpr{
-								pos: position{line: 1078, col: 29, offset: 29775},
+								pos: position{line: 1094, col: 29, offset: 30143},
 								expr: &ruleRefExpr{
-									pos:  position{line: 1078, col: 29, offset: 29775},
+									pos:  position{line: 1094, col: 29, offset: 30143},
 									name: "ArrayElems",
 								},
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 1078, col: 41, offset: 29787},
+							pos:  position{line: 1094, col: 41, offset: 30155},
 							name: "_",
 						},
 						&litMatcher{
-							pos:        position{line: 1078, col: 43, offset: 29789},
+							pos:        position{line: 1094, col: 43, offset: 30157},
 							val:        "]",
 							ignoreCase: false,
 							want:       "\"]\"",
@@ -3280,51 +3295,51 @@ var g = &grammar{
 		},
 		{
 			name: "ArrayElems",
-			pos:  position{line: 1085, col: 1, offset: 29931},
+			pos:  position{line: 1101, col: 1, offset: 30299},
 			expr: &actionExpr{
-				pos: position{line: 1085, col: 15, offset: 29945},
+				pos: position{line: 1101, col: 15, offset: 30313},
 				run: (*parser).callonArrayElems1,
 				expr: &seqExpr{
-					pos: position{line: 1085, col: 15, offset: 29945},
+					pos: position{line: 1101, col: 15, offset: 30313},
 					exprs: []any{
 						&labeledExpr{
-							pos:   position{line: 1085, col: 15, offset: 29945},
+							pos:   position{line: 1101, col: 15, offset: 30313},
 							label: "first",
 							expr: &ruleRefExpr{
-								pos:  position{line: 1085, col: 21, offset: 29951},
+								pos:  position{line: 1101, col: 21, offset: 30319},
 								name: "Value",
 							},
 						},
 						&labeledExpr{
-							pos:   position{line: 1085, col: 27, offset: 29957},
+							pos:   position{line: 1101, col: 27, offset: 30325},
 							label: "rest",
 							expr: &zeroOrMoreExpr{
-								pos: position{line: 1085, col: 32, offset: 29962},
+								pos: position{line: 1101, col: 32, offset: 30330},
 								expr: &actionExpr{
-									pos: position{line: 1085, col: 34, offset: 29964},
+									pos: position{line: 1101, col: 34, offset: 30332},
 									run: (*parser).callonArrayElems7,
 									expr: &seqExpr{
-										pos: position{line: 1085, col: 34, offset: 29964},
+										pos: position{line: 1101, col: 34, offset: 30332},
 										exprs: []any{
 											&ruleRefExpr{
-												pos:  position{line: 1085, col: 34, offset: 29964},
+												pos:  position{line: 1101, col: 34, offset: 30332},
 												name: "_",
 											},
 											&litMatcher{
-												pos:        position{line: 1085, col: 36, offset: 29966},
+												pos:        position{line: 1101, col: 36, offset: 30334},
 												val:        ",",
 												ignoreCase: false,
 												want:       "\",\"",
 											},
 											&ruleRefExpr{
-												pos:  position{line: 1085, col: 40, offset: 29970},
+												pos:  position{line: 1101, col: 40, offset: 30338},
 												name: "_",
 											},
 											&labeledExpr{
-												pos:   position{line: 1085, col: 42, offset: 29972},
+												pos:   position{line: 1101, col: 42, offset: 30340},
 												label: "v",
 												expr: &ruleRefExpr{
-													pos:  position{line: 1085, col: 44, offset: 29974},
+													pos:  position{line: 1101, col: 44, offset: 30342},
 													name: "Value",
 												},
 											},
@@ -3334,13 +3349,13 @@ var g = &grammar{
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 1085, col: 71, offset: 30001},
+							pos:  position{line: 1101, col: 71, offset: 30369},
 							name: "_",
 						},
 						&zeroOrOneExpr{
-							pos: position{line: 1085, col: 73, offset: 30003},
+							pos: position{line: 1101, col: 73, offset: 30371},
 							expr: &litMatcher{
-								pos:        position{line: 1085, col: 73, offset: 30003},
+								pos:        position{line: 1101, col: 73, offset: 30371},
 								val:        ",",
 								ignoreCase: false,
 								want:       "\",\"",
@@ -3352,116 +3367,116 @@ var g = &grammar{
 		},
 		{
 			name: "ListComp",
-			pos:  position{line: 1097, col: 1, offset: 30427},
+			pos:  position{line: 1113, col: 1, offset: 30795},
 			expr: &actionExpr{
-				pos: position{line: 1097, col: 13, offset: 30439},
+				pos: position{line: 1113, col: 13, offset: 30807},
 				run: (*parser).callonListComp1,
 				expr: &seqExpr{
-					pos: position{line: 1097, col: 13, offset: 30439},
+					pos: position{line: 1113, col: 13, offset: 30807},
 					exprs: []any{
 						&litMatcher{
-							pos:        position{line: 1097, col: 13, offset: 30439},
+							pos:        position{line: 1113, col: 13, offset: 30807},
 							val:        "[",
 							ignoreCase: false,
 							want:       "\"[\"",
 						},
 						&ruleRefExpr{
-							pos:  position{line: 1097, col: 17, offset: 30443},
+							pos:  position{line: 1113, col: 17, offset: 30811},
 							name: "_",
 						},
 						&litMatcher{
-							pos:        position{line: 1097, col: 19, offset: 30445},
+							pos:        position{line: 1113, col: 19, offset: 30813},
 							val:        "for",
 							ignoreCase: false,
 							want:       "\"for\"",
 						},
 						&notExpr{
-							pos: position{line: 1097, col: 25, offset: 30451},
+							pos: position{line: 1113, col: 25, offset: 30819},
 							expr: &ruleRefExpr{
-								pos:  position{line: 1097, col: 26, offset: 30452},
+								pos:  position{line: 1113, col: 26, offset: 30820},
 								name: "IdentChar",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 1097, col: 36, offset: 30462},
+							pos:  position{line: 1113, col: 36, offset: 30830},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 1097, col: 38, offset: 30464},
+							pos:   position{line: 1113, col: 38, offset: 30832},
 							label: "b",
 							expr: &ruleRefExpr{
-								pos:  position{line: 1097, col: 40, offset: 30466},
+								pos:  position{line: 1113, col: 40, offset: 30834},
 								name: "Binding",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 1097, col: 48, offset: 30474},
+							pos:  position{line: 1113, col: 48, offset: 30842},
 							name: "_",
 						},
 						&litMatcher{
-							pos:        position{line: 1097, col: 50, offset: 30476},
+							pos:        position{line: 1113, col: 50, offset: 30844},
 							val:        "in",
 							ignoreCase: false,
 							want:       "\"in\"",
 						},
 						&notExpr{
-							pos: position{line: 1097, col: 55, offset: 30481},
+							pos: position{line: 1113, col: 55, offset: 30849},
 							expr: &ruleRefExpr{
-								pos:  position{line: 1097, col: 56, offset: 30482},
+								pos:  position{line: 1113, col: 56, offset: 30850},
 								name: "IdentChar",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 1097, col: 66, offset: 30492},
+							pos:  position{line: 1113, col: 66, offset: 30860},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 1097, col: 68, offset: 30494},
+							pos:   position{line: 1113, col: 68, offset: 30862},
 							label: "src",
 							expr: &ruleRefExpr{
-								pos:  position{line: 1097, col: 72, offset: 30498},
+								pos:  position{line: 1113, col: 72, offset: 30866},
 								name: "Expr",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 1097, col: 77, offset: 30503},
+							pos:  position{line: 1113, col: 77, offset: 30871},
 							name: "_",
 						},
 						&litMatcher{
-							pos:        position{line: 1097, col: 79, offset: 30505},
+							pos:        position{line: 1113, col: 79, offset: 30873},
 							val:        ":",
 							ignoreCase: false,
 							want:       "\":\"",
 						},
 						&ruleRefExpr{
-							pos:  position{line: 1097, col: 83, offset: 30509},
+							pos:  position{line: 1113, col: 83, offset: 30877},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 1097, col: 85, offset: 30511},
+							pos:   position{line: 1113, col: 85, offset: 30879},
 							label: "body",
 							expr: &ruleRefExpr{
-								pos:  position{line: 1097, col: 90, offset: 30516},
+								pos:  position{line: 1113, col: 90, offset: 30884},
 								name: "Value",
 							},
 						},
 						&labeledExpr{
-							pos:   position{line: 1097, col: 96, offset: 30522},
+							pos:   position{line: 1113, col: 96, offset: 30890},
 							label: "filt",
 							expr: &zeroOrOneExpr{
-								pos: position{line: 1097, col: 101, offset: 30527},
+								pos: position{line: 1113, col: 101, offset: 30895},
 								expr: &ruleRefExpr{
-									pos:  position{line: 1097, col: 101, offset: 30527},
+									pos:  position{line: 1113, col: 101, offset: 30895},
 									name: "Filter",
 								},
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 1097, col: 109, offset: 30535},
+							pos:  position{line: 1113, col: 109, offset: 30903},
 							name: "_",
 						},
 						&litMatcher{
-							pos:        position{line: 1097, col: 111, offset: 30537},
+							pos:        position{line: 1113, col: 111, offset: 30905},
 							val:        "]",
 							ignoreCase: false,
 							want:       "\"]\"",
@@ -3472,149 +3487,149 @@ var g = &grammar{
 		},
 		{
 			name: "MapComp",
-			pos:  position{line: 1111, col: 1, offset: 30755},
+			pos:  position{line: 1127, col: 1, offset: 31123},
 			expr: &actionExpr{
-				pos: position{line: 1111, col: 12, offset: 30766},
+				pos: position{line: 1127, col: 12, offset: 31134},
 				run: (*parser).callonMapComp1,
 				expr: &seqExpr{
-					pos: position{line: 1111, col: 12, offset: 30766},
+					pos: position{line: 1127, col: 12, offset: 31134},
 					exprs: []any{
 						&litMatcher{
-							pos:        position{line: 1111, col: 12, offset: 30766},
+							pos:        position{line: 1127, col: 12, offset: 31134},
 							val:        "{",
 							ignoreCase: false,
 							want:       "\"{\"",
 						},
 						&ruleRefExpr{
-							pos:  position{line: 1111, col: 16, offset: 30770},
+							pos:  position{line: 1127, col: 16, offset: 31138},
 							name: "_",
 						},
 						&litMatcher{
-							pos:        position{line: 1111, col: 18, offset: 30772},
+							pos:        position{line: 1127, col: 18, offset: 31140},
 							val:        "for",
 							ignoreCase: false,
 							want:       "\"for\"",
 						},
 						&notExpr{
-							pos: position{line: 1111, col: 24, offset: 30778},
+							pos: position{line: 1127, col: 24, offset: 31146},
 							expr: &ruleRefExpr{
-								pos:  position{line: 1111, col: 25, offset: 30779},
+								pos:  position{line: 1127, col: 25, offset: 31147},
 								name: "IdentChar",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 1111, col: 35, offset: 30789},
+							pos:  position{line: 1127, col: 35, offset: 31157},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 1111, col: 37, offset: 30791},
+							pos:   position{line: 1127, col: 37, offset: 31159},
 							label: "b",
 							expr: &ruleRefExpr{
-								pos:  position{line: 1111, col: 39, offset: 30793},
+								pos:  position{line: 1127, col: 39, offset: 31161},
 								name: "Binding",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 1111, col: 47, offset: 30801},
+							pos:  position{line: 1127, col: 47, offset: 31169},
 							name: "_",
 						},
 						&litMatcher{
-							pos:        position{line: 1111, col: 49, offset: 30803},
+							pos:        position{line: 1127, col: 49, offset: 31171},
 							val:        "in",
 							ignoreCase: false,
 							want:       "\"in\"",
 						},
 						&notExpr{
-							pos: position{line: 1111, col: 54, offset: 30808},
+							pos: position{line: 1127, col: 54, offset: 31176},
 							expr: &ruleRefExpr{
-								pos:  position{line: 1111, col: 55, offset: 30809},
+								pos:  position{line: 1127, col: 55, offset: 31177},
 								name: "IdentChar",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 1111, col: 65, offset: 30819},
+							pos:  position{line: 1127, col: 65, offset: 31187},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 1111, col: 67, offset: 30821},
+							pos:   position{line: 1127, col: 67, offset: 31189},
 							label: "src",
 							expr: &ruleRefExpr{
-								pos:  position{line: 1111, col: 71, offset: 30825},
+								pos:  position{line: 1127, col: 71, offset: 31193},
 								name: "Expr",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 1111, col: 76, offset: 30830},
+							pos:  position{line: 1127, col: 76, offset: 31198},
 							name: "_",
 						},
 						&litMatcher{
-							pos:        position{line: 1111, col: 78, offset: 30832},
+							pos:        position{line: 1127, col: 78, offset: 31200},
 							val:        ":",
 							ignoreCase: false,
 							want:       "\":\"",
 						},
 						&ruleRefExpr{
-							pos:  position{line: 1111, col: 82, offset: 30836},
+							pos:  position{line: 1127, col: 82, offset: 31204},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 1111, col: 84, offset: 30838},
+							pos:   position{line: 1127, col: 84, offset: 31206},
 							label: "key",
 							expr: &ruleRefExpr{
-								pos:  position{line: 1111, col: 88, offset: 30842},
+								pos:  position{line: 1127, col: 88, offset: 31210},
 								name: "Expr",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 1111, col: 93, offset: 30847},
+							pos:  position{line: 1127, col: 93, offset: 31215},
 							name: "_",
 						},
 						&litMatcher{
-							pos:        position{line: 1111, col: 95, offset: 30849},
+							pos:        position{line: 1127, col: 95, offset: 31217},
 							val:        "=>",
 							ignoreCase: false,
 							want:       "\"=>\"",
 						},
 						&ruleRefExpr{
-							pos:  position{line: 1111, col: 100, offset: 30854},
+							pos:  position{line: 1127, col: 100, offset: 31222},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 1111, col: 102, offset: 30856},
+							pos:   position{line: 1127, col: 102, offset: 31224},
 							label: "val",
 							expr: &ruleRefExpr{
-								pos:  position{line: 1111, col: 106, offset: 30860},
+								pos:  position{line: 1127, col: 106, offset: 31228},
 								name: "Value",
 							},
 						},
 						&labeledExpr{
-							pos:   position{line: 1111, col: 112, offset: 30866},
+							pos:   position{line: 1127, col: 112, offset: 31234},
 							label: "grp",
 							expr: &zeroOrOneExpr{
-								pos: position{line: 1111, col: 116, offset: 30870},
+								pos: position{line: 1127, col: 116, offset: 31238},
 								expr: &ruleRefExpr{
-									pos:  position{line: 1111, col: 116, offset: 30870},
+									pos:  position{line: 1127, col: 116, offset: 31238},
 									name: "Group",
 								},
 							},
 						},
 						&labeledExpr{
-							pos:   position{line: 1111, col: 123, offset: 30877},
+							pos:   position{line: 1127, col: 123, offset: 31245},
 							label: "filt",
 							expr: &zeroOrOneExpr{
-								pos: position{line: 1111, col: 128, offset: 30882},
+								pos: position{line: 1127, col: 128, offset: 31250},
 								expr: &ruleRefExpr{
-									pos:  position{line: 1111, col: 128, offset: 30882},
+									pos:  position{line: 1127, col: 128, offset: 31250},
 									name: "Filter",
 								},
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 1111, col: 136, offset: 30890},
+							pos:  position{line: 1127, col: 136, offset: 31258},
 							name: "_",
 						},
 						&litMatcher{
-							pos:        position{line: 1111, col: 138, offset: 30892},
+							pos:        position{line: 1127, col: 138, offset: 31260},
 							val:        "}",
 							ignoreCase: false,
 							want:       "\"}\"",
@@ -3625,51 +3640,51 @@ var g = &grammar{
 		},
 		{
 			name: "Binding",
-			pos:  position{line: 1127, col: 1, offset: 31152},
+			pos:  position{line: 1143, col: 1, offset: 31520},
 			expr: &actionExpr{
-				pos: position{line: 1127, col: 12, offset: 31163},
+				pos: position{line: 1143, col: 12, offset: 31531},
 				run: (*parser).callonBinding1,
 				expr: &seqExpr{
-					pos: position{line: 1127, col: 12, offset: 31163},
+					pos: position{line: 1143, col: 12, offset: 31531},
 					exprs: []any{
 						&labeledExpr{
-							pos:   position{line: 1127, col: 12, offset: 31163},
+							pos:   position{line: 1143, col: 12, offset: 31531},
 							label: "name1",
 							expr: &ruleRefExpr{
-								pos:  position{line: 1127, col: 18, offset: 31169},
+								pos:  position{line: 1143, col: 18, offset: 31537},
 								name: "IdentText",
 							},
 						},
 						&labeledExpr{
-							pos:   position{line: 1127, col: 28, offset: 31179},
+							pos:   position{line: 1143, col: 28, offset: 31547},
 							label: "sec",
 							expr: &zeroOrOneExpr{
-								pos: position{line: 1127, col: 32, offset: 31183},
+								pos: position{line: 1143, col: 32, offset: 31551},
 								expr: &actionExpr{
-									pos: position{line: 1127, col: 34, offset: 31185},
+									pos: position{line: 1143, col: 34, offset: 31553},
 									run: (*parser).callonBinding7,
 									expr: &seqExpr{
-										pos: position{line: 1127, col: 34, offset: 31185},
+										pos: position{line: 1143, col: 34, offset: 31553},
 										exprs: []any{
 											&ruleRefExpr{
-												pos:  position{line: 1127, col: 34, offset: 31185},
+												pos:  position{line: 1143, col: 34, offset: 31553},
 												name: "_",
 											},
 											&litMatcher{
-												pos:        position{line: 1127, col: 36, offset: 31187},
+												pos:        position{line: 1143, col: 36, offset: 31555},
 												val:        ",",
 												ignoreCase: false,
 												want:       "\",\"",
 											},
 											&ruleRefExpr{
-												pos:  position{line: 1127, col: 40, offset: 31191},
+												pos:  position{line: 1143, col: 40, offset: 31559},
 												name: "_",
 											},
 											&labeledExpr{
-												pos:   position{line: 1127, col: 42, offset: 31193},
+												pos:   position{line: 1143, col: 42, offset: 31561},
 												label: "n",
 												expr: &ruleRefExpr{
-													pos:  position{line: 1127, col: 44, offset: 31195},
+													pos:  position{line: 1143, col: 44, offset: 31563},
 													name: "IdentText",
 												},
 											},
@@ -3684,39 +3699,39 @@ var g = &grammar{
 		},
 		{
 			name: "Filter",
-			pos:  position{line: 1135, col: 1, offset: 31343},
+			pos:  position{line: 1151, col: 1, offset: 31711},
 			expr: &actionExpr{
-				pos: position{line: 1135, col: 11, offset: 31353},
+				pos: position{line: 1151, col: 11, offset: 31721},
 				run: (*parser).callonFilter1,
 				expr: &seqExpr{
-					pos: position{line: 1135, col: 11, offset: 31353},
+					pos: position{line: 1151, col: 11, offset: 31721},
 					exprs: []any{
 						&ruleRefExpr{
-							pos:  position{line: 1135, col: 11, offset: 31353},
+							pos:  position{line: 1151, col: 11, offset: 31721},
 							name: "_",
 						},
 						&litMatcher{
-							pos:        position{line: 1135, col: 13, offset: 31355},
+							pos:        position{line: 1151, col: 13, offset: 31723},
 							val:        "when",
 							ignoreCase: false,
 							want:       "\"when\"",
 						},
 						&notExpr{
-							pos: position{line: 1135, col: 20, offset: 31362},
+							pos: position{line: 1151, col: 20, offset: 31730},
 							expr: &ruleRefExpr{
-								pos:  position{line: 1135, col: 21, offset: 31363},
+								pos:  position{line: 1151, col: 21, offset: 31731},
 								name: "IdentChar",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 1135, col: 31, offset: 31373},
+							pos:  position{line: 1151, col: 31, offset: 31741},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 1135, col: 33, offset: 31375},
+							pos:   position{line: 1151, col: 33, offset: 31743},
 							label: "pred",
 							expr: &ruleRefExpr{
-								pos:  position{line: 1135, col: 38, offset: 31380},
+								pos:  position{line: 1151, col: 38, offset: 31748},
 								name: "Expr",
 							},
 						},
@@ -3726,19 +3741,19 @@ var g = &grammar{
 		},
 		{
 			name: "Group",
-			pos:  position{line: 1139, col: 1, offset: 31408},
+			pos:  position{line: 1155, col: 1, offset: 31776},
 			expr: &actionExpr{
-				pos: position{line: 1139, col: 10, offset: 31417},
+				pos: position{line: 1155, col: 10, offset: 31785},
 				run: (*parser).callonGroup1,
 				expr: &seqExpr{
-					pos: position{line: 1139, col: 10, offset: 31417},
+					pos: position{line: 1155, col: 10, offset: 31785},
 					exprs: []any{
 						&ruleRefExpr{
-							pos:  position{line: 1139, col: 10, offset: 31417},
+							pos:  position{line: 1155, col: 10, offset: 31785},
 							name: "_",
 						},
 						&litMatcher{
-							pos:        position{line: 1139, col: 12, offset: 31419},
+							pos:        position{line: 1155, col: 12, offset: 31787},
 							val:        "...",
 							ignoreCase: false,
 							want:       "\"...\"",
@@ -3749,29 +3764,29 @@ var g = &grammar{
 		},
 		{
 			name: "StringLitNode",
-			pos:  position{line: 1144, col: 1, offset: 31449},
+			pos:  position{line: 1160, col: 1, offset: 31817},
 			expr: &actionExpr{
-				pos: position{line: 1144, col: 18, offset: 31466},
+				pos: position{line: 1160, col: 18, offset: 31834},
 				run: (*parser).callonStringLitNode1,
 				expr: &seqExpr{
-					pos: position{line: 1144, col: 18, offset: 31466},
+					pos: position{line: 1160, col: 18, offset: 31834},
 					exprs: []any{
 						&litMatcher{
-							pos:        position{line: 1144, col: 18, offset: 31466},
+							pos:        position{line: 1160, col: 18, offset: 31834},
 							val:        "'",
 							ignoreCase: false,
 							want:       "\"'\"",
 						},
 						&labeledExpr{
-							pos:   position{line: 1144, col: 22, offset: 31470},
+							pos:   position{line: 1160, col: 22, offset: 31838},
 							label: "body",
 							expr: &ruleRefExpr{
-								pos:  position{line: 1144, col: 27, offset: 31475},
+								pos:  position{line: 1160, col: 27, offset: 31843},
 								name: "StringBody",
 							},
 						},
 						&litMatcher{
-							pos:        position{line: 1144, col: 38, offset: 31486},
+							pos:        position{line: 1160, col: 38, offset: 31854},
 							val:        "'",
 							ignoreCase: false,
 							want:       "\"'\"",
@@ -3782,70 +3797,70 @@ var g = &grammar{
 		},
 		{
 			name: "StringBody",
-			pos:  position{line: 1148, col: 1, offset: 31554},
+			pos:  position{line: 1164, col: 1, offset: 31922},
 			expr: &actionExpr{
-				pos: position{line: 1148, col: 15, offset: 31568},
+				pos: position{line: 1164, col: 15, offset: 31936},
 				run: (*parser).callonStringBody1,
 				expr: &zeroOrMoreExpr{
-					pos: position{line: 1148, col: 15, offset: 31568},
+					pos: position{line: 1164, col: 15, offset: 31936},
 					expr: &choiceExpr{
-						pos: position{line: 1148, col: 17, offset: 31570},
+						pos: position{line: 1164, col: 17, offset: 31938},
 						alternatives: []any{
 							&seqExpr{
-								pos: position{line: 1148, col: 17, offset: 31570},
+								pos: position{line: 1164, col: 17, offset: 31938},
 								exprs: []any{
 									&notExpr{
-										pos: position{line: 1148, col: 17, offset: 31570},
+										pos: position{line: 1164, col: 17, offset: 31938},
 										expr: &litMatcher{
-											pos:        position{line: 1148, col: 18, offset: 31571},
+											pos:        position{line: 1164, col: 18, offset: 31939},
 											val:        "'",
 											ignoreCase: false,
 											want:       "\"'\"",
 										},
 									},
 									&notExpr{
-										pos: position{line: 1148, col: 22, offset: 31575},
+										pos: position{line: 1164, col: 22, offset: 31943},
 										expr: &litMatcher{
-											pos:        position{line: 1148, col: 23, offset: 31576},
+											pos:        position{line: 1164, col: 23, offset: 31944},
 											val:        "\\",
 											ignoreCase: false,
 											want:       "\"\\\\\"",
 										},
 									},
 									&notExpr{
-										pos: position{line: 1148, col: 28, offset: 31581},
+										pos: position{line: 1164, col: 28, offset: 31949},
 										expr: &litMatcher{
-											pos:        position{line: 1148, col: 29, offset: 31582},
+											pos:        position{line: 1164, col: 29, offset: 31950},
 											val:        "\n",
 											ignoreCase: false,
 											want:       "\"\\n\"",
 										},
 									},
 									&notExpr{
-										pos: position{line: 1148, col: 34, offset: 31587},
+										pos: position{line: 1164, col: 34, offset: 31955},
 										expr: &litMatcher{
-											pos:        position{line: 1148, col: 35, offset: 31588},
+											pos:        position{line: 1164, col: 35, offset: 31956},
 											val:        "\r",
 											ignoreCase: false,
 											want:       "\"\\r\"",
 										},
 									},
 									&anyMatcher{
-										line: 1148, col: 40, offset: 31593,
+										line: 1164, col: 40, offset: 31961,
 									},
 								},
 							},
 							&seqExpr{
-								pos: position{line: 1148, col: 44, offset: 31597},
+								pos: position{line: 1164, col: 44, offset: 31965},
 								exprs: []any{
 									&litMatcher{
-										pos:        position{line: 1148, col: 44, offset: 31597},
+										pos:        position{line: 1164, col: 44, offset: 31965},
 										val:        "\\",
 										ignoreCase: false,
 										want:       "\"\\\\\"",
 									},
 									&anyMatcher{
-										line: 1148, col: 49, offset: 31602,
+										line: 1164, col: 49, offset: 31970,
 									},
 								},
 							},
@@ -3856,31 +3871,31 @@ var g = &grammar{
 		},
 		{
 			name: "DoubleQuotedString",
-			pos:  position{line: 1157, col: 1, offset: 31996},
+			pos:  position{line: 1173, col: 1, offset: 32364},
 			expr: &actionExpr{
-				pos: position{line: 1157, col: 23, offset: 32018},
+				pos: position{line: 1173, col: 23, offset: 32386},
 				run: (*parser).callonDoubleQuotedString1,
 				expr: &seqExpr{
-					pos: position{line: 1157, col: 23, offset: 32018},
+					pos: position{line: 1173, col: 23, offset: 32386},
 					exprs: []any{
 						&litMatcher{
-							pos:        position{line: 1157, col: 23, offset: 32018},
+							pos:        position{line: 1173, col: 23, offset: 32386},
 							val:        "\"",
 							ignoreCase: false,
 							want:       "\"\\\"\"",
 						},
 						&labeledExpr{
-							pos:   position{line: 1157, col: 28, offset: 32023},
+							pos:   position{line: 1173, col: 28, offset: 32391},
 							label: "body",
 							expr: &ruleRefExpr{
-								pos:  position{line: 1157, col: 33, offset: 32028},
+								pos:  position{line: 1173, col: 33, offset: 32396},
 								name: "DoubleQuotedBody",
 							},
 						},
 						&zeroOrOneExpr{
-							pos: position{line: 1157, col: 50, offset: 32045},
+							pos: position{line: 1173, col: 50, offset: 32413},
 							expr: &litMatcher{
-								pos:        position{line: 1157, col: 50, offset: 32045},
+								pos:        position{line: 1173, col: 50, offset: 32413},
 								val:        "\"",
 								ignoreCase: false,
 								want:       "\"\\\"\"",
@@ -3892,44 +3907,44 @@ var g = &grammar{
 		},
 		{
 			name: "DoubleQuotedBody",
-			pos:  position{line: 1163, col: 1, offset: 32190},
+			pos:  position{line: 1179, col: 1, offset: 32558},
 			expr: &actionExpr{
-				pos: position{line: 1163, col: 21, offset: 32210},
+				pos: position{line: 1179, col: 21, offset: 32578},
 				run: (*parser).callonDoubleQuotedBody1,
 				expr: &zeroOrMoreExpr{
-					pos: position{line: 1163, col: 21, offset: 32210},
+					pos: position{line: 1179, col: 21, offset: 32578},
 					expr: &seqExpr{
-						pos: position{line: 1163, col: 23, offset: 32212},
+						pos: position{line: 1179, col: 23, offset: 32580},
 						exprs: []any{
 							&notExpr{
-								pos: position{line: 1163, col: 23, offset: 32212},
+								pos: position{line: 1179, col: 23, offset: 32580},
 								expr: &litMatcher{
-									pos:        position{line: 1163, col: 24, offset: 32213},
+									pos:        position{line: 1179, col: 24, offset: 32581},
 									val:        "\"",
 									ignoreCase: false,
 									want:       "\"\\\"\"",
 								},
 							},
 							&notExpr{
-								pos: position{line: 1163, col: 29, offset: 32218},
+								pos: position{line: 1179, col: 29, offset: 32586},
 								expr: &litMatcher{
-									pos:        position{line: 1163, col: 30, offset: 32219},
+									pos:        position{line: 1179, col: 30, offset: 32587},
 									val:        "\n",
 									ignoreCase: false,
 									want:       "\"\\n\"",
 								},
 							},
 							&notExpr{
-								pos: position{line: 1163, col: 35, offset: 32224},
+								pos: position{line: 1179, col: 35, offset: 32592},
 								expr: &litMatcher{
-									pos:        position{line: 1163, col: 36, offset: 32225},
+									pos:        position{line: 1179, col: 36, offset: 32593},
 									val:        "\r",
 									ignoreCase: false,
 									want:       "\"\\r\"",
 								},
 							},
 							&anyMatcher{
-								line: 1163, col: 41, offset: 32230,
+								line: 1179, col: 41, offset: 32598,
 							},
 						},
 					},
@@ -3938,15 +3953,15 @@ var g = &grammar{
 		},
 		{
 			name: "DoubleQuotedKey",
-			pos:  position{line: 1167, col: 1, offset: 32268},
+			pos:  position{line: 1183, col: 1, offset: 32636},
 			expr: &actionExpr{
-				pos: position{line: 1167, col: 20, offset: 32287},
+				pos: position{line: 1183, col: 20, offset: 32655},
 				run: (*parser).callonDoubleQuotedKey1,
 				expr: &labeledExpr{
-					pos:   position{line: 1167, col: 20, offset: 32287},
+					pos:   position{line: 1183, col: 20, offset: 32655},
 					label: "s",
 					expr: &ruleRefExpr{
-						pos:  position{line: 1167, col: 22, offset: 32289},
+						pos:  position{line: 1183, col: 22, offset: 32657},
 						name: "DoubleQuotedString",
 					},
 				},
@@ -3954,20 +3969,20 @@ var g = &grammar{
 		},
 		{
 			name: "InterpolatedStringNode",
-			pos:  position{line: 1181, col: 1, offset: 33019},
+			pos:  position{line: 1197, col: 1, offset: 33387},
 			expr: &choiceExpr{
-				pos: position{line: 1181, col: 27, offset: 33045},
+				pos: position{line: 1197, col: 27, offset: 33413},
 				alternatives: []any{
 					&ruleRefExpr{
-						pos:  position{line: 1181, col: 27, offset: 33045},
+						pos:  position{line: 1197, col: 27, offset: 33413},
 						name: "InterpolatedMultiTriple",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 1181, col: 53, offset: 33071},
+						pos:  position{line: 1197, col: 53, offset: 33439},
 						name: "InterpolatedSingleTriple",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 1181, col: 80, offset: 33098},
+						pos:  position{line: 1197, col: 80, offset: 33466},
 						name: "InterpolatedSingleQuote",
 					},
 				},
@@ -3975,47 +3990,65 @@ var g = &grammar{
 		},
 		{
 			name: "InterpolatedMultiTriple",
-			pos:  position{line: 1183, col: 1, offset: 33123},
+			pos:  position{line: 1199, col: 1, offset: 33491},
 			expr: &actionExpr{
-				pos: position{line: 1183, col: 28, offset: 33150},
+				pos: position{line: 1199, col: 28, offset: 33518},
 				run: (*parser).callonInterpolatedMultiTriple1,
 				expr: &seqExpr{
-					pos: position{line: 1183, col: 28, offset: 33150},
+					pos: position{line: 1199, col: 28, offset: 33518},
 					exprs: []any{
 						&litMatcher{
-							pos:        position{line: 1183, col: 28, offset: 33150},
+							pos:        position{line: 1199, col: 28, offset: 33518},
 							val:        "$'''",
 							ignoreCase: false,
 							want:       "\"$'''\"",
 						},
 						&labeledExpr{
-							pos:   position{line: 1183, col: 35, offset: 33157},
+							pos:   position{line: 1199, col: 35, offset: 33525},
 							label: "s",
 							expr: &ruleRefExpr{
-								pos:  position{line: 1183, col: 37, offset: 33159},
+								pos:  position{line: 1199, col: 37, offset: 33527},
 								name: "Sigil",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 1183, col: 43, offset: 33165},
+							pos:  position{line: 1199, col: 43, offset: 33533},
 							name: "OpeningSpace",
 						},
-						&litMatcher{
-							pos:        position{line: 1183, col: 56, offset: 33178},
-							val:        "\n",
-							ignoreCase: false,
-							want:       "\"\\n\"",
-						},
 						&ruleRefExpr{
-							pos:  position{line: 1183, col: 61, offset: 33183},
-							name: "MultiLineContent",
+							pos:  position{line: 1199, col: 56, offset: 33546},
+							name: "LineBreak",
 						},
-						&ruleRefExpr{
-							pos:  position{line: 1183, col: 78, offset: 33200},
-							name: "Indent",
+						&choiceExpr{
+							pos: position{line: 1199, col: 68, offset: 33558},
+							alternatives: []any{
+								&seqExpr{
+									pos: position{line: 1199, col: 68, offset: 33558},
+									exprs: []any{
+										&ruleRefExpr{
+											pos:  position{line: 1199, col: 68, offset: 33558},
+											name: "MultiLineContent",
+										},
+										&ruleRefExpr{
+											pos:  position{line: 1199, col: 85, offset: 33575},
+											name: "Indent",
+										},
+									},
+								},
+								&zeroOrMoreExpr{
+									pos: position{line: 1199, col: 94, offset: 33584},
+									expr: &charClassMatcher{
+										pos:        position{line: 1199, col: 94, offset: 33584},
+										val:        "[ \\t]",
+										chars:      []rune{' ', '\t'},
+										ignoreCase: false,
+										inverted:   false,
+									},
+								},
+							},
 						},
 						&litMatcher{
-							pos:        position{line: 1183, col: 85, offset: 33207},
+							pos:        position{line: 1199, col: 103, offset: 33593},
 							val:        "'''",
 							ignoreCase: false,
 							want:       "\"'''\"",
@@ -4026,25 +4059,25 @@ var g = &grammar{
 		},
 		{
 			name: "InterpolatedSingleTriple",
-			pos:  position{line: 1187, col: 1, offset: 33296},
+			pos:  position{line: 1203, col: 1, offset: 33682},
 			expr: &actionExpr{
-				pos: position{line: 1187, col: 29, offset: 33324},
+				pos: position{line: 1203, col: 29, offset: 33710},
 				run: (*parser).callonInterpolatedSingleTriple1,
 				expr: &seqExpr{
-					pos: position{line: 1187, col: 29, offset: 33324},
+					pos: position{line: 1203, col: 29, offset: 33710},
 					exprs: []any{
 						&litMatcher{
-							pos:        position{line: 1187, col: 29, offset: 33324},
+							pos:        position{line: 1203, col: 29, offset: 33710},
 							val:        "$'''",
 							ignoreCase: false,
 							want:       "\"$'''\"",
 						},
 						&ruleRefExpr{
-							pos:  position{line: 1187, col: 36, offset: 33331},
+							pos:  position{line: 1203, col: 36, offset: 33717},
 							name: "SingleLineContent",
 						},
 						&litMatcher{
-							pos:        position{line: 1187, col: 54, offset: 33349},
+							pos:        position{line: 1203, col: 54, offset: 33735},
 							val:        "'''",
 							ignoreCase: false,
 							want:       "\"'''\"",
@@ -4055,41 +4088,41 @@ var g = &grammar{
 		},
 		{
 			name: "InterpolatedSingleQuote",
-			pos:  position{line: 1191, col: 1, offset: 33430},
+			pos:  position{line: 1207, col: 1, offset: 33816},
 			expr: &actionExpr{
-				pos: position{line: 1191, col: 28, offset: 33457},
+				pos: position{line: 1207, col: 28, offset: 33843},
 				run: (*parser).callonInterpolatedSingleQuote1,
 				expr: &seqExpr{
-					pos: position{line: 1191, col: 28, offset: 33457},
+					pos: position{line: 1207, col: 28, offset: 33843},
 					exprs: []any{
 						&litMatcher{
-							pos:        position{line: 1191, col: 28, offset: 33457},
+							pos:        position{line: 1207, col: 28, offset: 33843},
 							val:        "$'",
 							ignoreCase: false,
 							want:       "\"$'\"",
 						},
 						&notExpr{
-							pos: position{line: 1191, col: 33, offset: 33462},
+							pos: position{line: 1207, col: 33, offset: 33848},
 							expr: &litMatcher{
-								pos:        position{line: 1191, col: 34, offset: 33463},
+								pos:        position{line: 1207, col: 34, offset: 33849},
 								val:        "''",
 								ignoreCase: false,
 								want:       "\"''\"",
 							},
 						},
 						&labeledExpr{
-							pos:   position{line: 1191, col: 39, offset: 33468},
+							pos:   position{line: 1207, col: 39, offset: 33854},
 							label: "parts",
 							expr: &zeroOrMoreExpr{
-								pos: position{line: 1191, col: 45, offset: 33474},
+								pos: position{line: 1207, col: 45, offset: 33860},
 								expr: &ruleRefExpr{
-									pos:  position{line: 1191, col: 45, offset: 33474},
+									pos:  position{line: 1207, col: 45, offset: 33860},
 									name: "InterpolatedSinglePart",
 								},
 							},
 						},
 						&litMatcher{
-							pos:        position{line: 1191, col: 69, offset: 33498},
+							pos:        position{line: 1207, col: 69, offset: 33884},
 							val:        "'",
 							ignoreCase: false,
 							want:       "\"'\"",
@@ -4100,16 +4133,16 @@ var g = &grammar{
 		},
 		{
 			name: "InterpolatedSinglePart",
-			pos:  position{line: 1195, col: 1, offset: 33576},
+			pos:  position{line: 1211, col: 1, offset: 33962},
 			expr: &choiceExpr{
-				pos: position{line: 1195, col: 27, offset: 33602},
+				pos: position{line: 1211, col: 27, offset: 33988},
 				alternatives: []any{
 					&ruleRefExpr{
-						pos:  position{line: 1195, col: 27, offset: 33602},
+						pos:  position{line: 1211, col: 27, offset: 33988},
 						name: "InterpolatedSlot",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 1195, col: 46, offset: 33621},
+						pos:  position{line: 1211, col: 46, offset: 34007},
 						name: "InterpolatedSingleLiteral",
 					},
 				},
@@ -4117,52 +4150,52 @@ var g = &grammar{
 		},
 		{
 			name: "InterpolatedSlot",
-			pos:  position{line: 1197, col: 1, offset: 33648},
+			pos:  position{line: 1213, col: 1, offset: 34034},
 			expr: &choiceExpr{
-				pos: position{line: 1197, col: 21, offset: 33668},
+				pos: position{line: 1213, col: 21, offset: 34054},
 				alternatives: []any{
 					&ruleRefExpr{
-						pos:  position{line: 1197, col: 21, offset: 33668},
+						pos:  position{line: 1213, col: 21, offset: 34054},
 						name: "EmptySlot",
 					},
 					&actionExpr{
-						pos: position{line: 1197, col: 33, offset: 33680},
+						pos: position{line: 1213, col: 33, offset: 34066},
 						run: (*parser).callonInterpolatedSlot3,
 						expr: &seqExpr{
-							pos: position{line: 1197, col: 33, offset: 33680},
+							pos: position{line: 1213, col: 33, offset: 34066},
 							exprs: []any{
 								&litMatcher{
-									pos:        position{line: 1197, col: 33, offset: 33680},
+									pos:        position{line: 1213, col: 33, offset: 34066},
 									val:        "{{",
 									ignoreCase: false,
 									want:       "\"{{\"",
 								},
 								&ruleRefExpr{
-									pos:  position{line: 1197, col: 38, offset: 33685},
+									pos:  position{line: 1213, col: 38, offset: 34071},
 									name: "_",
 								},
 								&labeledExpr{
-									pos:   position{line: 1197, col: 40, offset: 33687},
+									pos:   position{line: 1213, col: 40, offset: 34073},
 									label: "e",
 									expr: &ruleRefExpr{
-										pos:  position{line: 1197, col: 42, offset: 33689},
+										pos:  position{line: 1213, col: 42, offset: 34075},
 										name: "Value",
 									},
 								},
 								&labeledExpr{
-									pos:   position{line: 1197, col: 48, offset: 33695},
+									pos:   position{line: 1213, col: 48, offset: 34081},
 									label: "v",
 									expr: &zeroOrOneExpr{
-										pos: position{line: 1197, col: 50, offset: 33697},
+										pos: position{line: 1213, col: 50, offset: 34083},
 										expr: &choiceExpr{
-											pos: position{line: 1197, col: 52, offset: 33699},
+											pos: position{line: 1213, col: 52, offset: 34085},
 											alternatives: []any{
 												&ruleRefExpr{
-													pos:  position{line: 1197, col: 52, offset: 33699},
+													pos:  position{line: 1213, col: 52, offset: 34085},
 													name: "InterpolatedVerb",
 												},
 												&ruleRefExpr{
-													pos:  position{line: 1197, col: 71, offset: 33718},
+													pos:  position{line: 1213, col: 71, offset: 34104},
 													name: "InterpolatedBadVerb",
 												},
 											},
@@ -4170,11 +4203,11 @@ var g = &grammar{
 									},
 								},
 								&ruleRefExpr{
-									pos:  position{line: 1197, col: 94, offset: 33741},
+									pos:  position{line: 1213, col: 94, offset: 34127},
 									name: "_",
 								},
 								&litMatcher{
-									pos:        position{line: 1197, col: 96, offset: 33743},
+									pos:        position{line: 1213, col: 96, offset: 34129},
 									val:        "}}",
 									ignoreCase: false,
 									want:       "\"}}\"",
@@ -4187,25 +4220,25 @@ var g = &grammar{
 		},
 		{
 			name: "EmptySlot",
-			pos:  position{line: 1208, col: 1, offset: 34004},
+			pos:  position{line: 1224, col: 1, offset: 34390},
 			expr: &actionExpr{
-				pos: position{line: 1208, col: 14, offset: 34017},
+				pos: position{line: 1224, col: 14, offset: 34403},
 				run: (*parser).callonEmptySlot1,
 				expr: &seqExpr{
-					pos: position{line: 1208, col: 14, offset: 34017},
+					pos: position{line: 1224, col: 14, offset: 34403},
 					exprs: []any{
 						&litMatcher{
-							pos:        position{line: 1208, col: 14, offset: 34017},
+							pos:        position{line: 1224, col: 14, offset: 34403},
 							val:        "{{",
 							ignoreCase: false,
 							want:       "\"{{\"",
 						},
 						&ruleRefExpr{
-							pos:  position{line: 1208, col: 19, offset: 34022},
+							pos:  position{line: 1224, col: 19, offset: 34408},
 							name: "_",
 						},
 						&litMatcher{
-							pos:        position{line: 1208, col: 21, offset: 34024},
+							pos:        position{line: 1224, col: 21, offset: 34410},
 							val:        "}}",
 							ignoreCase: false,
 							want:       "\"}}\"",
@@ -4216,32 +4249,32 @@ var g = &grammar{
 		},
 		{
 			name: "InterpolatedVerb",
-			pos:  position{line: 1215, col: 1, offset: 34247},
+			pos:  position{line: 1231, col: 1, offset: 34633},
 			expr: &actionExpr{
-				pos: position{line: 1215, col: 21, offset: 34267},
+				pos: position{line: 1231, col: 21, offset: 34653},
 				run: (*parser).callonInterpolatedVerb1,
 				expr: &seqExpr{
-					pos: position{line: 1215, col: 21, offset: 34267},
+					pos: position{line: 1231, col: 21, offset: 34653},
 					exprs: []any{
 						&ruleRefExpr{
-							pos:  position{line: 1215, col: 21, offset: 34267},
+							pos:  position{line: 1231, col: 21, offset: 34653},
 							name: "_",
 						},
 						&litMatcher{
-							pos:        position{line: 1215, col: 23, offset: 34269},
+							pos:        position{line: 1231, col: 23, offset: 34655},
 							val:        ":",
 							ignoreCase: false,
 							want:       "\":\"",
 						},
 						&ruleRefExpr{
-							pos:  position{line: 1215, col: 27, offset: 34273},
+							pos:  position{line: 1231, col: 27, offset: 34659},
 							name: "_",
 						},
 						&labeledExpr{
-							pos:   position{line: 1215, col: 29, offset: 34275},
+							pos:   position{line: 1231, col: 29, offset: 34661},
 							label: "v",
 							expr: &ruleRefExpr{
-								pos:  position{line: 1215, col: 31, offset: 34277},
+								pos:  position{line: 1231, col: 31, offset: 34663},
 								name: "VerbBody",
 							},
 						},
@@ -4251,79 +4284,79 @@ var g = &grammar{
 		},
 		{
 			name: "InterpolatedBadVerb",
-			pos:  position{line: 1219, col: 1, offset: 34306},
+			pos:  position{line: 1235, col: 1, offset: 34692},
 			expr: &actionExpr{
-				pos: position{line: 1219, col: 24, offset: 34329},
+				pos: position{line: 1235, col: 24, offset: 34715},
 				run: (*parser).callonInterpolatedBadVerb1,
 				expr: &seqExpr{
-					pos: position{line: 1219, col: 24, offset: 34329},
+					pos: position{line: 1235, col: 24, offset: 34715},
 					exprs: []any{
 						&ruleRefExpr{
-							pos:  position{line: 1219, col: 24, offset: 34329},
+							pos:  position{line: 1235, col: 24, offset: 34715},
 							name: "_",
 						},
 						&litMatcher{
-							pos:        position{line: 1219, col: 26, offset: 34331},
+							pos:        position{line: 1235, col: 26, offset: 34717},
 							val:        ":",
 							ignoreCase: false,
 							want:       "\":\"",
 						},
 						&zeroOrMoreExpr{
-							pos: position{line: 1219, col: 30, offset: 34335},
+							pos: position{line: 1235, col: 30, offset: 34721},
 							expr: &choiceExpr{
-								pos: position{line: 1219, col: 32, offset: 34337},
+								pos: position{line: 1235, col: 32, offset: 34723},
 								alternatives: []any{
 									&seqExpr{
-										pos: position{line: 1219, col: 32, offset: 34337},
+										pos: position{line: 1235, col: 32, offset: 34723},
 										exprs: []any{
 											&litMatcher{
-												pos:        position{line: 1219, col: 32, offset: 34337},
+												pos:        position{line: 1235, col: 32, offset: 34723},
 												val:        "'",
 												ignoreCase: false,
 												want:       "\"'\"",
 											},
 											&zeroOrMoreExpr{
-												pos: position{line: 1219, col: 36, offset: 34341},
+												pos: position{line: 1235, col: 36, offset: 34727},
 												expr: &choiceExpr{
-													pos: position{line: 1219, col: 38, offset: 34343},
+													pos: position{line: 1235, col: 38, offset: 34729},
 													alternatives: []any{
 														&seqExpr{
-															pos: position{line: 1219, col: 38, offset: 34343},
+															pos: position{line: 1235, col: 38, offset: 34729},
 															exprs: []any{
 																&litMatcher{
-																	pos:        position{line: 1219, col: 38, offset: 34343},
+																	pos:        position{line: 1235, col: 38, offset: 34729},
 																	val:        "\\",
 																	ignoreCase: false,
 																	want:       "\"\\\\\"",
 																},
 																&anyMatcher{
-																	line: 1219, col: 43, offset: 34348,
+																	line: 1235, col: 43, offset: 34734,
 																},
 															},
 														},
 														&seqExpr{
-															pos: position{line: 1219, col: 47, offset: 34352},
+															pos: position{line: 1235, col: 47, offset: 34738},
 															exprs: []any{
 																&notExpr{
-																	pos: position{line: 1219, col: 47, offset: 34352},
+																	pos: position{line: 1235, col: 47, offset: 34738},
 																	expr: &litMatcher{
-																		pos:        position{line: 1219, col: 48, offset: 34353},
+																		pos:        position{line: 1235, col: 48, offset: 34739},
 																		val:        "'",
 																		ignoreCase: false,
 																		want:       "\"'\"",
 																	},
 																},
 																&notExpr{
-																	pos: position{line: 1219, col: 52, offset: 34357},
+																	pos: position{line: 1235, col: 52, offset: 34743},
 																	expr: &litMatcher{
-																		pos:        position{line: 1219, col: 53, offset: 34358},
+																		pos:        position{line: 1235, col: 53, offset: 34744},
 																		val:        "\n",
 																		ignoreCase: false,
 																		want:       "\"\\n\"",
 																	},
 																},
 																&anyMatcher{
-																	line: 1219, col: 58, offset: 34363,
+																	line: 1235, col: 58, offset: 34749,
 																},
 															},
 														},
@@ -4331,7 +4364,7 @@ var g = &grammar{
 												},
 											},
 											&litMatcher{
-												pos:        position{line: 1219, col: 63, offset: 34368},
+												pos:        position{line: 1235, col: 63, offset: 34754},
 												val:        "'",
 												ignoreCase: false,
 												want:       "\"'\"",
@@ -4339,28 +4372,28 @@ var g = &grammar{
 										},
 									},
 									&seqExpr{
-										pos: position{line: 1219, col: 69, offset: 34374},
+										pos: position{line: 1235, col: 69, offset: 34760},
 										exprs: []any{
 											&notExpr{
-												pos: position{line: 1219, col: 69, offset: 34374},
+												pos: position{line: 1235, col: 69, offset: 34760},
 												expr: &litMatcher{
-													pos:        position{line: 1219, col: 70, offset: 34375},
+													pos:        position{line: 1235, col: 70, offset: 34761},
 													val:        "}}",
 													ignoreCase: false,
 													want:       "\"}}\"",
 												},
 											},
 											&notExpr{
-												pos: position{line: 1219, col: 75, offset: 34380},
+												pos: position{line: 1235, col: 75, offset: 34766},
 												expr: &litMatcher{
-													pos:        position{line: 1219, col: 76, offset: 34381},
+													pos:        position{line: 1235, col: 76, offset: 34767},
 													val:        "\n",
 													ignoreCase: false,
 													want:       "\"\\n\"",
 												},
 											},
 											&anyMatcher{
-												line: 1219, col: 81, offset: 34386,
+												line: 1235, col: 81, offset: 34772,
 											},
 										},
 									},
@@ -4373,53 +4406,53 @@ var g = &grammar{
 		},
 		{
 			name: "VerbBody",
-			pos:  position{line: 1223, col: 1, offset: 34479},
+			pos:  position{line: 1239, col: 1, offset: 34865},
 			expr: &actionExpr{
-				pos: position{line: 1223, col: 13, offset: 34491},
+				pos: position{line: 1239, col: 13, offset: 34877},
 				run: (*parser).callonVerbBody1,
 				expr: &seqExpr{
-					pos: position{line: 1223, col: 13, offset: 34491},
+					pos: position{line: 1239, col: 13, offset: 34877},
 					exprs: []any{
 						&litMatcher{
-							pos:        position{line: 1223, col: 13, offset: 34491},
+							pos:        position{line: 1239, col: 13, offset: 34877},
 							val:        "%",
 							ignoreCase: false,
 							want:       "\"%\"",
 						},
 						&zeroOrMoreExpr{
-							pos: position{line: 1223, col: 17, offset: 34495},
+							pos: position{line: 1239, col: 17, offset: 34881},
 							expr: &seqExpr{
-								pos: position{line: 1223, col: 19, offset: 34497},
+								pos: position{line: 1239, col: 19, offset: 34883},
 								exprs: []any{
 									&notExpr{
-										pos: position{line: 1223, col: 19, offset: 34497},
+										pos: position{line: 1239, col: 19, offset: 34883},
 										expr: &litMatcher{
-											pos:        position{line: 1223, col: 20, offset: 34498},
+											pos:        position{line: 1239, col: 20, offset: 34884},
 											val:        "}}",
 											ignoreCase: false,
 											want:       "\"}}\"",
 										},
 									},
 									&notExpr{
-										pos: position{line: 1223, col: 25, offset: 34503},
+										pos: position{line: 1239, col: 25, offset: 34889},
 										expr: &litMatcher{
-											pos:        position{line: 1223, col: 26, offset: 34504},
+											pos:        position{line: 1239, col: 26, offset: 34890},
 											val:        "\n",
 											ignoreCase: false,
 											want:       "\"\\n\"",
 										},
 									},
 									&notExpr{
-										pos: position{line: 1223, col: 31, offset: 34509},
+										pos: position{line: 1239, col: 31, offset: 34895},
 										expr: &litMatcher{
-											pos:        position{line: 1223, col: 32, offset: 34510},
+											pos:        position{line: 1239, col: 32, offset: 34896},
 											val:        "'",
 											ignoreCase: false,
 											want:       "\"'\"",
 										},
 									},
 									&anyMatcher{
-										line: 1223, col: 36, offset: 34514,
+										line: 1239, col: 36, offset: 34900,
 									},
 								},
 							},
@@ -4430,70 +4463,70 @@ var g = &grammar{
 		},
 		{
 			name: "InterpolatedSingleLiteral",
-			pos:  position{line: 1227, col: 1, offset: 34578},
+			pos:  position{line: 1243, col: 1, offset: 34964},
 			expr: &actionExpr{
-				pos: position{line: 1227, col: 30, offset: 34607},
+				pos: position{line: 1243, col: 30, offset: 34993},
 				run: (*parser).callonInterpolatedSingleLiteral1,
 				expr: &oneOrMoreExpr{
-					pos: position{line: 1227, col: 30, offset: 34607},
+					pos: position{line: 1243, col: 30, offset: 34993},
 					expr: &choiceExpr{
-						pos: position{line: 1227, col: 32, offset: 34609},
+						pos: position{line: 1243, col: 32, offset: 34995},
 						alternatives: []any{
 							&seqExpr{
-								pos: position{line: 1227, col: 32, offset: 34609},
+								pos: position{line: 1243, col: 32, offset: 34995},
 								exprs: []any{
 									&litMatcher{
-										pos:        position{line: 1227, col: 32, offset: 34609},
+										pos:        position{line: 1243, col: 32, offset: 34995},
 										val:        "\\",
 										ignoreCase: false,
 										want:       "\"\\\\\"",
 									},
 									&anyMatcher{
-										line: 1227, col: 37, offset: 34614,
+										line: 1243, col: 37, offset: 35000,
 									},
 								},
 							},
 							&seqExpr{
-								pos: position{line: 1227, col: 41, offset: 34618},
+								pos: position{line: 1243, col: 41, offset: 35004},
 								exprs: []any{
 									&notExpr{
-										pos: position{line: 1227, col: 41, offset: 34618},
+										pos: position{line: 1243, col: 41, offset: 35004},
 										expr: &litMatcher{
-											pos:        position{line: 1227, col: 42, offset: 34619},
+											pos:        position{line: 1243, col: 42, offset: 35005},
 											val:        "{{",
 											ignoreCase: false,
 											want:       "\"{{\"",
 										},
 									},
 									&notExpr{
-										pos: position{line: 1227, col: 47, offset: 34624},
+										pos: position{line: 1243, col: 47, offset: 35010},
 										expr: &litMatcher{
-											pos:        position{line: 1227, col: 48, offset: 34625},
+											pos:        position{line: 1243, col: 48, offset: 35011},
 											val:        "'",
 											ignoreCase: false,
 											want:       "\"'\"",
 										},
 									},
 									&notExpr{
-										pos: position{line: 1227, col: 52, offset: 34629},
+										pos: position{line: 1243, col: 52, offset: 35015},
 										expr: &litMatcher{
-											pos:        position{line: 1227, col: 53, offset: 34630},
+											pos:        position{line: 1243, col: 53, offset: 35016},
 											val:        "\n",
 											ignoreCase: false,
 											want:       "\"\\n\"",
 										},
 									},
 									&notExpr{
-										pos: position{line: 1227, col: 58, offset: 34635},
+										pos: position{line: 1243, col: 58, offset: 35021},
 										expr: &litMatcher{
-											pos:        position{line: 1227, col: 59, offset: 34636},
+											pos:        position{line: 1243, col: 59, offset: 35022},
 											val:        "\r",
 											ignoreCase: false,
 											want:       "\"\\r\"",
 										},
 									},
 									&anyMatcher{
-										line: 1227, col: 64, offset: 34641,
+										line: 1243, col: 64, offset: 35027,
 									},
 								},
 							},
@@ -4504,16 +4537,16 @@ var g = &grammar{
 		},
 		{
 			name: "TripleQuoteStringLitNode",
-			pos:  position{line: 1235, col: 1, offset: 34806},
+			pos:  position{line: 1251, col: 1, offset: 35192},
 			expr: &choiceExpr{
-				pos: position{line: 1235, col: 29, offset: 34834},
+				pos: position{line: 1251, col: 29, offset: 35220},
 				alternatives: []any{
 					&ruleRefExpr{
-						pos:  position{line: 1235, col: 29, offset: 34834},
+						pos:  position{line: 1251, col: 29, offset: 35220},
 						name: "MultiLineTripleQuote",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 1235, col: 52, offset: 34857},
+						pos:  position{line: 1251, col: 52, offset: 35243},
 						name: "SingleLineTripleQuote",
 					},
 				},
@@ -4521,47 +4554,65 @@ var g = &grammar{
 		},
 		{
 			name: "MultiLineTripleQuote",
-			pos:  position{line: 1237, col: 1, offset: 34880},
+			pos:  position{line: 1253, col: 1, offset: 35266},
 			expr: &actionExpr{
-				pos: position{line: 1237, col: 25, offset: 34904},
+				pos: position{line: 1253, col: 25, offset: 35290},
 				run: (*parser).callonMultiLineTripleQuote1,
 				expr: &seqExpr{
-					pos: position{line: 1237, col: 25, offset: 34904},
+					pos: position{line: 1253, col: 25, offset: 35290},
 					exprs: []any{
 						&litMatcher{
-							pos:        position{line: 1237, col: 25, offset: 34904},
+							pos:        position{line: 1253, col: 25, offset: 35290},
 							val:        "'''",
 							ignoreCase: false,
 							want:       "\"'''\"",
 						},
 						&labeledExpr{
-							pos:   position{line: 1237, col: 31, offset: 34910},
+							pos:   position{line: 1253, col: 31, offset: 35296},
 							label: "s",
 							expr: &ruleRefExpr{
-								pos:  position{line: 1237, col: 33, offset: 34912},
+								pos:  position{line: 1253, col: 33, offset: 35298},
 								name: "Sigil",
 							},
 						},
 						&ruleRefExpr{
-							pos:  position{line: 1237, col: 39, offset: 34918},
+							pos:  position{line: 1253, col: 39, offset: 35304},
 							name: "OpeningSpace",
 						},
-						&litMatcher{
-							pos:        position{line: 1237, col: 52, offset: 34931},
-							val:        "\n",
-							ignoreCase: false,
-							want:       "\"\\n\"",
-						},
 						&ruleRefExpr{
-							pos:  position{line: 1237, col: 57, offset: 34936},
-							name: "MultiLineContent",
+							pos:  position{line: 1253, col: 52, offset: 35317},
+							name: "LineBreak",
 						},
-						&ruleRefExpr{
-							pos:  position{line: 1237, col: 74, offset: 34953},
-							name: "Indent",
+						&choiceExpr{
+							pos: position{line: 1253, col: 64, offset: 35329},
+							alternatives: []any{
+								&seqExpr{
+									pos: position{line: 1253, col: 64, offset: 35329},
+									exprs: []any{
+										&ruleRefExpr{
+											pos:  position{line: 1253, col: 64, offset: 35329},
+											name: "MultiLineContent",
+										},
+										&ruleRefExpr{
+											pos:  position{line: 1253, col: 81, offset: 35346},
+											name: "Indent",
+										},
+									},
+								},
+								&zeroOrMoreExpr{
+									pos: position{line: 1253, col: 90, offset: 35355},
+									expr: &charClassMatcher{
+										pos:        position{line: 1253, col: 90, offset: 35355},
+										val:        "[ \\t]",
+										chars:      []rune{' ', '\t'},
+										ignoreCase: false,
+										inverted:   false,
+									},
+								},
+							},
 						},
 						&litMatcher{
-							pos:        position{line: 1237, col: 81, offset: 34960},
+							pos:        position{line: 1253, col: 99, offset: 35364},
 							val:        "'''",
 							ignoreCase: false,
 							want:       "\"'''\"",
@@ -4572,25 +4623,25 @@ var g = &grammar{
 		},
 		{
 			name: "SingleLineTripleQuote",
-			pos:  position{line: 1243, col: 1, offset: 35130},
+			pos:  position{line: 1259, col: 1, offset: 35534},
 			expr: &actionExpr{
-				pos: position{line: 1243, col: 26, offset: 35155},
+				pos: position{line: 1259, col: 26, offset: 35559},
 				run: (*parser).callonSingleLineTripleQuote1,
 				expr: &seqExpr{
-					pos: position{line: 1243, col: 26, offset: 35155},
+					pos: position{line: 1259, col: 26, offset: 35559},
 					exprs: []any{
 						&litMatcher{
-							pos:        position{line: 1243, col: 26, offset: 35155},
+							pos:        position{line: 1259, col: 26, offset: 35559},
 							val:        "'''",
 							ignoreCase: false,
 							want:       "\"'''\"",
 						},
 						&ruleRefExpr{
-							pos:  position{line: 1243, col: 32, offset: 35161},
+							pos:  position{line: 1259, col: 32, offset: 35565},
 							name: "SingleLineContent",
 						},
 						&litMatcher{
-							pos:        position{line: 1243, col: 50, offset: 35179},
+							pos:        position{line: 1259, col: 50, offset: 35583},
 							val:        "'''",
 							ignoreCase: false,
 							want:       "\"'''\"",
@@ -4601,30 +4652,30 @@ var g = &grammar{
 		},
 		{
 			name: "Sigil",
-			pos:  position{line: 1248, col: 1, offset: 35328},
+			pos:  position{line: 1264, col: 1, offset: 35732},
 			expr: &actionExpr{
-				pos: position{line: 1248, col: 10, offset: 35337},
+				pos: position{line: 1264, col: 10, offset: 35741},
 				run: (*parser).callonSigil1,
 				expr: &seqExpr{
-					pos: position{line: 1248, col: 10, offset: 35337},
+					pos: position{line: 1264, col: 10, offset: 35741},
 					exprs: []any{
 						&choiceExpr{
-							pos: position{line: 1248, col: 12, offset: 35339},
+							pos: position{line: 1264, col: 12, offset: 35743},
 							alternatives: []any{
 								&litMatcher{
-									pos:        position{line: 1248, col: 12, offset: 35339},
+									pos:        position{line: 1264, col: 12, offset: 35743},
 									val:        "|",
 									ignoreCase: false,
 									want:       "\"|\"",
 								},
 								&litMatcher{
-									pos:        position{line: 1248, col: 18, offset: 35345},
+									pos:        position{line: 1264, col: 18, offset: 35749},
 									val:        ">",
 									ignoreCase: false,
 									want:       "\">\"",
 								},
 								&litMatcher{
-									pos:        position{line: 1248, col: 24, offset: 35351},
+									pos:        position{line: 1264, col: 24, offset: 35755},
 									val:        "\\",
 									ignoreCase: false,
 									want:       "\"\\\\\"",
@@ -4632,9 +4683,9 @@ var g = &grammar{
 							},
 						},
 						&zeroOrOneExpr{
-							pos: position{line: 1248, col: 31, offset: 35358},
+							pos: position{line: 1264, col: 31, offset: 35762},
 							expr: &litMatcher{
-								pos:        position{line: 1248, col: 31, offset: 35358},
+								pos:        position{line: 1264, col: 31, offset: 35762},
 								val:        "-",
 								ignoreCase: false,
 								want:       "\"-\"",
@@ -4645,12 +4696,36 @@ var g = &grammar{
 			},
 		},
 		{
+			name: "LineBreak",
+			pos:  position{line: 1268, col: 1, offset: 35800},
+			expr: &seqExpr{
+				pos: position{line: 1268, col: 14, offset: 35813},
+				exprs: []any{
+					&zeroOrOneExpr{
+						pos: position{line: 1268, col: 14, offset: 35813},
+						expr: &litMatcher{
+							pos:        position{line: 1268, col: 14, offset: 35813},
+							val:        "\r",
+							ignoreCase: false,
+							want:       "\"\\r\"",
+						},
+					},
+					&litMatcher{
+						pos:        position{line: 1268, col: 20, offset: 35819},
+						val:        "\n",
+						ignoreCase: false,
+						want:       "\"\\n\"",
+					},
+				},
+			},
+		},
+		{
 			name: "OpeningSpace",
-			pos:  position{line: 1252, col: 1, offset: 35396},
+			pos:  position{line: 1270, col: 1, offset: 35825},
 			expr: &zeroOrMoreExpr{
-				pos: position{line: 1252, col: 17, offset: 35412},
+				pos: position{line: 1270, col: 17, offset: 35841},
 				expr: &charClassMatcher{
-					pos:        position{line: 1252, col: 17, offset: 35412},
+					pos:        position{line: 1270, col: 17, offset: 35841},
 					val:        "[ \\t]",
 					chars:      []rune{' ', '\t'},
 					ignoreCase: false,
@@ -4660,21 +4735,21 @@ var g = &grammar{
 		},
 		{
 			name: "MultiLineContent",
-			pos:  position{line: 1254, col: 1, offset: 35420},
+			pos:  position{line: 1272, col: 1, offset: 35849},
 			expr: &zeroOrMoreExpr{
-				pos: position{line: 1254, col: 21, offset: 35440},
+				pos: position{line: 1272, col: 21, offset: 35869},
 				expr: &seqExpr{
-					pos: position{line: 1254, col: 23, offset: 35442},
+					pos: position{line: 1272, col: 23, offset: 35871},
 					exprs: []any{
 						&notExpr{
-							pos: position{line: 1254, col: 23, offset: 35442},
+							pos: position{line: 1272, col: 23, offset: 35871},
 							expr: &ruleRefExpr{
-								pos:  position{line: 1254, col: 24, offset: 35443},
+								pos:  position{line: 1272, col: 24, offset: 35872},
 								name: "ContentBreak",
 							},
 						},
 						&anyMatcher{
-							line: 1254, col: 37, offset: 35456,
+							line: 1272, col: 37, offset: 35885,
 						},
 					},
 				},
@@ -4682,20 +4757,18 @@ var g = &grammar{
 		},
 		{
 			name: "ContentBreak",
-			pos:  position{line: 1256, col: 1, offset: 35462},
+			pos:  position{line: 1274, col: 1, offset: 35891},
 			expr: &seqExpr{
-				pos: position{line: 1256, col: 17, offset: 35478},
+				pos: position{line: 1274, col: 17, offset: 35907},
 				exprs: []any{
-					&litMatcher{
-						pos:        position{line: 1256, col: 17, offset: 35478},
-						val:        "\n",
-						ignoreCase: false,
-						want:       "\"\\n\"",
+					&ruleRefExpr{
+						pos:  position{line: 1274, col: 17, offset: 35907},
+						name: "LineBreak",
 					},
 					&zeroOrMoreExpr{
-						pos: position{line: 1256, col: 22, offset: 35483},
+						pos: position{line: 1274, col: 27, offset: 35917},
 						expr: &charClassMatcher{
-							pos:        position{line: 1256, col: 22, offset: 35483},
+							pos:        position{line: 1274, col: 27, offset: 35917},
 							val:        "[ \\t]",
 							chars:      []rune{' ', '\t'},
 							ignoreCase: false,
@@ -4703,13 +4776,13 @@ var g = &grammar{
 						},
 					},
 					&litMatcher{
-						pos:        position{line: 1256, col: 29, offset: 35490},
+						pos:        position{line: 1274, col: 34, offset: 35924},
 						val:        "'''",
 						ignoreCase: false,
 						want:       "\"'''\"",
 					},
 					&ruleRefExpr{
-						pos:  position{line: 1256, col: 35, offset: 35496},
+						pos:  position{line: 1274, col: 40, offset: 35930},
 						name: "CloseFollower",
 					},
 				},
@@ -4717,24 +4790,22 @@ var g = &grammar{
 		},
 		{
 			name: "CloseFollower",
-			pos:  position{line: 1258, col: 1, offset: 35511},
+			pos:  position{line: 1276, col: 1, offset: 35945},
 			expr: &choiceExpr{
-				pos: position{line: 1258, col: 18, offset: 35528},
+				pos: position{line: 1276, col: 18, offset: 35962},
 				alternatives: []any{
-					&litMatcher{
-						pos:        position{line: 1258, col: 18, offset: 35528},
-						val:        "\n",
-						ignoreCase: false,
-						want:       "\"\\n\"",
+					&ruleRefExpr{
+						pos:  position{line: 1276, col: 18, offset: 35962},
+						name: "LineBreak",
 					},
 					&notExpr{
-						pos: position{line: 1258, col: 25, offset: 35535},
+						pos: position{line: 1276, col: 30, offset: 35974},
 						expr: &anyMatcher{
-							line: 1258, col: 26, offset: 35536,
+							line: 1276, col: 31, offset: 35975,
 						},
 					},
 					&charClassMatcher{
-						pos:        position{line: 1258, col: 30, offset: 35540},
+						pos:        position{line: 1276, col: 35, offset: 35979},
 						val:        "[ \\t,)}\\]#]",
 						chars:      []rune{' ', '\t', ',', ')', '}', ']', '#'},
 						ignoreCase: false,
@@ -4745,20 +4816,18 @@ var g = &grammar{
 		},
 		{
 			name: "Indent",
-			pos:  position{line: 1260, col: 1, offset: 35553},
+			pos:  position{line: 1278, col: 1, offset: 35992},
 			expr: &seqExpr{
-				pos: position{line: 1260, col: 11, offset: 35563},
+				pos: position{line: 1278, col: 11, offset: 36002},
 				exprs: []any{
-					&litMatcher{
-						pos:        position{line: 1260, col: 11, offset: 35563},
-						val:        "\n",
-						ignoreCase: false,
-						want:       "\"\\n\"",
+					&ruleRefExpr{
+						pos:  position{line: 1278, col: 11, offset: 36002},
+						name: "LineBreak",
 					},
 					&zeroOrMoreExpr{
-						pos: position{line: 1260, col: 16, offset: 35568},
+						pos: position{line: 1278, col: 21, offset: 36012},
 						expr: &charClassMatcher{
-							pos:        position{line: 1260, col: 16, offset: 35568},
+							pos:        position{line: 1278, col: 21, offset: 36012},
 							val:        "[ \\t]",
 							chars:      []rune{' ', '\t'},
 							ignoreCase: false,
@@ -4770,27 +4839,27 @@ var g = &grammar{
 		},
 		{
 			name: "SingleLineContent",
-			pos:  position{line: 1262, col: 1, offset: 35576},
+			pos:  position{line: 1280, col: 1, offset: 36020},
 			expr: &zeroOrMoreExpr{
-				pos: position{line: 1262, col: 22, offset: 35597},
+				pos: position{line: 1280, col: 22, offset: 36041},
 				expr: &seqExpr{
-					pos: position{line: 1262, col: 24, offset: 35599},
+					pos: position{line: 1280, col: 24, offset: 36043},
 					exprs: []any{
 						&notExpr{
-							pos: position{line: 1262, col: 24, offset: 35599},
+							pos: position{line: 1280, col: 24, offset: 36043},
 							expr: &seqExpr{
-								pos: position{line: 1262, col: 26, offset: 35601},
+								pos: position{line: 1280, col: 26, offset: 36045},
 								exprs: []any{
 									&litMatcher{
-										pos:        position{line: 1262, col: 26, offset: 35601},
+										pos:        position{line: 1280, col: 26, offset: 36045},
 										val:        "'''",
 										ignoreCase: false,
 										want:       "\"'''\"",
 									},
 									&notExpr{
-										pos: position{line: 1262, col: 32, offset: 35607},
+										pos: position{line: 1280, col: 32, offset: 36051},
 										expr: &litMatcher{
-											pos:        position{line: 1262, col: 33, offset: 35608},
+											pos:        position{line: 1280, col: 33, offset: 36052},
 											val:        "'",
 											ignoreCase: false,
 											want:       "\"'\"",
@@ -4800,16 +4869,25 @@ var g = &grammar{
 							},
 						},
 						&notExpr{
-							pos: position{line: 1262, col: 38, offset: 35613},
+							pos: position{line: 1280, col: 38, offset: 36057},
 							expr: &litMatcher{
-								pos:        position{line: 1262, col: 39, offset: 35614},
+								pos:        position{line: 1280, col: 39, offset: 36058},
 								val:        "\n",
 								ignoreCase: false,
 								want:       "\"\\n\"",
 							},
 						},
+						&notExpr{
+							pos: position{line: 1280, col: 44, offset: 36063},
+							expr: &litMatcher{
+								pos:        position{line: 1280, col: 45, offset: 36064},
+								val:        "\r",
+								ignoreCase: false,
+								want:       "\"\\r\"",
+							},
+						},
 						&anyMatcher{
-							line: 1262, col: 44, offset: 35619,
+							line: 1280, col: 50, offset: 36069,
 						},
 					},
 				},
@@ -4817,26 +4895,26 @@ var g = &grammar{
 		},
 		{
 			name: "NumberLitNode",
-			pos:  position{line: 1264, col: 1, offset: 35625},
+			pos:  position{line: 1282, col: 1, offset: 36075},
 			expr: &actionExpr{
-				pos: position{line: 1264, col: 18, offset: 35642},
+				pos: position{line: 1282, col: 18, offset: 36092},
 				run: (*parser).callonNumberLitNode1,
 				expr: &seqExpr{
-					pos: position{line: 1264, col: 20, offset: 35644},
+					pos: position{line: 1282, col: 20, offset: 36094},
 					exprs: []any{
 						&zeroOrOneExpr{
-							pos: position{line: 1264, col: 20, offset: 35644},
+							pos: position{line: 1282, col: 20, offset: 36094},
 							expr: &litMatcher{
-								pos:        position{line: 1264, col: 20, offset: 35644},
+								pos:        position{line: 1282, col: 20, offset: 36094},
 								val:        "-",
 								ignoreCase: false,
 								want:       "\"-\"",
 							},
 						},
 						&oneOrMoreExpr{
-							pos: position{line: 1264, col: 25, offset: 35649},
+							pos: position{line: 1282, col: 25, offset: 36099},
 							expr: &charClassMatcher{
-								pos:        position{line: 1264, col: 25, offset: 35649},
+								pos:        position{line: 1282, col: 25, offset: 36099},
 								val:        "[0-9]",
 								ranges:     []rune{'0', '9'},
 								ignoreCase: false,
@@ -4844,20 +4922,20 @@ var g = &grammar{
 							},
 						},
 						&zeroOrOneExpr{
-							pos: position{line: 1264, col: 32, offset: 35656},
+							pos: position{line: 1282, col: 32, offset: 36106},
 							expr: &seqExpr{
-								pos: position{line: 1264, col: 34, offset: 35658},
+								pos: position{line: 1282, col: 34, offset: 36108},
 								exprs: []any{
 									&litMatcher{
-										pos:        position{line: 1264, col: 34, offset: 35658},
+										pos:        position{line: 1282, col: 34, offset: 36108},
 										val:        ".",
 										ignoreCase: false,
 										want:       "\".\"",
 									},
 									&oneOrMoreExpr{
-										pos: position{line: 1264, col: 38, offset: 35662},
+										pos: position{line: 1282, col: 38, offset: 36112},
 										expr: &charClassMatcher{
-											pos:        position{line: 1264, col: 38, offset: 35662},
+											pos:        position{line: 1282, col: 38, offset: 36112},
 											val:        "[0-9]",
 											ranges:     []rune{'0', '9'},
 											ignoreCase: false,
@@ -4873,26 +4951,26 @@ var g = &grammar{
 		},
 		{
 			name: "BoolLitNode",
-			pos:  position{line: 1284, col: 1, offset: 36026},
+			pos:  position{line: 1302, col: 1, offset: 36476},
 			expr: &choiceExpr{
-				pos: position{line: 1284, col: 16, offset: 36041},
+				pos: position{line: 1302, col: 16, offset: 36491},
 				alternatives: []any{
 					&actionExpr{
-						pos: position{line: 1284, col: 16, offset: 36041},
+						pos: position{line: 1302, col: 16, offset: 36491},
 						run: (*parser).callonBoolLitNode2,
 						expr: &seqExpr{
-							pos: position{line: 1284, col: 16, offset: 36041},
+							pos: position{line: 1302, col: 16, offset: 36491},
 							exprs: []any{
 								&litMatcher{
-									pos:        position{line: 1284, col: 16, offset: 36041},
+									pos:        position{line: 1302, col: 16, offset: 36491},
 									val:        "true",
 									ignoreCase: false,
 									want:       "\"true\"",
 								},
 								&notExpr{
-									pos: position{line: 1284, col: 23, offset: 36048},
+									pos: position{line: 1302, col: 23, offset: 36498},
 									expr: &ruleRefExpr{
-										pos:  position{line: 1284, col: 24, offset: 36049},
+										pos:  position{line: 1302, col: 24, offset: 36499},
 										name: "IdentChar",
 									},
 								},
@@ -4900,21 +4978,21 @@ var g = &grammar{
 						},
 					},
 					&actionExpr{
-						pos: position{line: 1286, col: 5, offset: 36113},
+						pos: position{line: 1304, col: 5, offset: 36563},
 						run: (*parser).callonBoolLitNode7,
 						expr: &seqExpr{
-							pos: position{line: 1286, col: 5, offset: 36113},
+							pos: position{line: 1304, col: 5, offset: 36563},
 							exprs: []any{
 								&litMatcher{
-									pos:        position{line: 1286, col: 5, offset: 36113},
+									pos:        position{line: 1304, col: 5, offset: 36563},
 									val:        "false",
 									ignoreCase: false,
 									want:       "\"false\"",
 								},
 								&notExpr{
-									pos: position{line: 1286, col: 13, offset: 36121},
+									pos: position{line: 1304, col: 13, offset: 36571},
 									expr: &ruleRefExpr{
-										pos:  position{line: 1286, col: 14, offset: 36122},
+										pos:  position{line: 1304, col: 14, offset: 36572},
 										name: "IdentChar",
 									},
 								},
@@ -4926,23 +5004,23 @@ var g = &grammar{
 		},
 		{
 			name: "NullLitNode",
-			pos:  position{line: 1290, col: 1, offset: 36186},
+			pos:  position{line: 1308, col: 1, offset: 36636},
 			expr: &actionExpr{
-				pos: position{line: 1290, col: 16, offset: 36201},
+				pos: position{line: 1308, col: 16, offset: 36651},
 				run: (*parser).callonNullLitNode1,
 				expr: &seqExpr{
-					pos: position{line: 1290, col: 16, offset: 36201},
+					pos: position{line: 1308, col: 16, offset: 36651},
 					exprs: []any{
 						&litMatcher{
-							pos:        position{line: 1290, col: 16, offset: 36201},
+							pos:        position{line: 1308, col: 16, offset: 36651},
 							val:        "null",
 							ignoreCase: false,
 							want:       "\"null\"",
 						},
 						&notExpr{
-							pos: position{line: 1290, col: 23, offset: 36208},
+							pos: position{line: 1308, col: 23, offset: 36658},
 							expr: &ruleRefExpr{
-								pos:  position{line: 1290, col: 24, offset: 36209},
+								pos:  position{line: 1308, col: 24, offset: 36659},
 								name: "IdentChar",
 							},
 						},
@@ -4952,48 +5030,48 @@ var g = &grammar{
 		},
 		{
 			name: "IdentText",
-			pos:  position{line: 1299, col: 1, offset: 36630},
+			pos:  position{line: 1317, col: 1, offset: 37080},
 			expr: &actionExpr{
-				pos: position{line: 1299, col: 14, offset: 36643},
+				pos: position{line: 1317, col: 14, offset: 37093},
 				run: (*parser).callonIdentText1,
 				expr: &seqExpr{
-					pos: position{line: 1299, col: 16, offset: 36645},
+					pos: position{line: 1317, col: 16, offset: 37095},
 					exprs: []any{
 						&zeroOrOneExpr{
-							pos: position{line: 1299, col: 16, offset: 36645},
+							pos: position{line: 1317, col: 16, offset: 37095},
 							expr: &litMatcher{
-								pos:        position{line: 1299, col: 16, offset: 36645},
+								pos:        position{line: 1317, col: 16, offset: 37095},
 								val:        "@",
 								ignoreCase: false,
 								want:       "\"@\"",
 							},
 						},
 						&charClassMatcher{
-							pos:        position{line: 1299, col: 21, offset: 36650},
+							pos:        position{line: 1317, col: 21, offset: 37100},
 							val:        "[a-zA-Z]",
 							ranges:     []rune{'a', 'z', 'A', 'Z'},
 							ignoreCase: false,
 							inverted:   false,
 						},
 						&zeroOrMoreExpr{
-							pos: position{line: 1299, col: 30, offset: 36659},
+							pos: position{line: 1317, col: 30, offset: 37109},
 							expr: &choiceExpr{
-								pos: position{line: 1299, col: 32, offset: 36661},
+								pos: position{line: 1317, col: 32, offset: 37111},
 								alternatives: []any{
 									&seqExpr{
-										pos: position{line: 1299, col: 32, offset: 36661},
+										pos: position{line: 1317, col: 32, offset: 37111},
 										exprs: []any{
 											&oneOrMoreExpr{
-												pos: position{line: 1299, col: 32, offset: 36661},
+												pos: position{line: 1317, col: 32, offset: 37111},
 												expr: &litMatcher{
-													pos:        position{line: 1299, col: 32, offset: 36661},
+													pos:        position{line: 1317, col: 32, offset: 37111},
 													val:        "-",
 													ignoreCase: false,
 													want:       "\"-\"",
 												},
 											},
 											&charClassMatcher{
-												pos:        position{line: 1299, col: 37, offset: 36666},
+												pos:        position{line: 1317, col: 37, offset: 37116},
 												val:        "[a-zA-Z0-9]",
 												ranges:     []rune{'a', 'z', 'A', 'Z', '0', '9'},
 												ignoreCase: false,
@@ -5002,7 +5080,7 @@ var g = &grammar{
 										},
 									},
 									&charClassMatcher{
-										pos:        position{line: 1299, col: 51, offset: 36680},
+										pos:        position{line: 1317, col: 51, offset: 37130},
 										val:        "[a-zA-Z0-9]",
 										ranges:     []rune{'a', 'z', 'A', 'Z', '0', '9'},
 										ignoreCase: false,
@@ -5017,39 +5095,39 @@ var g = &grammar{
 		},
 		{
 			name: "SelectorIdentText",
-			pos:  position{line: 1303, col: 1, offset: 36730},
+			pos:  position{line: 1321, col: 1, offset: 37180},
 			expr: &actionExpr{
-				pos: position{line: 1303, col: 22, offset: 36751},
+				pos: position{line: 1321, col: 22, offset: 37201},
 				run: (*parser).callonSelectorIdentText1,
 				expr: &seqExpr{
-					pos: position{line: 1303, col: 24, offset: 36753},
+					pos: position{line: 1321, col: 24, offset: 37203},
 					exprs: []any{
 						&charClassMatcher{
-							pos:        position{line: 1303, col: 24, offset: 36753},
+							pos:        position{line: 1321, col: 24, offset: 37203},
 							val:        "[a-zA-Z]",
 							ranges:     []rune{'a', 'z', 'A', 'Z'},
 							ignoreCase: false,
 							inverted:   false,
 						},
 						&zeroOrMoreExpr{
-							pos: position{line: 1303, col: 33, offset: 36762},
+							pos: position{line: 1321, col: 33, offset: 37212},
 							expr: &choiceExpr{
-								pos: position{line: 1303, col: 35, offset: 36764},
+								pos: position{line: 1321, col: 35, offset: 37214},
 								alternatives: []any{
 									&seqExpr{
-										pos: position{line: 1303, col: 35, offset: 36764},
+										pos: position{line: 1321, col: 35, offset: 37214},
 										exprs: []any{
 											&oneOrMoreExpr{
-												pos: position{line: 1303, col: 35, offset: 36764},
+												pos: position{line: 1321, col: 35, offset: 37214},
 												expr: &litMatcher{
-													pos:        position{line: 1303, col: 35, offset: 36764},
+													pos:        position{line: 1321, col: 35, offset: 37214},
 													val:        "-",
 													ignoreCase: false,
 													want:       "\"-\"",
 												},
 											},
 											&charClassMatcher{
-												pos:        position{line: 1303, col: 40, offset: 36769},
+												pos:        position{line: 1321, col: 40, offset: 37219},
 												val:        "[a-zA-Z0-9]",
 												ranges:     []rune{'a', 'z', 'A', 'Z', '0', '9'},
 												ignoreCase: false,
@@ -5058,7 +5136,7 @@ var g = &grammar{
 										},
 									},
 									&charClassMatcher{
-										pos:        position{line: 1303, col: 54, offset: 36783},
+										pos:        position{line: 1321, col: 54, offset: 37233},
 										val:        "[a-zA-Z0-9]",
 										ranges:     []rune{'a', 'z', 'A', 'Z', '0', '9'},
 										ignoreCase: false,
@@ -5073,9 +5151,9 @@ var g = &grammar{
 		},
 		{
 			name: "IdentChar",
-			pos:  position{line: 1307, col: 1, offset: 36833},
+			pos:  position{line: 1325, col: 1, offset: 37283},
 			expr: &charClassMatcher{
-				pos:        position{line: 1307, col: 14, offset: 36846},
+				pos:        position{line: 1325, col: 14, offset: 37296},
 				val:        "[a-zA-Z0-9_-]",
 				chars:      []rune{'_', '-'},
 				ranges:     []rune{'a', 'z', 'A', 'Z', '0', '9'},
@@ -5085,21 +5163,21 @@ var g = &grammar{
 		},
 		{
 			name: "_",
-			pos:  position{line: 1310, col: 1, offset: 36862},
+			pos:  position{line: 1328, col: 1, offset: 37312},
 			expr: &zeroOrMoreExpr{
-				pos: position{line: 1310, col: 6, offset: 36867},
+				pos: position{line: 1328, col: 6, offset: 37317},
 				expr: &choiceExpr{
-					pos: position{line: 1310, col: 8, offset: 36869},
+					pos: position{line: 1328, col: 8, offset: 37319},
 					alternatives: []any{
 						&charClassMatcher{
-							pos:        position{line: 1310, col: 8, offset: 36869},
+							pos:        position{line: 1328, col: 8, offset: 37319},
 							val:        "[ \\t\\r\\n]",
 							chars:      []rune{' ', '\t', '\r', '\n'},
 							ignoreCase: false,
 							inverted:   false,
 						},
 						&ruleRefExpr{
-							pos:  position{line: 1310, col: 20, offset: 36881},
+							pos:  position{line: 1328, col: 20, offset: 37331},
 							name: "Comment",
 						},
 					},
@@ -5108,23 +5186,23 @@ var g = &grammar{
 		},
 		{
 			name: "Comment",
-			pos:  position{line: 1312, col: 1, offset: 36893},
+			pos:  position{line: 1330, col: 1, offset: 37343},
 			expr: &actionExpr{
-				pos: position{line: 1312, col: 12, offset: 36904},
+				pos: position{line: 1330, col: 12, offset: 37354},
 				run: (*parser).callonComment1,
 				expr: &seqExpr{
-					pos: position{line: 1312, col: 12, offset: 36904},
+					pos: position{line: 1330, col: 12, offset: 37354},
 					exprs: []any{
 						&litMatcher{
-							pos:        position{line: 1312, col: 12, offset: 36904},
+							pos:        position{line: 1330, col: 12, offset: 37354},
 							val:        "#",
 							ignoreCase: false,
 							want:       "\"#\"",
 						},
 						&zeroOrMoreExpr{
-							pos: position{line: 1312, col: 16, offset: 36908},
+							pos: position{line: 1330, col: 16, offset: 37358},
 							expr: &charClassMatcher{
-								pos:        position{line: 1312, col: 16, offset: 36908},
+								pos:        position{line: 1330, col: 16, offset: 37358},
 								val:        "[^\\r\\n]",
 								chars:      []rune{'\r', '\n'},
 								ignoreCase: false,
@@ -5137,11 +5215,11 @@ var g = &grammar{
 		},
 		{
 			name: "EOF",
-			pos:  position{line: 1317, col: 1, offset: 36971},
+			pos:  position{line: 1335, col: 1, offset: 37421},
 			expr: &notExpr{
-				pos: position{line: 1317, col: 8, offset: 36978},
+				pos: position{line: 1335, col: 8, offset: 37428},
 				expr: &anyMatcher{
-					line: 1317, col: 9, offset: 36979,
+					line: 1335, col: 9, offset: 37429,
 				},
 			},
 		},

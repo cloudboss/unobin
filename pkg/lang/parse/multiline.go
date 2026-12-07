@@ -111,6 +111,9 @@ func trimTripleQuoteOpening(body []byte, sigil string) ([]byte, error) {
 	for i < len(body) && (body[i] == ' ' || body[i] == '\t') {
 		i++
 	}
+	if i < len(body) && body[i] == '\r' {
+		i++
+	}
 	if i >= len(body) || body[i] != '\n' {
 		return nil, fmt.Errorf("triple-quoted string body too short")
 	}

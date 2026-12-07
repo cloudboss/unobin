@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // span returns a Span whose Start is the parser's current position. End is
@@ -53,14 +54,16 @@ func rebasePosition(pos, base Position) Position {
 func (c *current) rangeSpan() Span {
 	start := c.span().Start
 	end := start
-	for _, b := range c.text {
-		end.Offset++
-		if b == '\n' {
+	for i := 0; i < len(c.text); {
+		r, size := utf8.DecodeRune(c.text[i:])
+		end.Offset += size
+		if r == '\n' {
 			end.Line++
 			end.Column = 1
 		} else {
 			end.Column++
 		}
+		i += size
 	}
 	return Span{Start: start, End: end}
 }
@@ -459,10 +462,15 @@ func scanInterpolatedSlots(source interpolatedTripleSource) (string, []Interpola
 	s := source.body
 	for i := 0; i < len(s); {
 		c := s[i]
-		if c == '\\' && i+1 < len(s) {
-			out.WriteByte(c)
-			out.WriteByte(s[i+1])
-			i += 2
+		if c == 0 {
+			out.WriteByte(0)
+			out.WriteByte(1)
+			i++
+			continue
+		}
+		if c == '\\' && i+2 < len(s) && s[i+1] == '{' && s[i+2] == '{' {
+			out.WriteString(`\{{`)
+			i += 3
 			continue
 		}
 		if c == '{' && i+1 < len(s) && s[i+1] == '{' {
@@ -497,7 +505,7 @@ func parseInterpolatedSlot(
 	colon := -1
 	for j := start + 2; j < len(s); {
 		c := s[j]
-		if c == '\n' {
+		if c == '\n' || c == '\r' {
 			return 0, InterpolatedPart{}, fmt.Errorf("interpolation slot must be on one line")
 		}
 		if inStr {
@@ -600,9 +608,17 @@ func splitInterpolatedValue(
 	}
 	for i := 0; i < len(value); {
 		if value[i] == 0 {
+			if i+1 < len(value) && value[i+1] == 1 {
+				lit.WriteByte(0)
+				i += 2
+				continue
+			}
 			j := i + 1
 			for j < len(value) && value[j] != 0 {
 				j++
+			}
+			if j >= len(value) {
+				return nil, fmt.Errorf("interpolation: bad slot marker")
 			}
 			idx, err := strconv.Atoi(value[i+1 : j])
 			if err != nil || idx < 0 || idx >= len(slots) {
@@ -1180,7 +1196,7 @@ DoubleQuotedKey <- s:DoubleQuotedString {
 // TestSlotFormParity holds the two together.
 InterpolatedStringNode <- InterpolatedMultiTriple / InterpolatedSingleTriple / InterpolatedSingleQuote
 
-InterpolatedMultiTriple <- "$'''" s:Sigil OpeningSpace "\n" MultiLineContent Indent "'''" {
+InterpolatedMultiTriple <- "$'''" s:Sigil OpeningSpace LineBreak ( MultiLineContent Indent / [ \t]* ) "'''" {
 	return buildInterpolatedTriple(c.rangeSpan(), c.text, c.pos.col, s.(string))
 }
 
@@ -1234,7 +1250,7 @@ InterpolatedSingleLiteral <- ( "\\" . / !"{{" !"'" !"\n" !"\r" . )+ {
 
 TripleQuoteStringLitNode <- MultiLineTripleQuote / SingleLineTripleQuote
 
-MultiLineTripleQuote <- "'''" s:Sigil OpeningSpace "\n" MultiLineContent Indent "'''" {
+MultiLineTripleQuote <- "'''" s:Sigil OpeningSpace LineBreak ( MultiLineContent Indent / [ \t]* ) "'''" {
 	sig := s.(string)
 	val, err := processTripleQuoteBody(c.text, c.pos.col, sig)
 	return &StringLit{S: c.rangeSpan(), Value: val, Form: formFromSigil(sig)}, err
@@ -1249,17 +1265,19 @@ Sigil <- ( "|" / ">" / "\\" ) "-"? {
 	return string(c.text), nil
 }
 
+LineBreak <- "\r"? "\n"
+
 OpeningSpace <- [ \t]*
 
 MultiLineContent <- ( !ContentBreak . )*
 
-ContentBreak <- "\n" [ \t]* "'''" CloseFollower
+ContentBreak <- LineBreak [ \t]* "'''" CloseFollower
 
-CloseFollower <- "\n" / !. / [ \t,)}\]#]
+CloseFollower <- LineBreak / !. / [ \t,)}\]#]
 
-Indent <- "\n" [ \t]*
+Indent <- LineBreak [ \t]*
 
-SingleLineContent <- ( !("'''" !"'") !"\n" . )*
+SingleLineContent <- ( !("'''" !"'") !"\n" !"\r" . )*
 
 NumberLitNode <- ( "-"? [0-9]+ ( "." [0-9]+ )? ) {
 	raw := string(c.text)
