@@ -936,9 +936,15 @@ func parseFactory(info Info) (*parsedFactory, error) {
 	if info.FactoryBody == nil {
 		return nil, errors.New("factory body is required")
 	}
+	dag := (*runtime.DAG)(nil)
+	if info.options != nil && info.options.dag != nil {
+		dag = info.options.dag
+	} else {
+		dag = runtime.BuildSyntaxDAG(*info.FactoryBody, info.Libraries)
+	}
 	return &parsedFactory{
 		syntaxBody: info.FactoryBody,
-		dag:        runtime.BuildSyntaxDAG(*info.FactoryBody, info.Libraries),
+		dag:        dag,
 		libraries:  info.Libraries,
 	}, nil
 }

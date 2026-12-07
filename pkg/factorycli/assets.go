@@ -15,6 +15,7 @@ import (
 type rootOptions struct {
 	assetCacheDir string
 	assets        *runnerAssets
+	dag           *runtime.DAG
 	registry      *registry
 	registryError error
 }
@@ -26,49 +27,57 @@ type runnerAssets struct {
 }
 
 func loadRunnerAssets(info Info, requestedRoot string) (*runnerAssets, error) {
+	loaded, _, err := loadRunnerAssetsWithDAG(info, requestedRoot)
+	return loaded, err
+}
+
+func loadRunnerAssetsWithDAG(info Info, requestedRoot string) (*runnerAssets, *runtime.DAG, error) {
 	var catalog *asset.Catalog
 	if len(info.AssetBundle) > 0 {
 		var err error
 		catalog, err = asset.Open(info.AssetBundle)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	if err := checkAssetSet(catalog, info.RootAssetSetID, ""); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	var dag *runtime.DAG
 	if info.FactoryBody != nil {
-		dag := runtime.BuildSyntaxDAG(*info.FactoryBody, info.Libraries)
+		dag = runtime.BuildSyntaxDAG(*info.FactoryBody, info.Libraries)
 		for _, address := range slices.Sorted(maps.Keys(dag.Nodes)) {
 			node := dag.Nodes[address]
 			if !node.IsComposite() {
 				continue
 			}
 			if err := checkAssetSet(catalog, node.AssetSetID, address); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 		}
 	}
 	cache, err := asset.NewCache(catalog, requestedRoot)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	cache.HideRootInErrors()
 	return &runnerAssets{
 		catalog:        catalog,
 		cache:          cache,
 		rootAssetSetID: info.RootAssetSetID,
-	}, nil
+	}, dag, nil
 }
 
 func checkRunnerStartup(command *cobra.Command, info Info) error {
 	_, err := info.registered()
 	var loaded *runnerAssets
+	var dag *runtime.DAG
 	if err == nil {
-		loaded, err = loadRunnerAssets(info, info.options.assetCacheDir)
+		loaded, dag, err = loadRunnerAssetsWithDAG(info, info.options.assetCacheDir)
 	}
 	if err == nil {
 		info.options.assets = loaded
+		info.options.dag = dag
 		return nil
 	}
 	startupErr := errors.New(err.Error())
@@ -119,12 +128,13 @@ func runnerAssetsFor(info Info) (*runnerAssets, error) {
 	if info.options != nil {
 		requestedRoot = info.options.assetCacheDir
 	}
-	loaded, err := loadRunnerAssets(info, requestedRoot)
+	loaded, dag, err := loadRunnerAssetsWithDAG(info, requestedRoot)
 	if err != nil {
 		return nil, err
 	}
 	if info.options != nil {
 		info.options.assets = loaded
+		info.options.dag = dag
 	}
 	return loaded, nil
 }

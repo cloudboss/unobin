@@ -2,8 +2,10 @@ package resolve
 
 import (
 	"io/fs"
+	"slices"
 	"strings"
 
+	"github.com/cloudboss/unobin/pkg/lang"
 	"github.com/cloudboss/unobin/pkg/lang/syntax"
 )
 
@@ -56,19 +58,78 @@ type SourceClassification struct {
 	HasCompositeExports bool
 }
 
+type parsedSourceUBFile struct {
+	name     string
+	src      []byte
+	readErr  error
+	file     *syntax.File
+	parseErr error
+	lowerErr error
+}
+
 // ClassifySource classifies a resolved source for import walkers.
 func ClassifySource(source *Source) SourceClassification {
-	hasExports := HasCompositeExports(source)
-	if ContainsFactorySource(source) {
-		return SourceClassification{Kind: SourceFactory, HasCompositeExports: hasExports}
+	classification, _ := classifySourceWithFiles(source)
+	return classification
+}
+
+func classifySourceWithFiles(source *Source) (SourceClassification, []parsedSourceUBFile) {
+	if source == nil || source.FS == nil {
+		return SourceClassification{Kind: SourceInvalid}, nil
+	}
+	matches, err := fs.Glob(source.FS, "*.ub")
+	if err != nil {
+		if IsGoLibrary(source) {
+			return SourceClassification{Kind: SourceGoLibrary}, nil
+		}
+		return SourceClassification{Kind: SourceInvalid}, nil
+	}
+	slices.Sort(matches)
+	parsed := make([]parsedSourceUBFile, 0, len(matches))
+	hasFactory := false
+	hasExports := false
+	for _, name := range matches {
+		b, readErr := fs.ReadFile(source.FS, name)
+		entry := parsedSourceUBFile{name: name, src: b, readErr: readErr}
+		if readErr != nil {
+			hasExports = true
+			parsed = append(parsed, entry)
+			continue
+		}
+		raw, parseErr := lang.ParseSource(name, b)
+		if parseErr != nil {
+			entry.parseErr = parseErr
+			if !isMetadataFileName(name) {
+				hasExports = true
+			}
+			parsed = append(parsed, entry)
+			continue
+		}
+		sf, serrs := syntax.LowerFile(raw)
+		entry.file = sf
+		if serrs.Len() > 0 {
+			entry.lowerErr = serrs.Err()
+			if !isMetadataFileName(name) {
+				hasExports = true
+			}
+		} else if sf.Kind == syntax.FileLibrary {
+			hasExports = true
+		}
+		if cleanSourceName(name) == "factory.ub" && sf != nil && sf.Kind == syntax.FileFactory {
+			hasFactory = true
+		}
+		parsed = append(parsed, entry)
+	}
+	if hasFactory {
+		return SourceClassification{Kind: SourceFactory, HasCompositeExports: hasExports}, parsed
 	}
 	if hasExports {
-		return SourceClassification{Kind: SourceUBLibrary, HasCompositeExports: true}
+		return SourceClassification{Kind: SourceUBLibrary, HasCompositeExports: true}, parsed
 	}
 	if IsGoLibrary(source) {
-		return SourceClassification{Kind: SourceGoLibrary}
+		return SourceClassification{Kind: SourceGoLibrary}, nil
 	}
-	return SourceClassification{Kind: SourceInvalid}
+	return SourceClassification{Kind: SourceInvalid}, nil
 }
 
 // IsUBLibrary reports whether s is a UB-implemented library: a directory

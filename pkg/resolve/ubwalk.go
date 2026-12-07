@@ -337,7 +337,7 @@ func (w *ubWalker) walkOne(
 		}
 	}
 	_, local := ref.(*LocalImport)
-	classification := ClassifySource(source)
+	classification, preParsed := classifySourceWithFiles(source)
 	switch classification.Kind {
 	case SourceFactory:
 		if !local || !w.isSelfFactoryImport(ref, parent, source) {
@@ -346,9 +346,9 @@ func (w *ubWalker) walkOne(
 		if !classification.HasCompositeExports {
 			return Resolution{}, fmt.Errorf("import %q: %s is not a UB library", alias, localPath(ref))
 		}
-		return w.handleUBImport(alias, ref, source, repo, fromKey)
+		return w.handleUBImport(alias, ref, source, repo, fromKey, preParsed)
 	case SourceUBLibrary:
-		return w.handleUBImport(alias, ref, source, repo, fromKey)
+		return w.handleUBImport(alias, ref, source, repo, fromKey, preParsed)
 	case SourceGoLibrary:
 		return w.handleGoImport(alias, ref, source)
 	default:
@@ -631,6 +631,7 @@ func (w *ubWalker) handleUBImport(
 	source *Source,
 	repo string,
 	fromKey string,
+	preParsed []parsedSourceUBFile,
 ) (Resolution, error) {
 	key := resolvedUBKey(ref, source, fromKey)
 	if _, alreadyParsed := w.parsed[key]; alreadyParsed {
@@ -648,7 +649,7 @@ func (w *ubWalker) handleUBImport(
 	w.inProgress[key] = true
 	defer delete(w.inProgress, key)
 
-	lib, err := w.parseLibrary(source)
+	lib, err := w.parseLibrary(source, preParsed)
 	if err != nil {
 		return Resolution{}, fmt.Errorf("import %q: %w", alias, err)
 	}
@@ -687,7 +688,7 @@ func (w *ubWalker) handleUBImport(
 // ParseUBLibrarySource reads a UB library's composite bodies from
 // source-declared composite export files.
 func ParseUBLibrarySource(source *Source) (*UBLibrary, error) {
-	return (&ubWalker{}).parseLibrary(source)
+	return (&ubWalker{}).parseLibrary(source, nil)
 }
 
 // parseLibrary reads a UB library's composite bodies from source-declared
@@ -696,7 +697,13 @@ func libraryBodyImports(entry CompositeEntry) (map[string]ImportRef, []error) {
 	return ExtractSyntaxBodyImports(entry.SyntaxBody)
 }
 
-func (w *ubWalker) parseLibrary(source *Source) (*UBLibrary, error) {
+func (w *ubWalker) parseLibrary(
+	source *Source,
+	preParsed []parsedSourceUBFile,
+) (*UBLibrary, error) {
+	if preParsed != nil {
+		return w.buildLibraryFromParsed(source, preParsed)
+	}
 	matches, err := fs.Glob(source.FS, "*.ub")
 	if err != nil {
 		return nil, err
@@ -730,6 +737,56 @@ func (w *ubWalker) parseLibrary(source *Source) (*UBLibrary, error) {
 		}
 		if added {
 			sourceFiles[filename] = sourceFile
+		}
+	}
+	if w.sourceRevisions != nil {
+		digest := sourceDigest(files)
+		if previous, found := w.sourceRevisions[source]; found && previous != digest {
+			return nil, fmt.Errorf("UB source changed while resolving imports: %s", source.Path)
+		}
+		w.sourceRevisions[source] = digest
+	}
+	return &UBLibrary{
+		SyntaxBodies: syntaxBodies,
+		SourceFiles:  sourceFiles,
+		Entries:      entries,
+		Source:       source,
+	}, nil
+}
+
+func (w *ubWalker) buildLibraryFromParsed(
+	source *Source,
+	preParsed []parsedSourceUBFile,
+) (*UBLibrary, error) {
+	var files map[string][]byte
+	if w.sourceRevisions != nil {
+		files = make(map[string][]byte, len(preParsed))
+	}
+	syntaxBodies := make(map[string]map[string]syntax.FactoryBody, len(preParsed))
+	sourceFiles := make(map[string]syntax.SourceFileSpec, len(preParsed))
+	var entries []CompositeEntry
+	for _, item := range preParsed {
+		if item.readErr != nil {
+			return nil, fmt.Errorf("read %s: %w", item.name, item.readErr)
+		}
+		if files != nil {
+			files[item.name] = item.src
+		}
+		sourceFile := librarySourceFileSpec(source, item.name, item.src)
+		added, err := addParsedLibraryFile(
+			item.name,
+			item.file,
+			item.parseErr,
+			item.lowerErr,
+			sourceFile,
+			syntaxBodies,
+			&entries,
+		)
+		if err != nil {
+			return nil, err
+		}
+		if added {
+			sourceFiles[item.name] = sourceFile
 		}
 	}
 	if w.sourceRevisions != nil {
@@ -912,14 +969,33 @@ func addSourceDeclaredLibraryFile(
 		return false, err
 	}
 	sf, serrs := syntax.LowerFile(f)
+	var lowerErr error
 	if serrs.Len() > 0 {
-		if sf.Kind == syntax.FileUnknown && !isReservedSourceFileName(filename) {
+		lowerErr = serrs.Err()
+	}
+	return addParsedLibraryFile(filename, sf, nil, lowerErr, sourceFile, syntaxBodies, entries)
+}
+
+func addParsedLibraryFile(
+	filename string,
+	sf *syntax.File,
+	parseErr error,
+	lowerErr error,
+	sourceFile syntax.SourceFileSpec,
+	syntaxBodies map[string]map[string]syntax.FactoryBody,
+	entries *[]CompositeEntry,
+) (bool, error) {
+	if parseErr != nil {
+		return false, parseErr
+	}
+	if lowerErr != nil {
+		if sf != nil && sf.Kind == syntax.FileUnknown && !isReservedSourceFileName(filename) {
 			return false, fmt.Errorf("library file %q must contain composite declarations", filename)
 		}
-		return false, serrs.Err()
+		return false, lowerErr
 	}
-	if sf.Kind != syntax.FileLibrary || sf.Library == nil {
-		if skippableLibraryPackageFile(sf.Kind) {
+	if sf == nil || sf.Kind != syntax.FileLibrary || sf.Library == nil {
+		if sf != nil && skippableLibraryPackageFile(sf.Kind) {
 			return false, nil
 		}
 		return false, fmt.Errorf("library file %q must contain composite declarations", filename)

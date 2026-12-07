@@ -17,6 +17,7 @@ import (
 	goruntime "runtime"
 	"slices"
 	"strings"
+	"sync"
 	"unicode"
 
 	"golang.org/x/mod/modfile"
@@ -764,12 +765,38 @@ func WrapProjectLockSources(
 	if projectLock == nil || len(projectLock.Deps) == 0 {
 		return resolver
 	}
-	return &projectLockResolver{projectLock: projectLock, wrapped: resolver}
+	projects := make([]deps.ProjectID, 0, len(projectLock.Deps))
+	entries := make(map[deps.Dependency]*deps.ProjectLockDep, len(projectLock.Deps))
+	for id, entry := range projectLock.Deps {
+		dep, err := deps.ParseDependency(id)
+		if err != nil {
+			continue
+		}
+		projects = append(projects, deps.ProjectIDFromDependency(dep))
+		entries[dep] = entry
+	}
+	return &projectLockResolver{
+		projectLock: projectLock,
+		wrapped:     resolver,
+		projects:    projects,
+		entries:     entries,
+		verifiedUB:  map[ubHashVerificationKey]error{},
+	}
+}
+
+type ubHashVerificationKey struct {
+	project deps.ProjectID
+	commit  string
+	hash    string
 }
 
 type projectLockResolver struct {
 	projectLock *deps.ProjectLock
 	wrapped     resolve.Resolver
+	projects    []deps.ProjectID
+	entries     map[deps.Dependency]*deps.ProjectLockDep
+	mu          sync.Mutex
+	verifiedUB  map[ubHashVerificationKey]error
 }
 
 func (r *projectLockResolver) Resolve(ref resolve.ImportRef) (*resolve.Source, error) {
@@ -777,7 +804,7 @@ func (r *projectLockResolver) Resolve(ref resolve.ImportRef) (*resolve.Source, e
 	if !ok {
 		return r.wrapped.Resolve(ref)
 	}
-	owner, entry, ok := projectLockOwner(r.projectLock, ri)
+	owner, entry, ok := r.ownerFor(ri)
 	if !ok {
 		return r.wrapped.Resolve(ref)
 	}
@@ -795,6 +822,23 @@ func (r *projectLockResolver) Resolve(ref resolve.ImportRef) (*resolve.Source, e
 		}
 	}
 	return src, nil
+}
+
+func (r *projectLockResolver) ownerFor(
+	ri *resolve.RemoteImport,
+) (deps.PackageOwner, *deps.ProjectLockDep, bool) {
+	if r.projects == nil {
+		return projectLockOwner(r.projectLock, ri)
+	}
+	owner, ok := deps.MostSpecificProject(r.projects, deps.RemotePackage{
+		URL:    ri.URL,
+		Subdir: ri.Subdir,
+	})
+	if !ok {
+		return deps.PackageOwner{}, nil, false
+	}
+	entry := r.entries[owner.Project.Dependency()]
+	return owner, entry, entry != nil
 }
 
 type cachedSourceResolver interface {
@@ -840,6 +884,18 @@ func (r *projectLockResolver) verifyUBHash(
 	project deps.ProjectID,
 	entry *deps.ProjectLockDep,
 ) error {
+	key := ubHashVerificationKey{
+		project: project,
+		commit:  entry.Commit,
+		hash:    entry.Hash,
+	}
+	r.mu.Lock()
+	if err, verified := r.verifiedUB[key]; verified {
+		r.mu.Unlock()
+		return err
+	}
+	r.mu.Unlock()
+
 	projectRef := &resolve.RemoteImport{
 		URL:           project.URL,
 		Subdir:        project.Subdir,
@@ -852,6 +908,7 @@ func (r *projectLockResolver) verifyUBHash(
 		return err
 	}
 	if err := requireUBProjectMarker(project, projectSrc.FS); err != nil {
+		r.cacheUBHashResult(key, err)
 		return err
 	}
 	hash, err := deps.HashUBProject(projectSrc.FS)
@@ -859,10 +916,22 @@ func (r *projectLockResolver) verifyUBHash(
 		return err
 	}
 	if hash != entry.Hash {
-		return fmt.Errorf(
+		err = fmt.Errorf(
 			"%s: hash mismatch (selected %s, got %s)", project, entry.Hash, hash)
+		r.cacheUBHashResult(key, err)
+		return err
 	}
+	r.cacheUBHashResult(key, nil)
 	return nil
+}
+
+func (r *projectLockResolver) cacheUBHashResult(key ubHashVerificationKey, err error) {
+	r.mu.Lock()
+	if r.verifiedUB == nil {
+		r.verifiedUB = map[ubHashVerificationKey]error{}
+	}
+	r.verifiedUB[key] = err
+	r.mu.Unlock()
 }
 
 func requireUBProjectMarker(project deps.ProjectID, fsys fs.FS) error {

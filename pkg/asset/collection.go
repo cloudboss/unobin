@@ -42,7 +42,7 @@ func (c *Collection) Add(set *CapturedSet) error {
 	c.sets[canonical.ID] = canonical
 	for hash, content := range blobs {
 		if _, ok := c.blobs[hash]; !ok {
-			c.blobs[hash] = slices.Clone(content)
+			c.blobs[hash] = content
 		}
 	}
 	return nil
@@ -97,15 +97,7 @@ func (c *Collection) Encode() ([]byte, error) {
 	if err := writer.Close(); err != nil {
 		return nil, fmt.Errorf("close asset bundle: %w", err)
 	}
-	body := output.Bytes()
-	catalog, err := Open(body)
-	if err != nil {
-		return nil, err
-	}
-	if err := catalog.Verify(); err != nil {
-		return nil, err
-	}
-	return body, nil
+	return output.Bytes(), nil
 }
 
 func canonicalCapturedSet(source *CapturedSet) (CapturedSet, map[string][]byte, error) {
