@@ -400,7 +400,11 @@ func constraintForEach(obj *lang.ObjectLit) lang.Expr {
 func (c *referenceChecker) checkConstraintExpr(expr lang.Expr, scope string, it iterScope) {
 	c.checkExprIdents(expr)
 	lang.ScanExpr(expr, lang.ScanCallbacks{
-		DotPath: func(n *lang.DotPath, _ lang.ScanContext) lang.ScanDecision {
+		DotPath: func(n *lang.DotPath, ctx lang.ScanContext) lang.ScanDecision {
+			if slices.Contains(ctx.ComprehensionBindings, n.Root.Name) {
+				c.checkSplat(n)
+				return lang.ScanContinue
+			}
 			if n.Root.Name != "asset" {
 				c.checkSplat(n)
 			}
@@ -464,7 +468,11 @@ func (c *referenceChecker) checkBody(body lang.Expr, scope string, eachOK bool) 
 func (c *referenceChecker) checkExpr(expr lang.Expr, scope string, eachOK bool) {
 	c.checkExprIdents(expr)
 	lang.ScanExpr(expr, lang.ScanCallbacks{
-		DotPath: func(n *lang.DotPath, _ lang.ScanContext) lang.ScanDecision {
+		DotPath: func(n *lang.DotPath, ctx lang.ScanContext) lang.ScanDecision {
+			if slices.Contains(ctx.ComprehensionBindings, n.Root.Name) {
+				c.checkSplat(n)
+				return lang.ScanContinue
+			}
 			if n.Root.Name != "asset" {
 				c.checkSplat(n)
 			}
@@ -775,7 +783,10 @@ func syntaxLocalNames(locals []syntax.LocalDecl) map[string]bool {
 func localRefNames(e lang.Expr) []string {
 	var out []string
 	lang.ScanExpr(e, lang.ScanCallbacks{
-		DotPath: func(dp *lang.DotPath, _ lang.ScanContext) lang.ScanDecision {
+		DotPath: func(dp *lang.DotPath, ctx lang.ScanContext) lang.ScanDecision {
+			if slices.Contains(ctx.ComprehensionBindings, dp.Root.Name) {
+				return lang.ScanContinue
+			}
 			if dp.Root.Name != "local" {
 				return lang.ScanContinue
 			}

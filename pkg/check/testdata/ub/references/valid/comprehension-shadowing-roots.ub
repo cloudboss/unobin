@@ -1,0 +1,27 @@
+factory: {
+  inputs: {
+    items: {
+      type: list(object({
+        name: string
+        x:    string
+      }))
+    }
+  }
+  locals: {
+    x: [for local in input.items: local.x]
+    y: [for resource in input.items: resource.name]
+  }
+  constraints: [
+    {
+      kind:    predicate
+      when:    true
+      require: @core.length([for resource in input.items: resource.name]) >= 0
+      message: 'must not fail'
+    },
+  ]
+  outputs: {
+    out: {
+      value: [for input in input.items: input.name]
+    }
+  }
+}
