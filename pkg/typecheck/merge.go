@@ -34,7 +34,7 @@ func MergeShallow(args []Type) Type {
 			return TUnknown()
 		}
 		for _, f := range arg.Fields {
-			mayMiss := argMayMiss || f.Optional
+			mayMiss := argMayMiss || (f.Optional && !f.Defaulted)
 			s, ok := fields[f.Name]
 			if !ok {
 				order = append(order, f.Name)

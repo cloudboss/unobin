@@ -74,8 +74,8 @@ func checkCompositeLiteralConstraints(errs *lang.ErrorList, n *runtime.Node) {
 		if _, ok := values[name]; ok {
 			continue
 		}
-		_, optional, _ := syntaxInputType(input)
-		if !optional {
+		_, optional, defaulted := syntaxInputType(input)
+		if !optional && !defaulted {
 			values[name] = runtime.PendingValue{}
 		}
 	}

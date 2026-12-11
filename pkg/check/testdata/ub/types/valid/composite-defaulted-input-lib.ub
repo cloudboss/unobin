@@ -1,0 +1,8 @@
+svc: resource {
+  inputs: {
+    port: {
+      type:    integer
+      default: 8080
+    }
+  }
+}

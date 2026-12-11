@@ -106,6 +106,14 @@ func TestEqualDistinguishesOpenObjects(t *testing.T) {
 	assert.True(t, open.Equal(TOpenObject([]ObjectField{{Name: "a", Type: TString()}})))
 }
 
+func TestEqualDistinguishesDefaultedObjectFields(t *testing.T) {
+	req := TObject([]ObjectField{{Name: "a", Type: TString()}})
+	def := TObject([]ObjectField{{Name: "a", Type: TString(), Defaulted: true}})
+	assert.False(t, req.Equal(def))
+	assert.False(t, def.Equal(req))
+	assert.True(t, def.Equal(TObject([]ObjectField{{Name: "a", Type: TString(), Defaulted: true}})))
+}
+
 func TestEqualDistinguishesLibraryConfigIdentity(t *testing.T) {
 	fields := []ObjectField{{Name: "region", Type: TString()}}
 	aws := TLibraryConfig("github.com/acme/aws", "github.com/acme/aws", "abc", fields)

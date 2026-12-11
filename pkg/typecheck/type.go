@@ -314,9 +314,7 @@ func (t Type) Equal(other Type) bool {
 		left := sortFields(t.Fields)
 		right := sortFields(other.Fields)
 		for i := range left {
-			if left[i].Name != right[i].Name ||
-				left[i].Optional != right[i].Optional ||
-				!left[i].Type.Equal(right[i].Type) {
+			if !objectFieldEqual(left[i], right[i]) {
 				return false
 			}
 		}

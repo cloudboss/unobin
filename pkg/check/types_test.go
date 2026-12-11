@@ -291,6 +291,24 @@ func TestCheckTypesRejectsNullDefaultedListInput(t *testing.T) {
 	require.Equal(t, []string{"type mismatch: expected list(string), got null"}, errs.Messages())
 }
 
+func TestCheckTypesRejectsNullDefaultedCompositeInput(t *testing.T) {
+	composite := parseSyntaxCompositeFixture(t, typeFixture(t, "composite-defaulted-input-lib"))
+	body := composite.body
+	libs := map[string]*runtime.Library{
+		"app": {
+			ResourceComposites: map[string]*runtime.CompositeType{
+				"svc": {SyntaxBody: &body},
+			},
+		},
+	}
+
+	errs := checkSyntaxReferences(t, typeFixture(t, "composite-null-defaulted-input"), libs)
+	require.Equal(t, []string{"type mismatch: expected integer, got null"}, errs.Messages())
+
+	okErrs := checkSyntaxReferences(t, typeFixture(t, "composite-omitted-defaulted-input"), libs)
+	require.Empty(t, okErrs.Messages())
+}
+
 func TestCheckTypesAcceptsNullableDefaultInputs(t *testing.T) {
 	for _, name := range []string{
 		"nullable-default-omitted",

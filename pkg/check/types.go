@@ -200,13 +200,21 @@ func (c *referenceChecker) checkRequiredPresence(
 	}
 }
 
-// defaultedInputs returns the top-level input names the node's Go type
-// declares a default for, Optional markers included. A nested default
-// does not excuse its top-level parent. A composite declares
-// optionality in its inputs block instead, so its set is empty.
+// defaultedInputs returns the top-level input names the node's type
+// declares a default for. A nested default does not excuse its
+// top-level parent.
 func (c *referenceChecker) defaultedInputs(n *runtime.Node) map[string]bool {
 	if n.IsComposite() {
-		return nil
+		if n.CompositeSyntaxBody == nil {
+			return nil
+		}
+		out := map[string]bool{}
+		for _, decl := range n.CompositeSyntaxBody.Inputs {
+			if _, _, defaulted := syntaxInputType(decl); defaulted {
+				out[decl.Name.Name] = true
+			}
+		}
+		return out
 	}
 	ts := c.lookupTypeSchema(n)
 	if ts == nil {
@@ -277,7 +285,7 @@ func syntaxInputType(decl syntax.InputDecl) (lang.TypeExpr, bool, bool) {
 		return opt.Elem, true, false
 	}
 	if inputDeclHasDefault(decl.Body) {
-		return decl.Type, true, true
+		return decl.Type, false, true
 	}
 	return decl.Type, false, false
 }

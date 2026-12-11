@@ -1,0 +1,8 @@
+imports: {
+  app: 'example.com/app'
+}
+resources: {
+  web: app.svc {
+    port: null
+  }
+}

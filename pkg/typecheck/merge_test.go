@@ -71,6 +71,14 @@ func TestMergeShallow(t *testing.T) {
 			want: obj(req("a", TUnion([]Type{TString(), TInteger()}))),
 		},
 		{
+			name: "defaulted field treated as present on merge",
+			args: []Type{
+				obj(req("a", TString())),
+				obj(ObjectField{Name: "a", Type: TInteger(), Optional: true, Defaulted: true}),
+			},
+			want: obj(req("a", TInteger())),
+		},
+		{
 			name: "later optional field of same type folds",
 			args: []Type{obj(req("a", TString())), obj(opt("a", TString()))},
 			want: obj(req("a", TString())),
