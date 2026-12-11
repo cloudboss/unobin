@@ -23,16 +23,8 @@ func init() {
 }
 
 func runAll(cmd *cobra.Command, roots []string) error {
-	oldCLIOut := cliOut
-	oldAPIOut := apiOut
-	cliOut = allOut
-	apiOut = allOut
-	defer func() {
-		cliOut = oldCLIOut
-		apiOut = oldAPIOut
-	}()
-	if err := runCLI(cmd); err != nil {
+	if err := runCLI(cmd, allOut); err != nil {
 		return err
 	}
-	return runAPI(cmd, roots)
+	return runAPI(cmd, allOut, roots)
 }

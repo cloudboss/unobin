@@ -17,7 +17,7 @@ var (
 		Use:   "cli",
 		Short: "Generate the unobin CLI reference as Markdown",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runCLI(cmd)
+			return runCLI(cmd, cliOut)
 		},
 	}
 )
@@ -27,12 +27,12 @@ func init() {
 		"Directory to write the generated Markdown into.")
 }
 
-func runCLI(cmd *cobra.Command) error {
-	if err := os.MkdirAll(cliOut, 0o755); err != nil {
+func runCLI(cmd *cobra.Command, outDir string) error {
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return err
 	}
 	content := []byte(docgen.CLIReference(unobinroot.NewRootCmd()))
-	path := filepath.Join(cliOut, "cli.md")
+	path := filepath.Join(outDir, "cli.md")
 	if err := ufs.WriteFileAtomic(path, content, 0o644); err != nil {
 		return err
 	}

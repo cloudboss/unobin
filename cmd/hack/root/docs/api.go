@@ -16,6 +16,7 @@ import (
 	"github.com/cloudboss/unobin/pkg/docgen"
 	ufs "github.com/cloudboss/unobin/pkg/fs"
 	"github.com/spf13/cobra"
+	"golang.org/x/mod/modfile"
 )
 
 var (
@@ -28,7 +29,7 @@ var (
 			if len(roots) == 0 {
 				roots = []string{"pkg"}
 			}
-			return runAPI(cmd, roots)
+			return runAPI(cmd, apiOut, roots)
 		},
 	}
 )
@@ -38,7 +39,7 @@ func init() {
 		"Directory to write the generated Markdown into.")
 }
 
-func runAPI(cmd *cobra.Command, roots []string) error {
+func runAPI(cmd *cobra.Command, outDir string, roots []string) error {
 	modPath, err := modulePath()
 	if err != nil {
 		return err
@@ -55,7 +56,7 @@ func runAPI(cmd *cobra.Command, roots []string) error {
 	var summary strings.Builder
 	written := map[string]bool{}
 	for _, dir := range dirs {
-		target, wrote, err := renderPackage(modPath, dir, byDir[dir])
+		target, wrote, err := renderPackage(outDir, modPath, dir, byDir[dir])
 		if err != nil {
 			return fmt.Errorf("%s: %w", dir, err)
 		}
@@ -67,15 +68,18 @@ func runAPI(cmd *cobra.Command, roots []string) error {
 		rel := filepath.ToSlash(dir)
 		fmt.Fprintf(&summary, "* [%s](%s.md)\n", rel, rel)
 	}
-	if err := pruneStaleAPIDocs(roots, written); err != nil {
+	if err := pruneStaleAPIDocs(outDir, roots, written); err != nil {
 		return err
 	}
+	path := filepath.Join(outDir, "api", "SUMMARY.md")
 	if summary.Len() == 0 {
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return err
+		}
 		return nil
 	}
 	// A SUMMARY.md lets mkdocs-literate-nav expand the api/ directory into
 	// one nav entry per package.
-	path := filepath.Join(apiOut, "api", "SUMMARY.md")
 	if err := ufs.WriteFileAtomic(path, []byte(summary.String()), 0o644); err != nil {
 		return err
 	}
@@ -89,10 +93,8 @@ func modulePath() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	for line := range strings.SplitSeq(string(data), "\n") {
-		if rest, ok := strings.CutPrefix(line, "module "); ok {
-			return strings.TrimSpace(rest), nil
-		}
+	if path := modfile.ModulePath(data); path != "" {
+		return path, nil
 	}
 	return "", fmt.Errorf("no module directive in go.mod")
 }
@@ -128,7 +130,7 @@ func goFilesByDir(roots []string) (map[string][]string, error) {
 // renderPackage parses one package's files and writes its API reference.
 // It reports the target path and whether anything was written; packages
 // named main, and those with no exported API, are skipped.
-func renderPackage(modPath, dir string, goFiles []string) (string, bool, error) {
+func renderPackage(outDir, modPath, dir string, goFiles []string) (string, bool, error) {
 	fset := token.NewFileSet()
 	files := make([]*ast.File, 0, len(goFiles))
 	for _, gf := range goFiles {
@@ -160,7 +162,7 @@ func renderPackage(modPath, dir string, goFiles []string) (string, bool, error) 
 		len(pkg.Funcs) == 0 && len(pkg.Types) == 0 {
 		return "", false, nil
 	}
-	target := filepath.Join(apiOut, "api", filepath.FromSlash(dir)+".md")
+	target := filepath.Join(outDir, "api", filepath.FromSlash(dir)+".md")
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		return "", false, err
 	}
@@ -171,9 +173,9 @@ func renderPackage(modPath, dir string, goFiles []string) (string, bool, error) 
 	return target, true, nil
 }
 
-func pruneStaleAPIDocs(roots []string, written map[string]bool) error {
+func pruneStaleAPIDocs(outDir string, roots []string, written map[string]bool) error {
 	for _, root := range roots {
-		base := filepath.Join(apiOut, "api", filepath.FromSlash(root))
+		base := filepath.Join(outDir, "api", filepath.FromSlash(root))
 		if _, err := os.Stat(base); os.IsNotExist(err) {
 			continue
 		} else if err != nil {
