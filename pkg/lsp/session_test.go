@@ -348,3 +348,30 @@ func TestSessionDidCloseSerializesDiagnosticsPublish(t *testing.T) {
 	require.Empty(t, last.Diagnostics,
 		"final diagnostics after didClose must be empty, got %+v", published)
 }
+
+func TestSessionDidChangeWatchedFilesSkipsNonFileURIs(t *testing.T) {
+	session := NewSession("dev")
+	root := writeUBProject(t, nil, nil)
+	projectPath := filepath.Join(root, "project.ub")
+	factoryPath := filepath.Join(root, "factory.ub")
+	first, err := session.projects.ProjectForPath(factoryPath)
+	require.NoError(t, err)
+
+	params, err := json.Marshal(protocol.DidChangeWatchedFilesParams{
+		Changes: []protocol.FileEvent{
+			{URI: "untitled:Untitled-1", Type: protocol.FileChangeTypeChanged},
+			{URI: PathToFileURI(projectPath), Type: protocol.FileChangeTypeChanged},
+		},
+	})
+	require.NoError(t, err)
+	_, rpcErr := session.HandleRequest(t.Context(), &protocol.RequestMessage{
+		JSONRPC: "2.0",
+		Method:  "workspace/didChangeWatchedFiles",
+		Params:  params,
+	})
+	require.Nil(t, rpcErr)
+
+	second, err := session.projects.ProjectForPath(factoryPath)
+	require.NoError(t, err)
+	require.NotSame(t, first, second)
+}

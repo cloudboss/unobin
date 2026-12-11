@@ -128,6 +128,10 @@ func (s *Session) HandleRequest(
 		return s.handleHover(ctx, req.Params)
 	case "textDocument/didClose":
 		return nil, s.handleDidClose(ctx, req.Params)
+	case "textDocument/didSave":
+		return nil, s.handleDidSave(ctx, req.Params)
+	case "workspace/didChangeWatchedFiles":
+		return nil, s.handleDidChangeWatchedFiles(ctx, req.Params)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -143,10 +147,6 @@ func (s *Session) HandleRequest(
 		return nil, s.handleDidOpen(req.Params)
 	case "textDocument/didChange":
 		return nil, s.handleDidChange(req.Params)
-	case "textDocument/didSave":
-		return nil, s.handleDidSave(req.Params)
-	case "workspace/didChangeWatchedFiles":
-		return nil, s.handleDidChangeWatchedFiles(req.Params)
 	default:
 		return nil, protocol.MethodNotFound(req.Method)
 	}
@@ -218,18 +218,23 @@ func (s *Session) handleDidChange(params json.RawMessage) *protocol.ResponseErro
 	return s.publishDiagnostics(doc)
 }
 
-func (s *Session) handleDidSave(params json.RawMessage) *protocol.ResponseError {
+func (s *Session) handleDidSave(
+	ctx context.Context, params json.RawMessage,
+) *protocol.ResponseError {
 	var save protocol.DidSaveTextDocumentParams
 	if err := decodeParams(params, &save); err != nil {
 		return err
 	}
-	if err := s.invalidateURIs([]string{save.TextDocument.URI}); err != nil {
+	path, err := FileURIToPath(save.TextDocument.URI)
+	if err != nil {
 		return protocol.InvalidParams(err.Error())
 	}
-	return s.publishOpenDiagnostics()
+	return s.invalidateAndPublish(ctx, []string{path})
 }
 
-func (s *Session) handleDidChangeWatchedFiles(params json.RawMessage) *protocol.ResponseError {
+func (s *Session) handleDidChangeWatchedFiles(
+	ctx context.Context, params json.RawMessage,
+) *protocol.ResponseError {
 	var watched protocol.DidChangeWatchedFilesParams
 	if err := decodeParams(params, &watched); err != nil {
 		return err
@@ -237,13 +242,48 @@ func (s *Session) handleDidChangeWatchedFiles(params json.RawMessage) *protocol.
 	if len(watched.Changes) == 0 {
 		return nil
 	}
-	uris := make([]string, 0, len(watched.Changes))
+	paths := make([]string, 0, len(watched.Changes))
 	for _, change := range watched.Changes {
-		uris = append(uris, change.URI)
+		path, err := FileURIToPath(change.URI)
+		if err != nil {
+			continue
+		}
+		paths = append(paths, path)
 	}
-	if err := s.invalidateURIs(uris); err != nil {
-		return protocol.InvalidParams(err.Error())
+	if len(paths) == 0 {
+		return nil
 	}
+	return s.invalidateAndPublish(ctx, paths)
+}
+
+func (s *Session) invalidateAndPublish(
+	ctx context.Context, paths []string,
+) *protocol.ResponseError {
+	s.mu.Lock()
+	if err := s.requestStateError(ctx); err != nil {
+		s.mu.Unlock()
+		return err
+	}
+	projects := s.projects
+	s.mu.Unlock()
+
+	if projects != nil {
+		if !projects.acquireAnalysis(ctx) {
+			return requestCanceled()
+		}
+		for _, path := range paths {
+			projects.InvalidatePath(path)
+		}
+		projects.releaseAnalysis()
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.requestStateError(ctx); err != nil {
+		return err
+	}
+	s.dependencyVersion++
+	clear(s.analyses)
 	return s.publishOpenDiagnostics()
 }
 
@@ -358,26 +398,13 @@ func (s *Session) handleHover(
 }
 
 func (s *Session) invalidateURI(uri string) error {
-	return s.invalidateURIs([]string{uri})
-}
-
-func (s *Session) invalidateURIs(uris []string) error {
-	paths := make([]string, 0, len(uris))
-	for _, uri := range uris {
-		path, err := FileURIToPath(uri)
-		if err != nil {
-			return err
-		}
-		paths = append(paths, path)
-	}
-	if len(paths) == 0 {
-		return nil
+	path, err := FileURIToPath(uri)
+	if err != nil {
+		return err
 	}
 	if s.projects != nil {
 		s.projects.acquireAnalysis(context.Background())
-		for _, path := range paths {
-			s.projects.InvalidatePath(path)
-		}
+		s.projects.InvalidatePath(path)
 		s.projects.releaseAnalysis()
 	}
 	s.dependencyVersion++
