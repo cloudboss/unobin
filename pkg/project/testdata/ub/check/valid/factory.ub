@@ -1,0 +1,16 @@
+factory: {
+  inputs: {
+    name: {
+      type:    string
+      default: 'world'
+    }
+  }
+  locals: {
+    greeting: $'hello {{ input.name }}'
+  }
+  outputs: {
+    message: {
+      value: local.greeting
+    }
+  }
+}
