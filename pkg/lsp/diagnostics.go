@@ -30,7 +30,7 @@ func DiagnosticsForTextWithProjects(
 ) []protocol.Diagnostic {
 	file, err := syntax.ParseSource(path, []byte(text))
 	if err != nil {
-		return diagnosticsForParseFailure(text, err)
+		return diagnosticsForParseFailureWithPath(path, text, nil, err)
 	}
 	return diagnosticsForFile(path, text, file, projects)
 }
@@ -42,7 +42,7 @@ func diagnosticsForFile(
 	projects *ProjectCache,
 ) []protocol.Diagnostic {
 	if errs := syntax.ValidateFile(file); errs.Len() > 0 {
-		return DiagnosticsForError(text, errs)
+		return diagnosticsForErrorWithPath(path, text, nil, errs)
 	}
 	switch file.Kind {
 	case syntax.FileFactory:
@@ -65,14 +65,14 @@ func diagnosticsForFactoryBody(
 ) []protocol.Diagnostic {
 	opts, ok, err := diagnosticSourceCheckOptions(path, projects)
 	if err != nil {
-		return DiagnosticsForError(text, err)
+		return diagnosticsForErrorWithPath(path, text, nil, err)
 	}
 	if !ok {
-		return diagnosticsForOpaqueReferences(text, body)
+		return diagnosticsForOpaqueReferences(path, text, body)
 	}
 	_, err = sourcecheck.CheckFactoryBody(body, opts)
 	if err != nil {
-		return DiagnosticsForError(text, err)
+		return diagnosticsForErrorWithPath(path, text, nil, err)
 	}
 	return nil
 }
@@ -88,24 +88,25 @@ func diagnosticsForLibraryFile(
 	}
 	opts, ok, err := diagnosticSourceCheckOptions(path, projects)
 	if err != nil {
-		return DiagnosticsForError(text, err)
+		return diagnosticsForErrorWithPath(path, text, nil, err)
 	}
 	if !ok {
 		opts = diagnosticLooseLibraryOptions(path, library)
 	}
 	if err := sourcecheck.CheckLibraryFile(library, opts); err != nil {
-		return DiagnosticsForError(text, err)
+		return diagnosticsForErrorWithPath(path, text, nil, err)
 	}
 	return nil
 }
 
 func diagnosticsForOpaqueReferences(
+	path string,
 	text string,
 	body syntax.FactoryBody,
 ) []protocol.Diagnostic {
 	checker := check.NewSyntax(body, opaqueImportedLibraries(body), nil, "")
 	if errs := checker.References(nil); errs.Len() > 0 {
-		return DiagnosticsForError(text, errs)
+		return diagnosticsForErrorWithPath(path, text, nil, errs)
 	}
 	return nil
 }
@@ -300,10 +301,11 @@ func opaqueImportedLibraries(body syntax.FactoryBody) map[string]*runtime.Librar
 
 // DiagnosticsForError converts UB parser and syntax errors to LSP diagnostics.
 func DiagnosticsForError(text string, err error) []protocol.Diagnostic {
-	return diagnosticsForErrorWithLines(text, nil, err)
+	return diagnosticsForErrorWithPath("", text, nil, err)
 }
 
-func diagnosticsForErrorWithLines(
+func diagnosticsForErrorWithPath(
+	docPath string,
 	text string,
 	lines []LineInfo,
 	err error,
@@ -320,7 +322,7 @@ func diagnosticsForErrorWithLines(
 			if len(lines) == 0 && hasParseError(sub) {
 				lines = buildLineInfo(text)
 			}
-			out = append(out, diagnosticsForErrorWithLines(text, lines, sub)...)
+			out = append(out, diagnosticsForErrorWithPath(docPath, text, lines, sub)...)
 		}
 		return out
 	}
@@ -330,7 +332,7 @@ func diagnosticsForErrorWithLines(
 		}
 		out := make([]protocol.Diagnostic, 0, list.Len())
 		for _, parseErr := range list.Errors() {
-			out = append(out, diagnosticFromParseError(text, lines, parseErr))
+			out = append(out, diagnosticFromParseError(docPath, text, lines, parseErr))
 		}
 		return out
 	}
@@ -338,7 +340,7 @@ func diagnosticsForErrorWithLines(
 		if len(lines) == 0 {
 			lines = buildLineInfo(text)
 		}
-		return []protocol.Diagnostic{diagnosticFromParseError(text, lines, parseErr)}
+		return []protocol.Diagnostic{diagnosticFromParseError(docPath, text, lines, parseErr)}
 	}
 	return []protocol.Diagnostic{{
 		Range:    protocol.Range{},
@@ -356,17 +358,14 @@ func hasParseError(err error) bool {
 	return ok
 }
 
-func diagnosticsForParseFailure(text string, err error) []protocol.Diagnostic {
-	return diagnosticsForParseFailureWithLines(text, nil, err)
-}
-
-func diagnosticsForParseFailureWithLines(
+func diagnosticsForParseFailureWithPath(
+	docPath string,
 	text string,
 	lines []LineInfo,
 	err error,
 ) []protocol.Diagnostic {
 	if hasParseError(err) {
-		return diagnosticsForErrorWithLines(text, lines, err)
+		return diagnosticsForErrorWithPath(docPath, text, lines, err)
 	}
 	return []protocol.Diagnostic{{
 		Range:    protocol.Range{},
@@ -377,10 +376,23 @@ func diagnosticsForParseFailureWithLines(
 }
 
 func diagnosticFromParseError(
+	docPath string,
 	text string,
 	lines []LineInfo,
 	err *parse.Error,
 ) protocol.Diagnostic {
+	if !sameDiagnosticPath(docPath, err.Pos.File) {
+		msg := diagnosticMessage(err)
+		if err.Pos.File != "" {
+			msg = err.Pos.File + ": " + msg
+		}
+		return protocol.Diagnostic{
+			Range:    protocol.Range{},
+			Severity: diagnosticSeverity(err.Kind),
+			Source:   "unobin",
+			Message:  msg,
+		}
+	}
 	pos := offsetToLSPWithLines(text, lines, err.Pos.Offset)
 	return protocol.Diagnostic{
 		Range: protocol.Range{
@@ -391,6 +403,18 @@ func diagnosticFromParseError(
 		Source:   "unobin",
 		Message:  diagnosticMessage(err),
 	}
+}
+
+func sameDiagnosticPath(docPath, errFile string) bool {
+	if docPath == "" || errFile == "" {
+		return true
+	}
+	if filepath.Clean(docPath) == filepath.Clean(errFile) {
+		return true
+	}
+	docAbs, err1 := filepath.Abs(docPath)
+	errAbs, err2 := filepath.Abs(errFile)
+	return err1 == nil && err2 == nil && docAbs == errAbs
 }
 
 func diagnosticSeverity(kind parse.ErrorKind) protocol.DiagnosticSeverity {

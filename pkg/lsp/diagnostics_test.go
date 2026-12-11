@@ -572,3 +572,15 @@ func diagnosticMessages(diags []protocol.Diagnostic) []string {
 	}
 	return messages
 }
+
+func TestDiagnosticsDoNotMapForeignFileParseOffset(t *testing.T) {
+	err := parse.Errorf(parse.ErrParse, parse.Position{
+		File: "lib/library.ub", Line: 3, Column: 2, Offset: 10,
+	}, "unexpected token")
+
+	got := diagnosticsForErrorWithPath("/ws/factory.ub", "line1\nline2\nline3\n", nil, err)
+	require.Len(t, got, 1)
+	require.Equal(t, protocol.Range{}, got[0].Range)
+	require.Contains(t, got[0].Message, "lib/library.ub")
+	require.Contains(t, got[0].Message, "unexpected token")
+}

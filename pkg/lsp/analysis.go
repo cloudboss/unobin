@@ -134,8 +134,8 @@ func (a *documentAnalysis) documentDiagnostics(projects *ProjectCache) []protoco
 	a.diagnosticsOnce.Do(func() {
 		doc := a.document
 		if a.parseErr != nil {
-			a.diagnostics = diagnosticsForParseFailureWithLines(
-				doc.Text, doc.lineInfo(), a.parseErr,
+			a.diagnostics = diagnosticsForParseFailureWithPath(
+				doc.Path, doc.Text, doc.lineInfo(), a.parseErr,
 			)
 		} else {
 			a.diagnostics = a.diagnosticsForFile(projects)
@@ -148,15 +148,16 @@ func (a *documentAnalysis) documentDiagnostics(projects *ProjectCache) []protoco
 }
 
 func (a *documentAnalysis) diagnosticsForFile(projects *ProjectCache) []protocol.Diagnostic {
+	path := a.document.Path
 	text := a.document.Text
 	lines := a.document.lineInfo()
 	if errs := syntax.ValidateFile(a.file); errs.Len() > 0 {
-		return diagnosticsForErrorWithLines(text, lines, errs)
+		return diagnosticsForErrorWithPath(path, text, lines, errs)
 	}
 	if a.file.Factory != nil {
 		body := &a.file.Factory.Body
 		_, err := a.declarationsFor(body).analysis.checked(projects)
-		return diagnosticsForErrorWithLines(text, lines, err)
+		return diagnosticsForErrorWithPath(path, text, lines, err)
 	}
 	if a.file.Library == nil {
 		return nil
@@ -167,7 +168,7 @@ func (a *documentAnalysis) diagnosticsForFile(projects *ProjectCache) []protocol
 			resolve.ValidateSyntaxCompositeBody(string(export.Kind), export.Name.Name, export.Body)...)
 	}
 	if len(violations) > 0 {
-		return diagnosticsForErrorWithLines(text, lines, errors.Join(violations...))
+		return diagnosticsForErrorWithPath(path, text, lines, errors.Join(violations...))
 	}
 	var bodyErrs []error
 	for i := range a.file.Library.Exports {
@@ -179,7 +180,7 @@ func (a *documentAnalysis) diagnosticsForFile(projects *ProjectCache) []protocol
 			))
 		}
 	}
-	return diagnosticsForErrorWithLines(text, lines, errors.Join(bodyErrs...))
+	return diagnosticsForErrorWithPath(path, text, lines, errors.Join(bodyErrs...))
 }
 
 func cloneDocumentSymbols(symbols []protocol.DocumentSymbol) []protocol.DocumentSymbol {
