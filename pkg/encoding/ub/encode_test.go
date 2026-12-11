@@ -414,3 +414,19 @@ func TestValidateObjectsRejectsDuplicateTagsWithoutRemain(t *testing.T) {
 	err = Unmarshal([]byte("{ same: 'a' }"), &out)
 	require.ErrorContains(t, err, "ambiguous declared name")
 }
+
+type ptrMarshaler struct{ Val string }
+
+func (p *ptrMarshaler) MarshalUB() ([]byte, error) {
+	return []byte("'ptr:" + p.Val + "'"), nil
+}
+
+func TestMarshalAddressablePointerReceiverMarshaler(t *testing.T) {
+	type Holder struct {
+		Item ptrMarshaler
+	}
+	h := Holder{Item: ptrMarshaler{Val: "ok"}}
+	got, err := Marshal(&h)
+	require.NoError(t, err)
+	assert.Equal(t, "{ item: 'ptr:ok' }", string(got))
+}

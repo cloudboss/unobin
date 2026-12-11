@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Marshaler is implemented by types that supply their own unobin
@@ -67,6 +68,9 @@ func (e *encoder) encode(v reflect.Value) error {
 	}
 	if v.Type().Implements(marshalerType) {
 		return e.encodeMarshaler(v)
+	}
+	if v.CanAddr() && v.Addr().Type().Implements(marshalerType) {
+		return e.encodeMarshaler(v.Addr())
 	}
 	switch v.Type() {
 	case timeTimeType:
@@ -164,7 +168,7 @@ func (e *encoder) encodeString(s string) error {
 		case '\x00':
 			e.buf = append(e.buf, '\\', '0')
 		default:
-			e.buf = append(e.buf, string(r)...)
+			e.buf = utf8.AppendRune(e.buf, r)
 		}
 	}
 	e.buf = append(e.buf, '\'')
