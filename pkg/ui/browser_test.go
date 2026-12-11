@@ -87,3 +87,26 @@ func TestBrowserHelperProcess(t *testing.T) {
 		os.Exit(9)
 	}
 }
+
+func TestBrowserCommandsForPlatforms(t *testing.T) {
+	env := func(values map[string]string) func(string) string {
+		return func(key string) string { return values[key] }
+	}
+
+	headless := browserCommandsFor("linux", env(nil))
+	require.Empty(t, headless)
+
+	headlessWithBrowser := browserCommandsFor("linux", env(map[string]string{
+		"BROWSER": "lynx -dump",
+	}))
+	require.Equal(t, [][]string{{"lynx", "-dump"}}, headlessWithBrowser)
+
+	guiLinux := browserCommandsFor("linux", env(map[string]string{
+		"DISPLAY": ":0",
+	}))
+	require.Equal(t, []string{"xdg-open"}, guiLinux[0])
+	require.Contains(t, guiLinux, []string{"firefox"})
+
+	win := browserCommandsFor("windows", env(nil))
+	require.Equal(t, []string{"cmd", "/c", "start", ""}, win[0])
+}

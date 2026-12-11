@@ -39,21 +39,30 @@ func openBrowserContext(
 }
 
 func browserCommands() [][]string {
+	return browserCommandsFor(runtime.GOOS, os.Getenv)
+}
+
+func browserCommandsFor(goos string, getenv func(string) string) [][]string {
 	var cmds [][]string
-	if b := os.Getenv("BROWSER"); b != "" {
+	if b := getenv("BROWSER"); b != "" {
 		if parts := splitBrowserCommand(b); len(parts) > 0 {
 			cmds = append(cmds, parts)
 		}
 	}
-	switch runtime.GOOS {
+	hasGUI := true
+	switch goos {
 	case "darwin":
 		cmds = append(cmds, []string{"open"})
 	case "windows":
-		cmds = append(cmds, []string{"cmd", "/c", "start"})
+		cmds = append(cmds, []string{"cmd", "/c", "start", ""})
 	default:
-		if os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != "" {
+		hasGUI = getenv("DISPLAY") != "" || getenv("WAYLAND_DISPLAY") != ""
+		if hasGUI {
 			cmds = append(cmds, []string{"xdg-open"})
 		}
+	}
+	if !hasGUI {
+		return cmds
 	}
 	return append(cmds,
 		[]string{"chrome"},
