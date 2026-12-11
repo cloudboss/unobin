@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"sync"
 
 	"github.com/cloudboss/unobin/pkg/diagnostic"
@@ -122,9 +123,7 @@ func (e *Executor) Refresh(ctx context.Context) (result *RefreshResult, err erro
 	}
 	if rs.prior.Outputs != nil {
 		rs.next.Outputs = make(map[string]any, len(rs.prior.Outputs))
-		for k, v := range rs.prior.Outputs {
-			rs.next.Outputs[k] = v
-		}
+		maps.Copy(rs.next.Outputs, rs.prior.Outputs)
 	}
 
 	rev, err := e.persist(rs)

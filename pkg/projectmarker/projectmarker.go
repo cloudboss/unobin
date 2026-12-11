@@ -1,7 +1,6 @@
 package projectmarker
 
 import (
-	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -32,9 +31,6 @@ func Classify(fsys fs.FS, dir string) (Marker, error) {
 	dir = cleanDir(dir)
 	entries, err := fs.ReadDir(fsys, dir)
 	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return Marker{}, err
-		}
 		return Marker{}, err
 	}
 

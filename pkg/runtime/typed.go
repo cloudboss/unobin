@@ -395,8 +395,8 @@ func (r typedResourceReg[T, Out, Config, PT]) PendingReplacementReasons(
 }
 
 func topLevelPath(path string) string {
-	if i := strings.IndexByte(path, '.'); i >= 0 {
-		return path[:i]
+	if before, _, ok := strings.Cut(path, "."); ok {
+		return before
 	}
 	return path
 }

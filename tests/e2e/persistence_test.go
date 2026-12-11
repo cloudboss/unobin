@@ -112,7 +112,7 @@ func readPersistedEvents(t *testing.T, workDir string) []persistedEvent {
 	raw, err := os.ReadFile(filepath.Join(workDir, "events.ndjson"))
 	require.NoError(t, err)
 	var out []persistedEvent
-	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(string(raw)), "\n") {
 		if line == "" {
 			continue
 		}
