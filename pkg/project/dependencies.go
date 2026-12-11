@@ -33,7 +33,7 @@ type DependencyResult struct {
 }
 
 func SyncDependencies(options Options) (*DependencyWriteResult, error) {
-	root, err := projectRoot(options.Path)
+	root, err := projectRoot(options.Path, "deps sync")
 	if err != nil {
 		return nil, err
 	}
@@ -79,7 +79,7 @@ func SyncDependencies(options Options) (*DependencyWriteResult, error) {
 }
 
 func UpdateDependency(options Options, arg string) (*DependencyResult, error) {
-	root, err := projectRoot(options.Path)
+	root, err := projectRoot(options.Path, "deps get")
 	if err != nil {
 		return nil, err
 	}

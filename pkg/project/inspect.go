@@ -17,11 +17,11 @@ type DependencyEntry struct {
 }
 
 func ListDependencies(path string) ([]DependencyEntry, error) {
-	root, err := projectRoot(path)
+	root, err := projectRoot(path, "deps list")
 	if err != nil {
 		return nil, err
 	}
-	projectLock, err := readProjectLock(path)
+	projectLock, err := readProjectLockAt(root)
 	if err != nil {
 		return nil, err
 	}
@@ -55,11 +55,11 @@ func ListDependencies(path string) ([]DependencyEntry, error) {
 }
 
 func VerifyDependencies(options Options) (*deps.VerifyResult, error) {
-	projectLock, err := readProjectLock(options.Path)
+	root, err := projectRoot(options.Path, "deps verify")
 	if err != nil {
 		return nil, err
 	}
-	root, err := projectRoot(options.Path)
+	projectLock, err := readProjectLockAt(root)
 	if err != nil {
 		return nil, err
 	}

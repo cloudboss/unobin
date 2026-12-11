@@ -55,3 +55,20 @@ func TestDependencyWritePartialGolden(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, string(want), string(body))
 }
+
+func TestProjectRootNamesCallingCommandOnGoModule(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(
+		filepath.Join(dir, "go.mod"),
+		[]byte("module example.com/mod\n\ngo 1.26\n"),
+		0o644,
+	))
+
+	_, err := ListDependencies(dir)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "deps list manages UB projects")
+
+	_, err = SyncDependencies(Options{Path: dir})
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "deps sync manages UB projects")
+}

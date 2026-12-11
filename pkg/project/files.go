@@ -12,11 +12,11 @@ import (
 	"github.com/cloudboss/unobin/pkg/projectmarker"
 )
 
-func projectRoot(stackPath string) (string, error) {
+func projectRoot(stackPath, command string) (string, error) {
 	root, marker, err := deps.FindProjectMarkerDir(stackPath)
 	if err == nil {
 		if marker.Kind == projectmarker.Go {
-			return "", fmt.Errorf("deps sync manages UB projects; use Go commands for Go modules")
+			return "", fmt.Errorf("%s manages UB projects; use Go commands for Go modules", command)
 		}
 		return root, nil
 	}
@@ -76,11 +76,7 @@ func writeDependencyFiles(
 	return result, nil
 }
 
-func readProjectLock(stackPath string) (*deps.ProjectLock, error) {
-	root, rootErr := projectRoot(stackPath)
-	if rootErr != nil {
-		return nil, rootErr
-	}
+func readProjectLockAt(root string) (*deps.ProjectLock, error) {
 	projectLock, err := deps.ReadProjectLock(os.DirFS(root))
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
