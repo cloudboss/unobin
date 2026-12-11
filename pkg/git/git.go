@@ -20,7 +20,7 @@ import (
 // is created.
 func LsRemote(ctx context.Context, url, ref string) (string, error) {
 	if plumbing.IsHash(ref) {
-		return ref, nil
+		return strings.ToLower(ref), nil
 	}
 	rem := gogit.NewRemote(memory.NewStorage(), &config.RemoteConfig{
 		Name: "origin",

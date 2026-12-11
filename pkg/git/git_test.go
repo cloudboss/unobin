@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	gogit "github.com/go-git/go-git/v5"
@@ -108,6 +109,10 @@ func TestLsRemotePassesThroughHash(t *testing.T) {
 	got, err := LsRemote(context.Background(), src, wantSHA)
 	require.NoError(t, err)
 	require.Equal(t, wantSHA, got)
+
+	gotUpper, err := LsRemote(context.Background(), src, strings.ToUpper(wantSHA))
+	require.NoError(t, err)
+	require.Equal(t, wantSHA, gotUpper)
 }
 
 func TestLsRemoteUnknownRef(t *testing.T) {
