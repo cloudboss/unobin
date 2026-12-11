@@ -105,18 +105,12 @@ func doPlanWithFormat(
 	if err != nil {
 		return fail(err)
 	}
-	enc, err := loadEncrypter(info, config, configPath)
+	stateRT, err := loadStateRuntime(info, config, configPath)
 	if err != nil {
 		return fail(err)
 	}
-	stack, err := stackName(configPath)
-	if err != nil {
-		return fail(err)
-	}
-	store, err := loadStore(info, config, configPath, stack, enc)
-	if err != nil {
-		return fail(err)
-	}
+	enc := stateRT.enc
+	store := stateRT.store
 	if parallelismOverride < 0 {
 		return fail(fmt.Errorf("--parallelism must be positive, got %d", parallelismOverride))
 	}
@@ -148,11 +142,7 @@ func doPlanWithFormat(
 	if err != nil {
 		return fail(err)
 	}
-	sc, err := parseStateConfig(config, configPath)
-	if err != nil {
-		return fail(err)
-	}
-	plan.Backend = toRuntimeStateRef(sc.Backend)
+	plan.Backend = toRuntimeStateRef(stateRT.config.Backend)
 	if format == cmdout.FormatText {
 		printPlan(cmd.OutOrStdout(), plan, ascii)
 		_, _, err := writePlanArtifact(outPath, plan, enc)
@@ -261,18 +251,12 @@ func doRefreshWithFormat(
 	if err != nil {
 		return fail(err)
 	}
-	enc, err := loadEncrypter(info, config, configPath)
+	stateRT, err := loadStateRuntime(info, config, configPath)
 	if err != nil {
 		return fail(err)
 	}
-	stack, err := stackName(configPath)
-	if err != nil {
-		return fail(err)
-	}
-	store, err := loadStore(info, config, configPath, stack, enc)
-	if err != nil {
-		return fail(err)
-	}
+	stack := stateRT.stack
+	store := stateRT.store
 	exec := &runtime.Executor{
 		SyntaxSource: parsed.syntaxBody,
 		DAG:          dag,
@@ -424,18 +408,12 @@ func doOutputWithFormat(
 	fail := func(err error) error {
 		return commandResultFailure(cmd, format, diagnostics, err)
 	}
-	enc, err := loadEncrypter(info, config, configPath)
+	stateRT, err := loadStateRuntime(info, config, configPath)
 	if err != nil {
 		return fail(err)
 	}
-	stack, err := stackName(configPath)
-	if err != nil {
-		return fail(err)
-	}
-	store, err := loadStore(info, config, configPath, stack, enc)
-	if err != nil {
-		return fail(err)
-	}
+	stack := stateRT.stack
+	store := stateRT.store
 	snap, err := store.Current()
 	if err != nil {
 		return fail(err)

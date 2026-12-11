@@ -845,19 +845,11 @@ func loadStateMetadata(info Info, configPath string) (stateMetadata, error) {
 	if err != nil {
 		return stateMetadata{}, err
 	}
-	enc, err := loadEncrypter(info, config, configPath)
+	stateRT, err := loadStateRuntime(info, config, configPath)
 	if err != nil {
 		return stateMetadata{}, err
 	}
-	stack, err := stackName(configPath)
-	if err != nil {
-		return stateMetadata{}, err
-	}
-	store, err := loadStore(info, config, configPath, stack, enc)
-	if err != nil {
-		return stateMetadata{}, err
-	}
-	return stateMetadata{Store: store, Stack: stack}, nil
+	return stateMetadata{Store: stateRT.store, Stack: stateRT.stack}, nil
 }
 
 func currentStateRevision(store state.Backend) (*string, error) {

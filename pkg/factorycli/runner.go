@@ -428,6 +428,52 @@ func parseFactory(info Info) (*parsedFactory, error) {
 	}, nil
 }
 
+type resolvedState struct {
+	config *stateConfig
+	enc    sdkencrypt.Encrypter
+	stack  string
+	store  state.Backend
+}
+
+func loadStateRuntime(
+	info Info,
+	config *parsedStack,
+	configPath string,
+) (resolvedState, error) {
+	if err := validateStateRefs(info, config, configPath); err != nil {
+		return resolvedState{}, err
+	}
+	registered, err := info.registered()
+	if err != nil {
+		return resolvedState{}, err
+	}
+	sc, err := parseStateConfig(config, configPath)
+	if err != nil {
+		return resolvedState{}, err
+	}
+	enc, err := registered.resolveEncrypter(sc.Encrypter)
+	if err != nil {
+		return resolvedState{}, err
+	}
+	stack, err := stackName(configPath)
+	if err != nil {
+		return resolvedState{}, err
+	}
+	if err := state.ValidatePathSegment("stack", stack); err != nil {
+		return resolvedState{}, err
+	}
+	store, err := registered.resolveBackend(sc.Backend, info.FactoryName, stack, enc)
+	if err != nil {
+		return resolvedState{}, err
+	}
+	return resolvedState{
+		config: sc,
+		enc:    enc,
+		stack:  stack,
+		store:  store,
+	}, nil
+}
+
 // loadStore resolves a state backend from the state: block of a
 // pre-parsed stack file. A stack file without a state: block is an error;
 // a backend must be configured explicitly. stack is the per-stack
