@@ -240,9 +240,9 @@ func readBuildPackages(goBin, dir string) ([]buildPackage, error) {
 func readBuildContext(goBin, dir string) (map[string]string, error) {
 	args := []string{
 		"env", "-json", "GOVERSION", "GOOS", "GOARCH", "CGO_ENABLED", "GOFLAGS", "GOEXPERIMENT",
-		"GO386", "GOAMD64", "GOARM", "GOARM64", "GOMIPS", "GOMIPS64", "GOPPC64", "GORISCV64",
-		"GOWASM", "GOWORK", "CC", "CXX", "FC", "AR", "PKG_CONFIG", "CGO_CFLAGS", "CGO_CPPFLAGS",
-		"CGO_CXXFLAGS", "CGO_FFLAGS", "CGO_LDFLAGS",
+		"GOFIPS140", "GO386", "GOAMD64", "GOARM", "GOARM64", "GOMIPS", "GOMIPS64", "GOPPC64",
+		"GORISCV64", "GOWASM", "GOWORK", "CC", "CXX", "FC", "AR", "PKG_CONFIG", "CGO_CFLAGS",
+		"CGO_CPPFLAGS", "CGO_CXXFLAGS", "CGO_FFLAGS", "CGO_LDFLAGS",
 	}
 	command := exec.Command(goBin, args...)
 	command.Dir = dir
@@ -299,7 +299,8 @@ func (inventory *buildInputInventory) normalize(value string) string {
 }
 
 func (inventory *buildInputInventory) readFile(key, path string) error {
-	if replacement, exists := inventory.overlays[path]; exists {
+	cleanPath := filepath.Clean(path)
+	if replacement, exists := inventory.overlays[cleanPath]; exists {
 		if replacement == "" {
 			return nil
 		}

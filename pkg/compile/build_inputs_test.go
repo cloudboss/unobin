@@ -303,3 +303,34 @@ func TestBuildInputInventoryCachesFileDigests(t *testing.T) {
 	require.NoError(t, inventory.readFile("factory/main.go", mainPath))
 	require.Equal(t, inventory.digests["package:demo/main.go"], inventory.digests["factory/main.go"])
 }
+
+func TestBuildInputInventoryOverlayMatchesUncleanPath(t *testing.T) {
+	dir := t.TempDir()
+	orig := filepath.Join(dir, "main.go")
+	replaced := filepath.Join(dir, "replaced.go")
+	require.NoError(t, os.WriteFile(orig, []byte("package main // orig\n"), 0o644))
+	require.NoError(t, os.WriteFile(replaced, []byte("package main // replaced\n"), 0o644))
+
+	overlayFile := filepath.Join(dir, "overlay.json")
+	overlayJSON := `{"Replace":{"main.go":"replaced.go"}}`
+	require.NoError(t, os.WriteFile(overlayFile, []byte(overlayJSON), 0o644))
+
+	inventory := buildInputInventory{
+		digests:  map[string][32]byte{},
+		overlays: map[string]string{},
+	}
+	require.NoError(t, inventory.readOverlay(dir, "overlay.json"))
+
+	unclean := dir + string(filepath.Separator) + "." + string(filepath.Separator) + "main.go"
+	require.NoError(t, inventory.readFile("main", unclean))
+	require.NoError(t, inventory.readFile("want", replaced))
+	require.Equal(t, inventory.digests["want"], inventory.digests["main"])
+}
+
+func TestRootFactorySourceSpecUsesProjectRelativeDisplayPath(t *testing.T) {
+	dir := t.TempDir()
+	abs := filepath.Join(dir, "sub", "factory.ub")
+	spec := rootFactorySourceSpec(abs, dir, "example.com/app", []byte("\n"))
+	require.Equal(t, "sub/factory.ub", spec.ProjectRelPath)
+	require.Equal(t, "example.com/app (sub/factory.ub)", spec.DisplayPath)
+}
