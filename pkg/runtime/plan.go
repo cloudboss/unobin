@@ -447,6 +447,9 @@ func (e *Executor) Plan(ctx context.Context) (*Plan, error) {
 			}
 		}
 	}
+	if err := e.migrateDestroySteps(rs, plan.Steps); err != nil {
+		return nil, err
+	}
 	if err := e.readDestroySteps(ctx, rs, plan.Steps); err != nil {
 		return nil, err
 	}

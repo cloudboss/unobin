@@ -23,6 +23,41 @@ func destroyEntryClassification(entry *state.Entry) (kind Category, composite, o
 	return "", false, false
 }
 
+func (e *Executor) migrateDestroySteps(rs *runState, steps []*PlanStep) error {
+	for _, step := range steps {
+		if step.Decision != DecisionDestroy || step.Kind != NodeResource {
+			continue
+		}
+		prior := rs.priorEntry(step.Address)
+		if prior == nil {
+			continue
+		}
+		alias, typeName, ok := stepBindingParts(step)
+		if !ok {
+			continue
+		}
+		lib, ok := e.librariesForAddress(rs, step.Address)[alias]
+		if !ok {
+			continue
+		}
+		rt, ok := lib.Resources[typeName]
+		if !ok {
+			continue
+		}
+		migrated, err := migrateEntry(rt, alias, prior.SchemaVersion, MigrationState{
+			Inputs:  step.PriorInputs,
+			Outputs: step.PriorOutputs,
+		})
+		if err != nil {
+			return diagnostic.Context(step.Address+": migrate", err)
+		}
+		step.Inputs = migrated.Inputs
+		step.PriorInputs = migrated.Inputs
+		step.PriorOutputs = migrated.Outputs
+	}
+	return nil
+}
+
 // readDestroySteps reads each destroy step's resource so the plan can
 // tell an already-absent resource from one that still needs deleting.
 // A read that comes back not-found marks the step AlreadyGone, so apply
