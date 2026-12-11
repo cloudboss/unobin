@@ -60,7 +60,20 @@ func TestNullFacts(t *testing.T) {
 		},
 		{src: "input.x == input.y"},
 		{src: "input.xs[0] != null"},
-		{src: "input.x != null || input.tls != null"},
+		{
+			src: "input.x != null || input.tls != null",
+			whenFalse: map[string]Type{
+				"input.x":   TNull(),
+				"input.tls": TNull(),
+			},
+		},
+		{
+			src: "input.x == null || input.tls == null",
+			whenFalse: map[string]Type{
+				"input.x":   TString(),
+				"input.tls": tlsObject,
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.src, func(t *testing.T) {
@@ -129,6 +142,24 @@ func TestNarrowThenBranchSeesNull(t *testing.T) {
 		TUnknown(), narrowScope(), errs)
 	assert.True(t, got.Equal(TOptional(TString())), "got %s", got)
 	require.Equal(t, []string(nil), errs.Messages())
+}
+
+func TestNarrowOrFalseBranchAndGuardedKeySeparation(t *testing.T) {
+	errs := lang.NewErrorList(0)
+	got := Infer(
+		parseExpr(t, `if input.x == null || input.tls == null then '' else $'{{input.x}}:{{input.tls.port}}'`),
+		TUnknown(), narrowScope(), errs,
+	)
+	assert.True(t, got.Equal(TString()), "got %s", got)
+	require.Empty(t, errs.Messages())
+
+	// A guarded null test must not narrow an unguarded read through a nullable prefix.
+	errs = lang.NewErrorList(0)
+	Infer(
+		parseExpr(t, `if input.tls?.port == null then input.tls.port else 0`),
+		TUnknown(), narrowScope(), errs,
+	)
+	require.NotEmpty(t, errs.Messages())
 }
 
 // Each conjunct's narrowing is visible in the branch type it decides:

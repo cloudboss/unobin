@@ -48,6 +48,10 @@ func nullFacts(cond lang.Expr, scope *Scope) (whenTrue, whenFalse map[string]Typ
 			lt, _ := nullFacts(v.Left, scope)
 			rt, _ := nullFacts(v.Right, scope.narrowed(lt))
 			return mergeFacts(lt, rt), nil
+		case "||":
+			_, lf := nullFacts(v.Left, scope)
+			_, rf := nullFacts(v.Right, scope.narrowed(lf))
+			return nil, mergeFacts(lf, rf)
 		case "==", "!=":
 			path := nullComparedPath(v)
 			if path == nil {
@@ -104,14 +108,20 @@ func narrowKey(e lang.Expr) (string, bool) {
 		if v.Root == nil {
 			return "", false
 		}
-		parts := []string{v.Root.Name}
+		var b strings.Builder
+		b.WriteString(v.Root.Name)
 		for _, seg := range v.Segments {
 			if seg.Splat || seg.Index != nil || seg.Name == "" {
 				return "", false
 			}
-			parts = append(parts, seg.Name)
+			if seg.Guarded {
+				b.WriteString("?.")
+			} else {
+				b.WriteByte('.')
+			}
+			b.WriteString(seg.Name)
 		}
-		return strings.Join(parts, "."), true
+		return b.String(), true
 	}
 	return "", false
 }
@@ -132,7 +142,12 @@ func narrowedLookup(scope *Scope, dp *lang.DotPath) (Type, []lang.DotSegment, st
 		if seg.Splat || seg.Index != nil || seg.Name == "" {
 			break
 		}
-		key.WriteString("." + seg.Name)
+		if seg.Guarded {
+			key.WriteString("?.")
+		} else {
+			key.WriteByte('.')
+		}
+		key.WriteString(seg.Name)
 		keys = append(keys, key.String())
 		consumed = append(consumed, i+1)
 	}
