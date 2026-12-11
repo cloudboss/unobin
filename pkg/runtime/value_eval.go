@@ -241,9 +241,31 @@ func evaluateInfix(expr *lang.Infix, scope *EvalContext) (*evaluatedValue, error
 		}
 		return controlledValue(right, left), nil
 	case "+", "-", "*", "/":
-		result, err = evalArith(expr.Op, left.scalar, right.scalar)
+		leftVal, err := left.display()
+		if err != nil {
+			return nil, err
+		}
+		rightVal, err := right.display()
+		if err != nil {
+			return nil, err
+		}
+		result, err = evalArith(expr.Op, leftVal, rightVal)
+		if err != nil {
+			return nil, err
+		}
 	case "<", "<=", ">", ">=":
-		result, err = evalCmp(expr.Op, left.scalar, right.scalar)
+		leftVal, err := left.display()
+		if err != nil {
+			return nil, err
+		}
+		rightVal, err := right.display()
+		if err != nil {
+			return nil, err
+		}
+		result, err = evalCmp(expr.Op, leftVal, rightVal)
+		if err != nil {
+			return nil, err
+		}
 	case "==", "!=":
 		return evaluateEquality(expr.Op, left, right, scope)
 	default:

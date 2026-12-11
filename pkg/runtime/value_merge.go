@@ -134,12 +134,16 @@ func possibleExpressionOrigins(
 		if scope == nil {
 			return
 		}
-		value := scope.boundValues[path.Root.Name]
-		if path.Root.Name == "input" {
-			value = scope.inputValue
-		}
-		if root := scope.valueRoots[path.Root.Name]; root != nil {
-			value = root
+		value, ok := scope.boundValues[path.Root.Name]
+		if !ok {
+			if path.Root.Name == "input" {
+				value = scope.inputValue
+			} else if ev, hasEach := scope.Each[path.Root.Name]; hasEach {
+				eachMap := map[string]any{"key": ev.Key, "value": ev.Value}
+				value, _ = newEvaluatedValue(eachMap)
+			} else if root := scope.valueRoots[path.Root.Name]; root != nil {
+				value = root
+			}
 		}
 		for _, segment := range path.Segments {
 			if value == nil {

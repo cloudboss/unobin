@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"math"
 	"reflect"
 	"regexp"
 	"strconv"
@@ -388,9 +389,14 @@ func fnB64Decode(s string) (string, error) {
 // fnRange returns the integers [0, n) as a list. The result is a list,
 // so it is not a valid @for-each iterable; callers wanting fan-out write
 // a map literal with intentional keys.
+const maxRangeLength = 1_000_000
+
 func fnRange(n int64) ([]int64, error) {
 	if n < 0 {
 		return nil, fmt.Errorf("range: argument must be non-negative, got %d", n)
+	}
+	if n > maxRangeLength {
+		return nil, fmt.Errorf("range: argument exceeds maximum %d, got %d", maxRangeLength, n)
 	}
 	out := make([]int64, n)
 	for i := range n {
@@ -469,6 +475,10 @@ func fnToInteger(v any) (int64, error) {
 	case int64:
 		return x, nil
 	case float64:
+		if math.IsNaN(x) || math.IsInf(x, 0) ||
+			x < float64(math.MinInt64) || x >= math.Exp2(63) {
+			return 0, fmt.Errorf("to-integer: %v cannot be represented as an integer", x)
+		}
 		return int64(x), nil
 	case string:
 		n, err := strconv.ParseInt(x, 10, 64)
@@ -485,12 +495,15 @@ func fnToInteger(v any) (int64, error) {
 func fnToNumber(v any) (float64, error) {
 	switch x := v.(type) {
 	case float64:
+		if math.IsNaN(x) || math.IsInf(x, 0) {
+			return 0, fmt.Errorf("to-number: %v is not a finite number", x)
+		}
 		return x, nil
 	case int64:
 		return float64(x), nil
 	case string:
 		n, err := strconv.ParseFloat(x, 64)
-		if err != nil {
+		if err != nil || math.IsNaN(n) || math.IsInf(n, 0) {
 			return 0, fmt.Errorf("to-number: %q is not a number", x)
 		}
 		return n, nil

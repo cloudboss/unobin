@@ -29,6 +29,9 @@ func fnRemainder(left, right any) (any, error) {
 	if divisor == 0 {
 		return nil, errors.New("remainder: division by zero")
 	}
+	if value == math.MinInt64 && divisor == -1 {
+		return int64(0), nil
+	}
 	return value % divisor, nil
 }
 

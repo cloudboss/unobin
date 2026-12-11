@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"maps"
+	"math"
 	"strconv"
 
 	"github.com/cloudboss/unobin/pkg/asset"
@@ -138,6 +140,9 @@ func arithInt(op string, a, b int64) (any, error) {
 	case "/":
 		if b == 0 {
 			return nil, fmt.Errorf("eval: division by zero")
+		}
+		if a == math.MinInt64 && b == -1 {
+			return nil, fmt.Errorf("eval: integer overflow")
 		}
 		return a / b, nil
 	}
@@ -309,10 +314,12 @@ func ApplyBindings(ctx *EvalContext, binds []lang.EachBinding) {
 	if len(binds) == 0 {
 		return
 	}
-	ctx.Each = make(map[string]lang.EachValue, len(binds))
+	merged := make(map[string]lang.EachValue, len(ctx.Each)+len(binds))
+	maps.Copy(merged, ctx.Each)
 	for _, b := range binds {
-		ctx.Each[b.Name] = lang.EachValue{Key: b.Key, Value: b.Value}
+		merged[b.Name] = lang.EachValue{Key: b.Key, Value: b.Value}
 	}
+	ctx.Each = merged
 }
 
 // ConstraintEvaluator lets predicates inspect known parts of inputs. Missing

@@ -42,6 +42,9 @@ func compositeInputNames(n *Node) map[string]bool {
 }
 
 func applyCompositeInputDefaults(n *Node, inputs *evaluatedValue) error {
+	if n == nil || n.CompositeSyntaxBody == nil {
+		return nil
+	}
 	cloned := false
 	for _, decl := range n.CompositeSyntaxBody.Inputs {
 		if _, present := inputs.members[decl.Name.Name]; present || decl.Body == nil {
