@@ -136,6 +136,11 @@ func Collect(ctx context.Context, options CollectionOptions) (Record, error) {
 }
 
 func AuditRecord(ctx context.Context, repository string, record Record) error {
+	var err error
+	repository, err = filepath.Abs(repository)
+	if err != nil {
+		return err
+	}
 	if !safePath(record.SpecPath) {
 		return fmt.Errorf("invalid workload declaration path")
 	}
@@ -210,6 +215,9 @@ func cleanSource(ctx context.Context, repository string, fixtures []string) erro
 			if path == fixture || strings.HasPrefix(path, fixture+"/") {
 				return fmt.Errorf("untracked fixture %s changes the measured inputs", path)
 			}
+		}
+		if path == "go.work" || path == "go.work.sum" {
+			return fmt.Errorf("untracked workspace file %s changes the measured build", path)
 		}
 		ext := filepath.Ext(path)
 		if ext == ".go" || ext == ".ub" || ext == ".mod" || ext == ".sum" {

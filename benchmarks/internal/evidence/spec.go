@@ -94,8 +94,9 @@ func (spec Spec) Validate() error {
 		}
 		for i, arg := range args {
 			if strings.HasPrefix(arg, "-bench") || arg == "-run=^$" ||
-				arg == "-run" && i+1 < len(args) && args[i+1] == "^$" {
-				return fmt.Errorf("correctness tests cannot be benchmark-only commands")
+				arg == "-run" && i+1 < len(args) && args[i+1] == "^$" ||
+				arg == "-c" || strings.HasPrefix(arg, "-c=") {
+				return fmt.Errorf("correctness tests cannot be benchmark-only or compile-only commands")
 			}
 		}
 	}

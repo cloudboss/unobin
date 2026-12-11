@@ -115,8 +115,8 @@ func validateRun(
 	if run.ExitCode != 0 || run.Error != "" || !slices.Equal(run.Args, args) || run.Directory != "." {
 		return nil, fmt.Errorf("unsuccessful run or mismatched command")
 	}
-	if run.Started.IsZero() || run.Started.Location() != time.UTC ||
-		run.Finished.Location() != time.UTC || !run.Finished.After(run.Started) ||
+	if run.Started.IsZero() || !isUTCTime(run.Started) ||
+		!isUTCTime(run.Finished) || run.Finished.Before(run.Started) ||
 		run.Started.Before(previous) {
 		return nil, fmt.Errorf("missing or inconsistent UTC collection timestamps")
 	}
@@ -134,15 +134,28 @@ func validateRun(
 	return body, nil
 }
 
+type expectedBenchmarkCase struct {
+	testCase Case
+	cpu      int
+}
+
+func isUTCTime(t time.Time) bool {
+	_, offset := t.Zone()
+	return offset == 0
+}
+
 func readMeasurements(record Record, body []byte) (Measurements, float64, error) {
-	expected := map[string]Case{}
+	expected := map[string]expectedBenchmarkCase{}
 	for _, testCase := range record.Spec.Cases {
 		for _, cpu := range record.Spec.CPUs {
 			name := testCase.Name
 			if cpu != 1 {
 				name += fmt.Sprintf("-%d", cpu)
 			}
-			expected[testCase.Package+":"+name] = testCase
+			expected[testCase.Package+":"+name] = expectedBenchmarkCase{
+				testCase: testCase,
+				cpu:      cpu,
+			}
 		}
 	}
 	values := Measurements{}
@@ -158,10 +171,11 @@ func readMeasurements(record Record, body []byte) (Measurements, float64, error)
 		case *benchfmt.Result:
 			pkg, name := result.GetConfig("pkg"), "Benchmark"+result.Name.String()
 			key := pkg + ":" + name
-			testCase, exists := expected[key]
+			entry, exists := expected[key]
 			if !exists || result.Iters < 1 {
 				return nil, 0, fmt.Errorf("unexpected benchmark case %s", key)
 			}
+			testCase, cpu := entry.testCase, entry.cpu
 			cpuName := strings.TrimSpace(result.GetConfig("cpu"))
 			// Go can omit the CPU name on Linux ARM64.
 			missingCPUName := cpuName == "" && record.Machine.GOOS == "linux" &&
@@ -170,12 +184,6 @@ func readMeasurements(record Record, body []byte) (Measurements, float64, error)
 				result.GetConfig("goarch") != record.Machine.GOARCH ||
 				cpuName != record.Machine.CPUModel && !missingCPUName {
 				return nil, 0, fmt.Errorf("benchmark %s used a different target or CPU", key)
-			}
-			cpu := 1
-			for _, candidate := range record.Spec.CPUs {
-				if candidate != 1 && strings.HasSuffix(name, fmt.Sprintf("-%d", candidate)) {
-					cpu = candidate
-				}
 			}
 			units := map[string]bool{}
 			for _, measurement := range result.Values {

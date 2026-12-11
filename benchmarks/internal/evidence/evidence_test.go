@@ -289,3 +289,39 @@ func TestFiveBuildSamplesRetainUncertaintyWarnings(t *testing.T) {
 		require.Equal(t, slices.Repeat([]float64{samples[0]}, 5), samples)
 	}
 }
+
+func TestValidateAcceptsFixedOffsetUTCAndEqualTestTimestamps(t *testing.T) {
+	spec := fixtureSpec()
+	rec, files := fixtureRecord(spec, 100, strings.Repeat("b", 40))
+	fixedUTC := time.FixedZone("+00:00", 0)
+	rec.Tests[0].Started = rec.Tests[0].Started.In(fixedUTC)
+	rec.Tests[0].Finished = rec.Tests[0].Started
+	_, err := Validate(rec, files)
+	require.NoError(t, err)
+}
+
+func TestSpecRejectsCompileOnlyTestFlags(t *testing.T) {
+	for _, args := range [][]string{
+		{"go", "test", "-c", "./pkg/runtime"},
+		{"go", "test", "-c=bin.test", "./pkg/runtime"},
+	} {
+		spec := fixtureSpec()
+		spec.Tests = [][]string{args}
+		require.Error(t, spec.Validate())
+	}
+}
+
+func TestValidateMapsCPUsExactlyWhenCaseNameEndsWithDashDigit(t *testing.T) {
+	spec := fixtureSpec()
+	spec.Cases[0].Name = "BenchmarkWork-4"
+	rec, files := fixtureRecord(spec, 100, strings.Repeat("b", 40))
+	for _, run := range []*Run{&rec.Warmup, &rec.Benchmark} {
+		body := strings.ReplaceAll(string(files[run.Output]), "BenchmarkWork/n=10", "BenchmarkWork-4")
+		files[run.Output] = []byte(body)
+		run.Digest = digest([]byte(body))
+	}
+	values, err := Validate(rec, files)
+	require.NoError(t, err)
+	require.Len(t, values[Key{spec.Cases[0].Package, "BenchmarkWork-4", 1, "sec/op"}], 10)
+	require.Len(t, values[Key{spec.Cases[0].Package, "BenchmarkWork-4", 4, "sec/op"}], 10)
+}
