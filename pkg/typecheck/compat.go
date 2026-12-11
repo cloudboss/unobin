@@ -187,7 +187,11 @@ func objectAssignable(dst, src Type) bool {
 			return true
 		}
 		for _, f := range dst.Fields {
-			if !Assignable(f.Type, *src.Elem) {
+			want := f.Type
+			if f.Optional {
+				want = TOptional(want)
+			}
+			if !Assignable(want, *src.Elem) {
 				return false
 			}
 		}

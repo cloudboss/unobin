@@ -243,4 +243,6 @@ func TestAssignableUnionSourceAndObjectOptionality(t *testing.T) {
 	assert.True(t, Assignable(TMap(TOpaque()), openObj))
 	assert.False(t, Assignable(TMap(TString()), optFieldObj))
 	assert.True(t, Assignable(TMap(TOptional(TString())), optFieldObj))
+	assert.True(t, Assignable(optFieldObj, TMap(TOptional(TString()))))
+	assert.False(t, Assignable(reqObj, TMap(TOptional(TString()))))
 }
