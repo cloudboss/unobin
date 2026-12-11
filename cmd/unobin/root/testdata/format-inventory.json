@@ -73,14 +73,6 @@
       }
     },
     {
-      "path": "generate golibrary",
-      "payload": false,
-      "format": {
-        "default": "text",
-        "help": "Output format: text, json, unobin."
-      }
-    },
-    {
       "path": "generate ublibrary",
       "payload": false,
       "format": {

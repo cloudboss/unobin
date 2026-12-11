@@ -188,33 +188,6 @@ unobin generate factory [flags]
 | `--format string` | `text` | Output format: text, json, unobin. |
 | `-o, --output string` |  | Output directory for the generated factory |
 
-### unobin generate golibrary
-
-Generate a Go library from a Terraform provider schema.
-
-The generated Go library contains typed structs with ub tags and
-CRUD method stubs for every resource in the provider.
-
-Examples:
-  unobin generate golibrary --from tf --provider random --go-module-path example.com/libraries/random
-  unobin generate golibrary --from tf --provider aws -o ./aws-library --go-module-path example.com/libraries/aws
-
-```
-unobin generate golibrary [flags]
-```
-
-**Flags**
-
-| Flag | Default | Description |
-| --- | --- | --- |
-| `--format string` | `text` | Output format: text, json, unobin. |
-| `--from string` | `tf` | Schema source |
-| `--go-module-path string` |  | Go module path for go.mod (e.g., example.com/libraries/aws) |
-| `-o, --output string` |  | Output directory for the generated Go library |
-| `--provider string` |  | Terraform provider source (e.g., hashicorp/aws, ansible/ansible) |
-| `--provider-version string` |  | Terraform provider version constraint (e.g., "~> 5.0") |
-| `--replace-unobin string` |  | Local path to substitute for github.com/cloudboss/unobin via a go.mod replace directive |
-
 ### unobin generate ublibrary
 
 Scaffold a new UB library directory.

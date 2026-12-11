@@ -38,7 +38,6 @@ func TestDeveloperFormatInventoryGolden(t *testing.T) {
 		{Path: "deps verify"},
 		{Path: "deps clean"},
 		{Path: "generate factory"},
-		{Path: "generate golibrary"},
 		{Path: "generate ublibrary"},
 		{Path: "print-graph"},
 		{Path: "fmt", Payload: true},

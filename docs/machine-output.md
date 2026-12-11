@@ -244,9 +244,8 @@ Dependency kind is `ub` or `go`. A verification mismatch has required `id`, `exp
 | --- | --- | --- |
 | `factory-generation-result` | `unobin generate factory` | `output-dir`, `files`, `diagnostics` |
 | `ub-library-generation-result` | `unobin generate ublibrary` | `output-dir`, `type`, `files`, `diagnostics` |
-| `go-library-generation-result` | `unobin generate golibrary` | `output-dir`, `module-path`, `provider`, `resources`, `data-sources`, `files`, `diagnostics` |
 
-`provider` preserves the exact requested provider, including an organization prefix. Partial generation failures attach known effects to `command-error.files`.
+Partial generation failures attach known effects to `command-error.files`.
 
 ### Shared graph result
 

@@ -12,7 +12,6 @@ func NewGenerateCmd() *cobra.Command {
 		Short: "Generate code and scaffold libraries",
 	}
 	cmd.AddCommand(
-		generate.NewGolibraryCmd(),
 		generate.NewFactoryCmd(),
 		generate.NewUblibraryCmd(),
 	)
