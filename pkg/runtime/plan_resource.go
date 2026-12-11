@@ -445,29 +445,6 @@ func setResourceDecision(step *PlanStep, inputsSame bool) {
 		slices.Contains(step.AllowedDecisions, DecisionCreate)
 }
 
-func readObserved(
-	ctx context.Context,
-	rt ResourceRegistration,
-	alias string,
-	cfg any,
-	prior resourcePrior,
-) (map[string]any, error) {
-	receiver, err := newReceiverGuarded(rt)
-	if err != nil {
-		blameLibrary(err, alias)
-		return nil, err
-	}
-	if err := Decode(receiver, prior.Inputs); err != nil {
-		return nil, err
-	}
-	result, err := rt.Read(ctx, receiver, cfg, prior)
-	if err != nil {
-		blameLibrary(err, alias)
-		return nil, err
-	}
-	return mapify(result)
-}
-
 func (e *Executor) readObserved(
 	ctx context.Context,
 	rt ResourceRegistration,

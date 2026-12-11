@@ -237,7 +237,7 @@ func TestReadObservedPanicNamesLibrary(t *testing.T) {
 	reg := MakeResource[panicResource, *panicResourceOutput, any](
 		testResourceDefinition[panicResource, *panicResourceOutput, any](),
 	)
-	_, err := readObserved(context.Background(), reg, "boom", nil, resourcePrior{})
+	_, err := (&Executor{}).readObserved(context.Background(), reg, "boom", nil, resourcePrior{})
 	pe := requirePanicError(t, err, "boom in read")
 	require.Equal(t, "boom", pe.Library)
 }
