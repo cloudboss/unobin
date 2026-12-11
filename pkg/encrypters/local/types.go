@@ -1,6 +1,7 @@
 package local
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/cloudboss/unobin/pkg/sdk/cfg"
@@ -16,11 +17,18 @@ type EnvKeyConfig struct {
 	EnvVar string
 }
 
+func (c *EnvKeyConfig) Validate() error {
+	if c.EnvVar == "" {
+		return errors.New("env-key encrypter: env-var is required")
+	}
+	return nil
+}
+
 func Types() []sdkencrypt.EncrypterType {
 	return []sdkencrypt.EncrypterType{
 		{
 			Name:        EnvKeyName,
-			Description: "AES-256-GCM with a base64 key read from an env input.",
+			Description: "AES-256-GCM with a base64 key read from an environment variable.",
 			Configuration: &cfg.ConfigurationType[any]{
 				Description: "Env-key encrypter configuration.",
 				New:         func() any { return &EnvKeyConfig{} },

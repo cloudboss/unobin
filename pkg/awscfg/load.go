@@ -28,13 +28,53 @@ import (
 // object-store endpoint override is set, request and response
 // checksums relax to when-required, since stores outside AWS commonly
 // reject the data-integrity headers.
+func (c *Configuration) Validate() error {
+	if c == nil {
+		return nil
+	}
+	if c.AssumeRole != nil && c.AssumeRoleWithWebIdentity != nil {
+		return errors.New(
+			"aws: assume-role and assume-role-with-web-identity are mutually exclusive")
+	}
+	if c.MaxAttempts != nil && *c.MaxAttempts <= 0 {
+		return fmt.Errorf("aws: max-attempts must be positive, got %d", *c.MaxAttempts)
+	}
+	if c.AssumeRole != nil {
+		if c.AssumeRole.RoleArn == "" {
+			return errors.New("aws: assume-role: role-arn is required")
+		}
+		if c.AssumeRole.DurationSeconds != nil && *c.AssumeRole.DurationSeconds <= 0 {
+			return fmt.Errorf(
+				"aws: assume-role: duration-seconds must be positive, got %d",
+				*c.AssumeRole.DurationSeconds,
+			)
+		}
+	}
+	if c.AssumeRoleWithWebIdentity != nil {
+		if c.AssumeRoleWithWebIdentity.RoleArn == "" {
+			return errors.New("aws: assume-role-with-web-identity: role-arn is required")
+		}
+		if c.AssumeRoleWithWebIdentity.WebIdentityTokenFile == "" {
+			return errors.New(
+				"aws: assume-role-with-web-identity: web-identity-token-file is required")
+		}
+		if c.AssumeRoleWithWebIdentity.DurationSeconds != nil &&
+			*c.AssumeRoleWithWebIdentity.DurationSeconds <= 0 {
+			return fmt.Errorf(
+				"aws: assume-role-with-web-identity: duration-seconds must be positive, got %d",
+				*c.AssumeRoleWithWebIdentity.DurationSeconds,
+			)
+		}
+	}
+	return nil
+}
+
 func Load(ctx context.Context, c *Configuration) (aws.Config, error) {
 	if c == nil {
 		return sdkconfig.LoadDefaultConfig(ctx)
 	}
-	if c.AssumeRole != nil && c.AssumeRoleWithWebIdentity != nil {
-		return aws.Config{}, errors.New(
-			"aws: assume-role and assume-role-with-web-identity are mutually exclusive")
+	if err := c.Validate(); err != nil {
+		return aws.Config{}, err
 	}
 	opts, err := loadOptions(c)
 	if err != nil {

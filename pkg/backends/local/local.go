@@ -16,6 +16,13 @@ type Config struct {
 	Path string
 }
 
+func (c *Config) Validate() error {
+	if c.Path == "" {
+		return errors.New("local backend: path is required")
+	}
+	return nil
+}
+
 func Type() state.BackendType {
 	return state.BackendType{
 		Name: Name, Description: "Local filesystem state backend.",

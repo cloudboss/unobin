@@ -67,13 +67,25 @@ type KMSConfig struct {
 	AWS   *awscfg.Configuration
 }
 
+func (c *KMSConfig) Validate() error {
+	if c.KeyID == "" {
+		return fmt.Errorf("kms encrypter: %s is required", sdkencrypt.ConfigKeyID)
+	}
+	if c.AWS != nil {
+		if err := c.AWS.Validate(); err != nil {
+			return fmt.Errorf("kms encrypter: %w", err)
+		}
+	}
+	return nil
+}
+
 func newKMSEncrypter(config any, body map[string]any) (sdkencrypt.Encrypter, error) {
 	c, ok := config.(*KMSConfig)
 	if !ok {
 		return nil, fmt.Errorf("kms encrypter: missing or wrong configuration (got %T)", config)
 	}
-	if c.KeyID == "" {
-		return nil, fmt.Errorf("kms encrypter: %s is required", sdkencrypt.ConfigKeyID)
+	if err := c.Validate(); err != nil {
+		return nil, err
 	}
 	awsCfg, err := awscfg.Load(context.Background(), c.AWS)
 	if err != nil {

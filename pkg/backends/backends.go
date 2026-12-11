@@ -83,6 +83,11 @@ func (c *S3BackendConfig) Validate() error {
 	if c.Bucket == "" {
 		return errors.New("s3 backend: bucket is required")
 	}
+	if c.AWS != nil {
+		if err := c.AWS.Validate(); err != nil {
+			return fmt.Errorf("s3 backend: %w", err)
+		}
+	}
 	return c.Bootstrap.validate()
 }
 
