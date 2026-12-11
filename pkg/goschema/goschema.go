@@ -20,6 +20,8 @@ import (
 	"strconv"
 	"strings"
 
+	"golang.org/x/mod/modfile"
+
 	"github.com/cloudboss/unobin/pkg/encoding/ub"
 	"github.com/cloudboss/unobin/pkg/lang"
 	"github.com/cloudboss/unobin/pkg/libraryapi"
@@ -1574,10 +1576,7 @@ func findTypeSpec(files []*ast.File, name string) *ast.TypeSpec {
 // options are returned for warning, so a typo like "sensitiv" cannot
 // quietly leave a secret unmasked.
 func parseUBFieldTag(tag *ast.BasicLit) (name string, skip, sensitive bool, unknown []string) {
-	if tag == nil {
-		return "", false, false, nil
-	}
-	t := ub.ParseTag(reflect.StructTag(strings.Trim(tag.Value, "`")).Get("ub"))
+	t := fieldUBTag(tag)
 	return t.Name, t.Skip || t.Remain, t.Sensitive, t.Unknown
 }
 
@@ -1626,10 +1625,7 @@ func boolLit(e ast.Expr) (bool, bool) {
 }
 
 func unquoteString(s string) (string, error) {
-	if len(s) >= 2 && s[0] == '"' && s[len(s)-1] == '"' {
-		return s[1 : len(s)-1], nil
-	}
-	return "", fmt.Errorf("not a double-quoted string: %s", s)
+	return strconv.Unquote(s)
 }
 
 func packageModuleRoot(dir string) (ModuleRoot, string) {
@@ -1665,20 +1661,18 @@ func readGoModPath(dir string) string {
 	if err != nil {
 		return ""
 	}
-	for line := range strings.SplitSeq(string(data), "\n") {
-		line = strings.TrimSpace(line)
-		if strings.HasPrefix(line, "module ") {
-			return strings.TrimSpace(strings.TrimPrefix(line, "module"))
-		}
-	}
-	return ""
+	return modfile.ModulePath(data)
 }
 
 func fieldUBTag(tag *ast.BasicLit) ub.Tag {
 	if tag == nil {
 		return ub.Tag{}
 	}
-	return ub.ParseTag(reflect.StructTag(strings.Trim(tag.Value, "`")).Get("ub"))
+	raw, err := strconv.Unquote(tag.Value)
+	if err != nil {
+		return ub.Tag{}
+	}
+	return ub.ParseTag(reflect.StructTag(raw).Get("ub"))
 }
 
 func (w *walker) collectionElementType(expression ast.Expr) typecheck.Type {
