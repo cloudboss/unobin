@@ -469,18 +469,27 @@ func (c *Catalog) verify() error {
 	return nil
 }
 
+const maxZipMemberBytes = 512 << 20
+
 func readZipFile(file *zip.File) ([]byte, error) {
+	if file.UncompressedSize64 > maxZipMemberBytes {
+		return nil, fmt.Errorf("ZIP member %q exceeds %d bytes", file.Name, maxZipMemberBytes)
+	}
+	limit := int64(file.UncompressedSize64)
 	stream, err := file.Open()
 	if err != nil {
 		return nil, err
 	}
-	body, readErr := io.ReadAll(stream)
+	body, readErr := io.ReadAll(io.LimitReader(stream, limit+1))
 	closeErr := stream.Close()
 	if readErr != nil {
 		return nil, readErr
 	}
 	if closeErr != nil {
 		return nil, closeErr
+	}
+	if int64(len(body)) > limit {
+		return nil, fmt.Errorf("ZIP member %q exceeds declared size %d", file.Name, limit)
 	}
 	return body, nil
 }

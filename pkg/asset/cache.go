@@ -129,13 +129,17 @@ func (c *Cache) Resolve(token string) (any, error) {
 	if hitErr == nil {
 		value, err := readCompletedValue(finalDir, marker, embedded)
 		if err != nil {
-			return nil, fmt.Errorf("asset %s: read cache: %w", DisplayReference(token), err)
+			return nil, c.redactError(fmt.Errorf(
+				"asset %s: read cache: %w", DisplayReference(token), err,
+			))
 		}
 		c.resolved[token] = value
 		return cloneResolved(value), nil
 	}
 	if !errors.Is(hitErr, fs.ErrNotExist) {
-		return nil, fmt.Errorf("asset %s: validate cache: %w", DisplayReference(token), hitErr)
+		return nil, c.redactError(fmt.Errorf(
+			"asset %s: validate cache: %w", DisplayReference(token), hitErr,
+		))
 	}
 	if embedded == nil {
 		displayRoot := root
@@ -150,20 +154,31 @@ func (c *Cache) Resolve(token string) (any, error) {
 		)
 	}
 	if err := c.materialize(finalDir, embedded); err != nil {
-		return nil, err
+		return nil, c.redactError(err)
 	}
 	marker, err = readCompletion(finalDir, reference)
 	if err != nil {
-		return nil, fmt.Errorf("asset %s: validate completed cache: %w",
-			DisplayReference(token), err)
+		return nil, c.redactError(fmt.Errorf("asset %s: validate completed cache: %w",
+			DisplayReference(token), err))
 	}
 	value, err := readCompletedValue(finalDir, marker, embedded)
 	if err != nil {
-		return nil, fmt.Errorf("asset %s: read completed cache: %w",
-			DisplayReference(token), err)
+		return nil, c.redactError(fmt.Errorf("asset %s: read completed cache: %w",
+			DisplayReference(token), err))
 	}
 	c.resolved[token] = value
 	return cloneResolved(value), nil
+}
+
+func (c *Cache) redactError(err error) error {
+	if err == nil || c.rootName == "" || c.root == "" {
+		return err
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, c.root) {
+		return err
+	}
+	return errors.New(strings.ReplaceAll(msg, c.root, c.rootName))
 }
 
 func (c *Cache) referenceDirectory(reference *Reference) (string, error) {

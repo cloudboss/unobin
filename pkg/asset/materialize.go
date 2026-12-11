@@ -30,7 +30,7 @@ func (c *Cache) materialize(finalDir string, reference *Reference) error {
 	renamed := false
 	defer func() {
 		if !renamed {
-			_ = os.RemoveAll(tempDir)
+			removeTempDir(tempDir)
 		}
 	}()
 
@@ -145,7 +145,10 @@ func (c *Cache) writeTree(root string, reference *Reference) error {
 	if err != nil {
 		return err
 	}
-	if err := os.Mkdir(root, rootMode); err != nil {
+	// Create directories writable during population, then tighten modes
+	// bottom-up so read-only directory entries (for example 0o555) do not
+	// block creating their children.
+	if err := os.Mkdir(root, 0o755); err != nil {
 		return err
 	}
 	type directoryMode struct {
@@ -171,7 +174,7 @@ func (c *Cache) writeTree(root string, reference *Reference) error {
 		}
 		switch entry.Kind {
 		case EntryKindDirectory:
-			if err := os.Mkdir(target, mode); err != nil {
+			if err := os.Mkdir(target, 0o755); err != nil {
 				return err
 			}
 			directories = append(directories, directoryMode{path: target, mode: mode})
@@ -193,6 +196,19 @@ func (c *Cache) writeTree(root string, reference *Reference) error {
 		}
 	}
 	return nil
+}
+
+func removeTempDir(dir string) {
+	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() {
+			_ = os.Chmod(path, 0o700)
+		}
+		return nil
+	})
+	_ = os.RemoveAll(dir)
 }
 
 func validateMaterializePath(value string) error {
