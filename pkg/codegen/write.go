@@ -24,8 +24,8 @@ type Replaces map[string]string
 // WriteSource lays out a generated binary's source tree in dir, ready for
 // `go build` to consume. It writes:
 //
-//	<dir>/main.go                   // From Generate.
-//	<dir>/internal/<id>/library.go  // From Input.UBPackages.
+//	<dir>/main.go               // From Generate.
+//	<dir>/internal/<id>/<id>.go // From Input.UBPackages (or library.go for special Go names).
 //	<dir>/go.mod                  // With the right require statements.
 //	<dir>/go.sum                  // Reset for Go dependency resolution.
 //
@@ -60,7 +60,7 @@ func WriteSource(
 		if !token.IsIdentifier(id) || id == "_" || id == "main" {
 			return nil, fmt.Errorf("codegen: invalid UB package ID %q", id)
 		}
-		path := "internal/" + id + "/library.go"
+		path := "internal/" + id + "/" + ubPackageFilename(id)
 		content := in.UBPackages[id]
 		file, err := parser.ParseFile(token.NewFileSet(), path, content, 0)
 		if err != nil {
@@ -91,6 +91,29 @@ func WriteSource(
 	changes, err := ownedoutput.Apply(dir,
 		ownedoutput.Generator{Name: "unobin.factory", Version: "1"}, files)
 	return finishWriteSource(changes, err)
+}
+
+var goBuildTagFilenameSuffixes = map[string]bool{
+	"386": true, "aix": true, "amd64": true, "android": true, "arm": true,
+	"arm64": true, "darwin": true, "dragonfly": true, "freebsd": true,
+	"hurd": true, "illumos": true, "ios": true, "js": true, "linux": true,
+	"loong64": true, "mips": true, "mips64": true, "mips64le": true,
+	"mipsle": true, "netbsd": true, "openbsd": true, "plan9": true,
+	"ppc64": true, "ppc64le": true, "riscv64": true, "s390x": true,
+	"solaris": true, "sparc64": true, "tamago": true, "unix": true,
+	"wasip1": true, "wasm": true, "windows": true, "zos": true,
+}
+
+func ubPackageFilename(id string) string {
+	if strings.HasPrefix(id, "_") || strings.HasSuffix(id, "_test") {
+		return "library.go"
+	}
+	if i := strings.LastIndexByte(id, '_'); i > 0 {
+		if goBuildTagFilenameSuffixes[id[i+1:]] {
+			return "library.go"
+		}
+	}
+	return id + ".go"
 }
 
 func finishWriteSource(
