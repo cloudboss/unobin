@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/cloudboss/unobin/internal/cmdout"
-	"github.com/cloudboss/unobin/pkg/toolchain"
+	"github.com/cloudboss/unobin/pkg/libraryapi"
 	"github.com/stretchr/testify/require"
 )
 
@@ -42,7 +42,7 @@ func TestVersionFormatBoundaryGolden(t *testing.T) {
 		readBuildInfo = func() (*debug.BuildInfo, bool) {
 			readCalls++
 			return &debug.BuildInfo{Deps: []*debug.Module{{
-				Path: toolchain.UnobinModulePath, Version: "v0.2.0",
+				Path: libraryapi.UnobinModulePath, Version: "v0.2.0",
 			}}}, true
 		}
 		root := newRootCmd(Info{

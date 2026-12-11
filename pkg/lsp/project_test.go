@@ -12,7 +12,7 @@ import (
 	"github.com/cloudboss/unobin/pkg/goschema"
 	"github.com/cloudboss/unobin/pkg/projectmarker"
 	"github.com/cloudboss/unobin/pkg/resolve"
-	"github.com/cloudboss/unobin/pkg/toolchain"
+	"github.com/cloudboss/unobin/pkg/libraryapi"
 )
 
 func TestProjectCacheUsesNearestMarker(t *testing.T) {
@@ -88,7 +88,7 @@ func TestProjectCacheIncludesCurrentUnobinSchemaRoot(t *testing.T) {
 	cache := NewProjectCache("")
 
 	require.Contains(t, cache.schemaRoots, goschema.ModuleRoot{
-		Path: toolchain.UnobinModulePath,
+		Path: libraryapi.UnobinModulePath,
 		Dir:  repoRoot,
 	})
 }

@@ -12,6 +12,9 @@ import (
 	"strings"
 )
 
+// UnobinModulePath is the unobin Go module path.
+const UnobinModulePath = "github.com/cloudboss/unobin"
+
 type Version struct {
 	Major uint64
 	Minor uint64

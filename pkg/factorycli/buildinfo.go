@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"runtime/debug"
 
-	"github.com/cloudboss/unobin/pkg/toolchain"
+	"github.com/cloudboss/unobin/pkg/libraryapi"
 )
 
 // readBuildInfo is swapped by tests to exercise the version check
@@ -26,18 +26,18 @@ func linkedUnobinStatus(expected string) (string, error) {
 // decideLinkedUnobin applies the version rule to one build info.
 func decideLinkedUnobin(bi *debug.BuildInfo, expected string) (string, error) {
 	for _, dep := range bi.Deps {
-		if dep.Path != toolchain.UnobinModulePath {
+		if dep.Path != libraryapi.UnobinModulePath {
 			continue
 		}
 		if dep.Replace != nil {
 			return fmt.Sprintf("%s is replaced; this factory runs %s, not %s",
-				toolchain.UnobinModulePath, dep.Replace.Path, expected), nil
+				libraryapi.UnobinModulePath, dep.Replace.Path, expected), nil
 		}
 		if dep.Version != expected {
 			return "", fmt.Errorf(
 				"this factory was compiled against %s %s but links %s;"+
 					" rebuild it with the matching unobin",
-				toolchain.UnobinModulePath, expected, dep.Version)
+				libraryapi.UnobinModulePath, expected, dep.Version)
 		}
 		return "", nil
 	}

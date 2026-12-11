@@ -12,9 +12,10 @@ import (
 	"golang.org/x/mod/modfile"
 
 	"github.com/cloudboss/unobin/pkg/gopackage"
+	"github.com/cloudboss/unobin/pkg/libraryapi"
 )
 
-const runtimeImportPath = "github.com/cloudboss/unobin/pkg/runtime"
+const runtimeImportPath = libraryapi.UnobinModulePath + "/pkg/runtime"
 
 type Validation struct {
 	ModulePath       string

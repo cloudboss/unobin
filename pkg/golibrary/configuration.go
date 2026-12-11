@@ -13,6 +13,7 @@ import (
 
 	"github.com/cloudboss/unobin/pkg/diagnostic"
 	"github.com/cloudboss/unobin/pkg/gopackage"
+	"github.com/cloudboss/unobin/pkg/libraryapi"
 )
 
 type configurationWalker struct {
@@ -170,7 +171,7 @@ func (w *configurationWalker) importedPackage(
 	roots := append([]ModuleSource{source.Module}, w.context.options.Modules...)
 	if core := w.context.options.CoreReplacement; core != "" {
 		roots = append(roots, ModuleSource{
-			Path: "github.com/cloudboss/unobin", Dir: core, Replacement: core,
+			Path: libraryapi.UnobinModulePath, Dir: core, Replacement: core,
 		})
 	}
 	importPath := packageImportPath(pkg, selector, alias.Name, func(importPath string) string {

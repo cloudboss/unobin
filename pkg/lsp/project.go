@@ -15,7 +15,7 @@ import (
 	"github.com/cloudboss/unobin/pkg/lang/syntax"
 	"github.com/cloudboss/unobin/pkg/projectmarker"
 	"github.com/cloudboss/unobin/pkg/resolve"
-	"github.com/cloudboss/unobin/pkg/toolchain"
+	"github.com/cloudboss/unobin/pkg/libraryapi"
 )
 
 // Project holds cached LSP data for one project marker root.
@@ -443,7 +443,7 @@ func currentUnobinModuleRoot() (goschema.ModuleRoot, bool) {
 	}
 	root, marker, err := deps.FindProjectMarkerDir(file)
 	if err != nil || marker.Kind != projectmarker.Go ||
-		marker.ModulePath != toolchain.UnobinModulePath {
+		marker.ModulePath != libraryapi.UnobinModulePath {
 		return goschema.ModuleRoot{}, false
 	}
 	return goschema.ModuleRoot{Path: marker.ModulePath, Dir: root}, true

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/cloudboss/unobin/pkg/gopackage"
+	"github.com/cloudboss/unobin/pkg/libraryapi"
 )
 
 type sourceSnapshot struct {
@@ -153,7 +154,7 @@ func (c *CompatibilityContext) SourceSnapshot(dir string) ([32]byte, error) {
 	roots := slices.Clone(c.options.Modules)
 	if c.options.CoreReplacement != "" {
 		roots = append(roots, ModuleSource{
-			Path: "github.com/cloudboss/unobin", Dir: c.options.CoreReplacement,
+			Path: libraryapi.UnobinModulePath, Dir: c.options.CoreReplacement,
 		})
 	}
 	return SourceSnapshot(dir, roots)

@@ -11,7 +11,7 @@ import (
 	"github.com/cloudboss/unobin/pkg/filechange"
 	"github.com/cloudboss/unobin/pkg/lang"
 	"github.com/cloudboss/unobin/pkg/lang/syntax"
-	"github.com/cloudboss/unobin/pkg/toolchain"
+	"github.com/cloudboss/unobin/pkg/libraryapi"
 )
 
 // ProjectFileName is the dependency project filename.
@@ -241,7 +241,7 @@ func parseProjectReplace(decls []syntax.ProjectReplace) (map[Dependency]string, 
 
 func checkProjectToolchainPin(m *Project) (*Project, error) {
 	for dep := range m.Requires {
-		if dep.URL == toolchain.UnobinModulePath {
+		if dep.URL == libraryapi.UnobinModulePath {
 			return nil, fmt.Errorf(
 				"project: %s is toolchain-versioned; pin it with the project file's"+
 					" unobin-version line, not requires", dep.URL)

@@ -116,7 +116,7 @@ func (c *CompatibilityContext) ModuleSources() []ModuleSource {
 	modules := slices.Clone(c.options.Modules)
 	if c.options.CoreReplacement != "" {
 		modules = append(modules, ModuleSource{
-			Path: "github.com/cloudboss/unobin", Dir: c.options.CoreReplacement,
+			Path: libraryapi.UnobinModulePath, Dir: c.options.CoreReplacement,
 			Replacement: c.options.CoreReplacement,
 		})
 	}
@@ -187,7 +187,7 @@ func (c *CompatibilityContext) inspectPackage(source PackageSource) (*packageIns
 	}
 	var coreRequirement *modfile.Require
 	for _, requirement := range module.Require {
-		if requirement.Mod.Path == "github.com/cloudboss/unobin" {
+		if requirement.Mod.Path == libraryapi.UnobinModulePath {
 			coreRequirement = requirement
 			metadata.RequiredCoreVersion = requirement.Mod.Version
 			details.RequiredCoreVersion = requirement.Mod.Version
@@ -509,7 +509,7 @@ func (c *CompatibilityContext) checkCoreReplacement() error {
 	if err != nil {
 		return failure(filepath.Join(abs, "go.mod"), "cannot read the effective core module", err)
 	}
-	if module.Module.Mod.Path != "github.com/cloudboss/unobin" {
+	if module.Module.Mod.Path != libraryapi.UnobinModulePath {
 		return failure(filepath.Join(abs, "go.mod"), "the core replacement has a different module path",
 			nil)
 	}

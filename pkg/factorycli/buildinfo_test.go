@@ -6,7 +6,7 @@ import (
 	"runtime/debug"
 	"testing"
 
-	"github.com/cloudboss/unobin/pkg/toolchain"
+	"github.com/cloudboss/unobin/pkg/libraryapi"
 	"github.com/stretchr/testify/require"
 )
 
@@ -26,7 +26,7 @@ func TestLinkedUnobinStatusGolden(t *testing.T) {
 	linked := func(version string, replace *debug.Module) *debug.BuildInfo {
 		return &debug.BuildInfo{Deps: []*debug.Module{
 			{Path: "github.com/other/lib", Version: "v3.0.0"},
-			{Path: toolchain.UnobinModulePath, Version: version, Replace: replace},
+			{Path: libraryapi.UnobinModulePath, Version: version, Replace: replace},
 		}}
 	}
 	decisionCases := []struct {
