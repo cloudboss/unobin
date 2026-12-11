@@ -81,6 +81,11 @@ func TestFmtWriteModeReformatsFileInPlace(t *testing.T) {
 	require.Equal(t, canonicalSource, string(onDisk))
 }
 
+func TestFmtRejectsWriteWithStdin(t *testing.T) {
+	_, err := runFmtCommand(t, strings.NewReader(messySource), "-w")
+	require.ErrorContains(t, err, "--write cannot be used with stdin")
+}
+
 func TestFmtListModeReportsChangedFiles(t *testing.T) {
 	dir := t.TempDir()
 	clean := writeUBFile(t, dir, "clean.ub", canonicalSource)

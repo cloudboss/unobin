@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/cloudboss/unobin/pkg/diagnostic"
+	ufs "github.com/cloudboss/unobin/pkg/fs"
 	"github.com/cloudboss/unobin/pkg/lang"
 	"github.com/spf13/cobra"
 )
@@ -60,6 +61,9 @@ type fmtConfig struct {
 
 func runFmt(cmd *cobra.Command, args []string, cfg *fmtConfig) error {
 	if len(args) == 0 {
+		if cfg.write {
+			return fmt.Errorf("--write cannot be used with stdin")
+		}
 		return formatStdin(cmd.OutOrStdout(), cmd.InOrStdin(), cfg)
 	}
 	paths, err := expandFmtPaths(args)
@@ -129,7 +133,7 @@ func formatPath(out io.Writer, path string, cfg *fmtConfig) (bool, error) {
 	}
 	if cfg.write {
 		if !unchanged {
-			if err := os.WriteFile(path, formatted, info.Mode().Perm()); err != nil {
+			if err := ufs.WriteFileAtomic(path, formatted, info.Mode().Perm()); err != nil {
 				return unchanged, diagnostic.Context(fmt.Sprintf("write %s", path), err)
 			}
 		}
