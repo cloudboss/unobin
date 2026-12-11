@@ -312,11 +312,11 @@ func (e *Executor) applyAction(ctx context.Context, rs *runState, step *PlanStep
 	}
 
 	rs.mu.Lock()
-	defer rs.mu.Unlock()
 	attrs := mergeAttrs(prep.inputs, outputs)
 	if err := seedScopeValue(
 		prep.parent, prep.node.Category(), prep.node.Address, prep.instKey, attrs,
 	); err != nil {
+		rs.mu.Unlock()
 		return err
 	}
 
@@ -328,6 +328,7 @@ func (e *Executor) applyAction(ctx context.Context, rs *runState, step *PlanStep
 	}
 
 	if err := e.ensureNextScopes(rs, step.Address); err != nil {
+		rs.mu.Unlock()
 		return err
 	}
 	rs.upsertNext(&state.Entry{
@@ -343,9 +344,12 @@ func (e *Executor) applyAction(ctx context.Context, rs *runState, step *PlanStep
 		DependsOn:        rs.dependsOn[step.Address],
 	})
 	if step.Decision == DecisionRerun {
-		_, err := e.persist(rs)
+		ver := rs.markNextDirty()
+		rs.mu.Unlock()
+		_, err := e.persistVersion(rs, ver)
 		return err
 	}
+	rs.mu.Unlock()
 	return nil
 }
 
@@ -575,9 +579,9 @@ func (e *Executor) applyResource(
 		rs.mu.Lock()
 		rs.removeNext(step.Address)
 		pruneUnusedScopes(rs.next)
-		_, persistErr := e.persist(rs)
+		ver := rs.markNextDirty()
 		rs.mu.Unlock()
-		if persistErr != nil {
+		if _, persistErr := e.persistVersion(rs, ver); persistErr != nil {
 			return diagnostic.Context("replace: persist delete", persistErr)
 		}
 		result, err := rt.Create(ctx, receiver, cfg)
@@ -595,14 +599,15 @@ func (e *Executor) applyResource(
 		return fmt.Errorf("resource: unexpected decision %q", step.Decision)
 	}
 	rs.mu.Lock()
-	defer rs.mu.Unlock()
 	attrs := mergeAttrs(prep.inputs, outputs)
 	if err := seedScopeValue(
 		prep.parent, prep.node.Category(), prep.node.Address, prep.instKey, attrs,
 	); err != nil {
+		rs.mu.Unlock()
 		return err
 	}
 	if err := e.ensureNextScopes(rs, step.Address); err != nil {
+		rs.mu.Unlock()
 		return err
 	}
 	rs.upsertNext(&state.Entry{
@@ -620,9 +625,12 @@ func (e *Executor) applyResource(
 	})
 	switch step.Decision {
 	case DecisionCreate, DecisionUpdate, DecisionReplace:
-		_, err := e.persist(rs)
+		ver := rs.markNextDirty()
+		rs.mu.Unlock()
+		_, err := e.persistVersion(rs, ver)
 		return err
 	}
+	rs.mu.Unlock()
 	return nil
 }
 
@@ -789,23 +797,25 @@ func (e *Executor) applyDestroy(ctx context.Context, rs *runState, step *PlanSte
 		}
 	}
 	rs.mu.Lock()
-	defer rs.mu.Unlock()
 	rs.removeNext(step.Address)
 	pruneUnusedScopes(rs.next)
-	_, err = e.persist(rs)
+	ver := rs.markNextDirty()
+	rs.mu.Unlock()
+	_, err = e.persistVersion(rs, ver)
 	return err
 }
 
 // removeRecord drops a state entry that has no external lifecycle - an
-// action record, a composite library-call record, or a resource the
+// action entry, a composite library-call entry, or a resource the
 // plan already found absent - during a destroy. There is nothing to
-// delete; the record is simply removed and the new snapshot written.
+// delete; the entry is simply removed and the new snapshot written.
 func (e *Executor) removeRecord(rs *runState, step *PlanStep) error {
 	rs.mu.Lock()
-	defer rs.mu.Unlock()
 	rs.removeNext(step.Address)
 	pruneUnusedScopes(rs.next)
-	_, err := e.persist(rs)
+	ver := rs.markNextDirty()
+	rs.mu.Unlock()
+	_, err := e.persistVersion(rs, ver)
 	return err
 }
 
@@ -830,17 +840,19 @@ type stepPrep struct {
 // outputs back into scope.
 func (e *Executor) prepareStep(rs *runState, step *PlanStep) (*stepPrep, error) {
 	rs.mu.Lock()
-	defer rs.mu.Unlock()
 	tmpl, instKey := splitInstanceAddress(step.Address)
 	node, parent, err := e.nodeAndScope(rs, tmpl)
 	if err != nil {
+		rs.mu.Unlock()
 		return nil, err
 	}
 	scope, err := instanceScope(rs, node, parent, tmpl, instKey)
 	if err != nil {
+		rs.mu.Unlock()
 		return nil, err
 	}
 	inputValue, err := evaluateBody(node.Body, scope)
+	rs.mu.Unlock()
 	if err != nil {
 		return nil, err
 	}

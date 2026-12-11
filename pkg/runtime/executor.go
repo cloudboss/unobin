@@ -262,13 +262,13 @@ type runState struct {
 	dependsOn        map[string][]string
 	appliedDecisions map[string]Decision
 
-	// mu serializes mutation of eval, composites, next, and outputs,
-	// plus calls to Store.Write / Store.SetCurrent. Apply takes the
-	// lock around scope evaluation and around state writes; it is
-	// released for the duration of each library's CRUD call so cloud
-	// I/O runs in parallel across workers. Plan, Refresh, and the
-	// state subcommands are single-threaded and do not contend.
-	mu sync.Mutex
+	// mu serializes mutation of eval, composites, next, and outputs.
+	// persistMu serializes Store.Write / Store.SetCurrent without holding mu.
+	mu               sync.Mutex
+	persistMu        sync.Mutex
+	nextVersion      uint64
+	persistedVersion uint64
+	lastPersistedRev string
 }
 
 func (e *Executor) initRun(ctx context.Context) (*runState, error) {
@@ -485,7 +485,14 @@ func DirectParent(addr string) string {
 	return ""
 }
 
+func (rs *runState) markNextDirty() uint64 {
+	rs.nextVersion++
+	return rs.nextVersion
+}
+
 func (e *Executor) persist(rs *runState) (string, error) {
+	rs.persistMu.Lock()
+	defer rs.persistMu.Unlock()
 	rs.next.GeneratedAt = time.Now().UTC()
 	rev, err := e.Store.Write(rs.next)
 	if err != nil {
@@ -494,6 +501,38 @@ func (e *Executor) persist(rs *runState) (string, error) {
 	if err := e.Store.SetCurrent(rev); err != nil {
 		return "", err
 	}
+	rs.persistedVersion = rs.nextVersion
+	rs.lastPersistedRev = rev
+	return rev, nil
+}
+
+func (e *Executor) persistVersion(rs *runState, targetVersion uint64) (string, error) {
+	rs.persistMu.Lock()
+	defer rs.persistMu.Unlock()
+	rs.mu.Lock()
+	if rs.persistedVersion >= targetVersion {
+		rev := rs.lastPersistedRev
+		rs.mu.Unlock()
+		return rev, nil
+	}
+	snap := cloneSnapshot(rs.next)
+	version := rs.nextVersion
+	rs.mu.Unlock()
+
+	snap.GeneratedAt = time.Now().UTC()
+	rev, err := e.Store.Write(snap)
+	if err != nil {
+		return "", err
+	}
+	if err := e.Store.SetCurrent(rev); err != nil {
+		return "", err
+	}
+	rs.mu.Lock()
+	if version > rs.persistedVersion {
+		rs.persistedVersion = version
+		rs.lastPersistedRev = rev
+	}
+	rs.mu.Unlock()
 	return rev, nil
 }
 
