@@ -346,18 +346,15 @@ func runLockedStateMutation[T any](
 		return nil, release(err)
 	}
 	defer func() {
+		if err != nil && result == nil && recoverResult != nil {
+			current, currentErr := currentStateRevision(store)
+			if currentErr != nil {
+				err = errors.Join(err, currentErr)
+			} else if !sameOptionalString(startingRevision, current) && current != nil {
+				result = recoverResult(*current)
+			}
+		}
 		err = release(err)
-		if err == nil || result != nil || recoverResult == nil {
-			return
-		}
-		current, currentErr := currentStateRevision(store)
-		if currentErr != nil {
-			err = errors.Join(err, currentErr)
-			return
-		}
-		if !sameOptionalString(startingRevision, current) && current != nil {
-			result = recoverResult(*current)
-		}
 	}()
 	return run()
 }

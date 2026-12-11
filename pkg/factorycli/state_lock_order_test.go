@@ -1,0 +1,74 @@
+package factorycli
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/cloudboss/unobin/pkg/sdk/state"
+)
+
+type lockOrderStore struct {
+	rev      string
+	unlocked bool
+	events   []string
+}
+
+type lockOrderLock struct {
+	store *lockOrderStore
+}
+
+func (l *lockOrderLock) Unlock() error {
+	l.store.unlocked = true
+	l.store.events = append(l.store.events, "unlock")
+	return nil
+}
+
+func (s *lockOrderStore) Stack() string                      { return "dev" }
+func (s *lockOrderStore) Current() (*state.Snapshot, error)  { return nil, state.ErrNoCurrent }
+func (s *lockOrderStore) Get(string) (*state.Snapshot, error) { return nil, state.ErrNoCurrent }
+func (s *lockOrderStore) Write(*state.Snapshot) (string, error) {
+	return "", errors.New("unused")
+}
+func (s *lockOrderStore) SetCurrent(string) error         { return nil }
+func (s *lockOrderStore) List() ([]string, error)         { return nil, nil }
+func (s *lockOrderStore) Delete(string) error             { return nil }
+func (s *lockOrderStore) ForceUnlock() error              { return nil }
+func (s *lockOrderStore) Lock(context.Context) (state.Lock, error) {
+	s.events = append(s.events, "lock")
+	return &lockOrderLock{store: s}, nil
+}
+
+func (s *lockOrderStore) CurrentRev() (string, error) {
+	if s.unlocked {
+		s.events = append(s.events, "current-after-unlock")
+	} else {
+		s.events = append(s.events, "current-while-locked")
+	}
+	return s.rev, nil
+}
+
+func TestRunLockedStateMutationChecksRevisionBeforeUnlock(t *testing.T) {
+	store := &lockOrderStore{rev: "rev-1"}
+	recovered, err := runLockedStateMutation(
+		context.Background(),
+		store,
+		func() (*string, error) {
+			store.rev = "rev-2"
+			return nil, errors.New("ambiguous write failure")
+		},
+		func(rev string) *string { return &rev },
+	)
+	require.Error(t, err)
+	require.NotNil(t, recovered)
+	assert.Equal(t, "rev-2", *recovered)
+	assert.Equal(t, []string{
+		"lock",
+		"current-while-locked",
+		"current-while-locked",
+		"unlock",
+	}, store.events)
+}
