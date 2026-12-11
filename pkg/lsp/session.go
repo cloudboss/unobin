@@ -21,6 +21,7 @@ type Options struct {
 // Session owns the state for one LSP client connection.
 type Session struct {
 	mu                sync.Mutex
+	publishMu         sync.Mutex
 	version           string
 	documents         *DocumentStore
 	projects          *ProjectCache
@@ -125,6 +126,8 @@ func (s *Session) HandleRequest(
 		return s.handleCompletion(ctx, req.Params)
 	case "textDocument/hover":
 		return s.handleHover(ctx, req.Params)
+	case "textDocument/didClose":
+		return nil, s.handleDidClose(ctx, req.Params)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -142,8 +145,6 @@ func (s *Session) HandleRequest(
 		return nil, s.handleDidChange(req.Params)
 	case "textDocument/didSave":
 		return nil, s.handleDidSave(req.Params)
-	case "textDocument/didClose":
-		return nil, s.handleDidClose(req.Params)
 	case "workspace/didChangeWatchedFiles":
 		return nil, s.handleDidChangeWatchedFiles(req.Params)
 	default:
@@ -246,17 +247,29 @@ func (s *Session) handleDidChangeWatchedFiles(params json.RawMessage) *protocol.
 	return s.publishOpenDiagnostics()
 }
 
-func (s *Session) handleDidClose(params json.RawMessage) *protocol.ResponseError {
+func (s *Session) handleDidClose(
+	ctx context.Context, params json.RawMessage,
+) *protocol.ResponseError {
 	var close protocol.DidCloseTextDocumentParams
 	if err := decodeParams(params, &close); err != nil {
 		return err
 	}
+	s.publishMu.Lock()
+	defer s.publishMu.Unlock()
+	s.mu.Lock()
+	if err := s.requestStateError(ctx); err != nil {
+		s.mu.Unlock()
+		return err
+	}
 	s.documents.Close(close.TextDocument.URI)
 	delete(s.analyses, close.TextDocument.URI)
-	if s.workers != nil {
-		s.workers.cancelDocument(close.TextDocument.URI)
+	workers := s.workers
+	sender := s.sender
+	s.mu.Unlock()
+	if workers != nil {
+		workers.cancelDocument(close.TextDocument.URI)
 	}
-	return s.publishEmptyDiagnostics(close.TextDocument.URI)
+	return publishEmptyDiagnosticsWithSender(sender, close.TextDocument.URI)
 }
 
 func (s *Session) handleFormatting(
@@ -418,11 +431,13 @@ func (s *Session) publishDiagnostics(doc *Document) *protocol.ResponseError {
 	return nil
 }
 
-func (s *Session) publishEmptyDiagnostics(uri string) *protocol.ResponseError {
-	if s.sender == nil {
+func publishEmptyDiagnosticsWithSender(
+	sender protocol.Sender, uri string,
+) *protocol.ResponseError {
+	if sender == nil {
 		return nil
 	}
-	err := s.sender("textDocument/publishDiagnostics", protocol.PublishDiagnosticsParams{
+	err := sender("textDocument/publishDiagnostics", protocol.PublishDiagnosticsParams{
 		URI:         uri,
 		Diagnostics: []protocol.Diagnostic{},
 	})

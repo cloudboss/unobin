@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"path/filepath"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -294,4 +295,56 @@ func TestSessionUnknownMethod(t *testing.T) {
 	})
 	require.NotNil(t, rpcErr)
 	require.Equal(t, protocol.ErrorCodeMethodNotFound, rpcErr.Code)
+}
+
+func TestSessionDidCloseSerializesDiagnosticsPublish(t *testing.T) {
+	uri := PathToFileURI(filepath.Join(t.TempDir(), "factory.ub"))
+	session := NewSession("dev")
+	doc, err := session.documents.Open(uri, 1, "bad")
+	require.NoError(t, err)
+	analysis := &documentAnalysis{
+		document:          doc,
+		dependencyVersion: session.dependencyVersion,
+		diagnostics: []protocol.Diagnostic{{
+			Message: "stale error",
+		}},
+	}
+
+	var mu sync.Mutex
+	var published []protocol.PublishDiagnosticsParams
+	session.SetSender(func(method string, params any) error {
+		if method == "textDocument/publishDiagnostics" {
+			mu.Lock()
+			published = append(published, params.(protocol.PublishDiagnosticsParams))
+			mu.Unlock()
+		}
+		return nil
+	})
+
+	closeParams, err := json.Marshal(protocol.DidCloseTextDocumentParams{
+		TextDocument: protocol.TextDocumentIdentifier{URI: uri},
+	})
+	require.NoError(t, err)
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		session.publishAnalyzedDiagnostics(t.Context(), analysis)
+	}()
+	go func() {
+		defer wg.Done()
+		_, rpcErr := session.HandleRequest(t.Context(), &protocol.RequestMessage{
+			JSONRPC: "2.0",
+			Method:  "textDocument/didClose",
+			Params:  closeParams,
+		})
+		require.Nil(t, rpcErr)
+	}()
+	wg.Wait()
+
+	require.NotEmpty(t, published)
+	last := published[len(published)-1]
+	require.Empty(t, last.Diagnostics,
+		"final diagnostics after didClose must be empty, got %+v", published)
 }

@@ -55,6 +55,8 @@ func (s *Session) analyzeDiagnostics(
 }
 
 func (s *Session) publishAnalyzedDiagnostics(ctx context.Context, analysis *documentAnalysis) {
+	s.publishMu.Lock()
+	defer s.publishMu.Unlock()
 	s.mu.Lock()
 	doc := analysis.document
 	current, open := s.documents.Get(doc.URI)
