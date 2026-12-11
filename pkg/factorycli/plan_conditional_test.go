@@ -35,3 +35,42 @@ func TestPlanRendersConditionalReplacement(t *testing.T) {
 	require.Equal(t, []string{"subnet"}, summary.Steps[0].PendingReplacementReasons)
 	require.Empty(t, summary.Steps[0].ReplacementReasons)
 }
+
+func TestPlanRendersRemovedPriorInputs(t *testing.T) {
+	step := &runtime.PlanStep{
+		Address:         "resource.item",
+		Kind:            runtime.NodeResource,
+		Decision:        runtime.DecisionUpdate,
+		Inputs:          map[string]any{"keep": "same"},
+		PriorInputs:     map[string]any{"keep": "same", "dropped": "old", "secret": "s3cr3t"},
+		SensitiveInputs: []string{"secret"},
+	}
+	var out bytes.Buffer
+	printPlan(&out, &runtime.Plan{Steps: []*runtime.PlanStep{step}}, true)
+	require.Contains(t, out.String(), "dropped: 'old' -> null")
+	require.Contains(t, out.String(), "secret: <sensitive> -> <sensitive>")
+	require.NotContains(t, out.String(), "s3cr3t")
+}
+
+func TestPlanRendersConditionalDecisionInGroupAndComposite(t *testing.T) {
+	plan := &runtime.Plan{
+		Steps: []*runtime.PlanStep{
+			{
+				Address:   "resource.comp",
+				Kind:      runtime.NodeResource,
+				Composite: true,
+				Decision:  runtime.DecisionNoOp,
+			},
+			{
+				Address:          "resource.comp/resource.child['a']",
+				Kind:             runtime.NodeResource,
+				Decision:         runtime.DecisionNoOp,
+				AllowedDecisions: []runtime.Decision{runtime.DecisionNoOp, runtime.DecisionReplace},
+			},
+		},
+	}
+	var out bytes.Buffer
+	printPlan(&out, plan, true)
+	require.Contains(t, out.String(), "(replace) resource.comp  (composite)")
+	require.Contains(t, out.String(), "(replace) resource.child  (for-each, 1 instance)")
+}

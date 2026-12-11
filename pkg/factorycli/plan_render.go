@@ -179,25 +179,46 @@ func renderPlanTree(out io.Writer, t *planTree, parent string, depth int, ascii 
 // upstream shows the source addresses in angle brackets; a field that forces a
 // replacement is tagged so the reason for the replace is visible.
 func renderStepInputs(out io.Writer, pad string, step *runtime.PlanStep) {
-	for _, key := range sortedMapKeys(step.Inputs) {
+	for _, key := range stepInputKeys(step) {
 		fmt.Fprintf(out, "%s%s: %s%s\n",
 			pad, key, renderInputValue(step, key), replaceNote(step, key))
 	}
 }
 
-// renderInputValue renders a field's planned value. When the step records the
-// inputs a prior apply saw and this field's value changed, it reads as
-// `old -> new`; an unchanged field, or a create with no prior, shows the new
-// value alone.
+func stepInputKeys(step *runtime.PlanStep) []string {
+	if step.Decision == runtime.DecisionDestroy || len(step.PriorInputs) == 0 {
+		return sortedMapKeys(step.Inputs)
+	}
+	seen := make(map[string]struct{}, len(step.Inputs)+len(step.PriorInputs))
+	for k := range step.Inputs {
+		seen[k] = struct{}{}
+	}
+	for k := range step.PriorInputs {
+		seen[k] = struct{}{}
+	}
+	keys := make([]string, 0, len(seen))
+	for k := range seen {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	return keys
+}
+
+// renderInputValue renders a field's planned value. When the step has
+// prior inputs and this field changed or was removed, it reads as
+// `old -> new`; an unchanged field, or a create with no prior, shows
+// the new value alone.
 func renderInputValue(step *runtime.PlanStep, field string) string {
+	sensitive := slices.Contains(step.SensitiveInputs, field)
 	newVal := newInputValue(step, field)
 	prior, ok := step.PriorInputs[field]
-	if !ok || sameJSONValue(prior, step.Inputs[field]) {
+	cur, hasCur := step.Inputs[field]
+	if !ok || (hasCur && sameJSONValue(prior, cur)) {
 		return newVal
 	}
-	priorVal := formatValue(prior)
-	if slices.Contains(step.SensitiveInputs, field) {
-		priorVal = sensitivePlaceholder
+	priorVal := sensitivePlaceholder
+	if !sensitive {
+		priorVal = formatValue(prior)
 	}
 	return priorVal + " -> " + newVal
 }
@@ -308,24 +329,40 @@ func renderForEachGroup(
 	return end - start
 }
 
+var decisionPriority = map[runtime.Decision]int{
+	runtime.DecisionDestroy: 5,
+	runtime.DecisionReplace: 4,
+	runtime.DecisionCreate:  3,
+	runtime.DecisionUpdate:  2,
+	runtime.DecisionRerun:   1,
+}
+
+func considerStepDecision(
+	best runtime.Decision,
+	bestPri int,
+	step *runtime.PlanStep,
+) (runtime.Decision, int) {
+	if pri, ok := decisionPriority[step.Decision]; ok && pri > bestPri {
+		bestPri = pri
+		best = step.Decision
+	}
+	for _, allowed := range step.AllowedDecisions {
+		if pri, ok := decisionPriority[allowed]; ok && pri > bestPri {
+			bestPri = pri
+			best = allowed
+		}
+	}
+	return best, bestPri
+}
+
 // strongestDecision picks the most consequential decision among a
 // group of per-instance steps. Destroy > Replace > Create > Update >
 // Rerun; anything else returns NoOp.
 func strongestDecision(steps []*runtime.PlanStep) runtime.Decision {
-	priority := map[runtime.Decision]int{
-		runtime.DecisionDestroy: 5,
-		runtime.DecisionReplace: 4,
-		runtime.DecisionCreate:  3,
-		runtime.DecisionUpdate:  2,
-		runtime.DecisionRerun:   1,
-	}
 	best := runtime.DecisionNoOp
 	bestPri := 0
 	for _, s := range steps {
-		if pri, ok := priority[s.Decision]; ok && pri > bestPri {
-			bestPri = pri
-			best = s.Decision
-		}
+		best, bestPri = considerStepDecision(best, bestPri, s)
 	}
 	return best
 }
@@ -346,13 +383,6 @@ func anyChangeRecursive(t *planTree, parent string) bool {
 }
 
 func boundaryDecisionRecursive(t *planTree, addr string) runtime.Decision {
-	priority := map[runtime.Decision]int{
-		runtime.DecisionDestroy: 5,
-		runtime.DecisionReplace: 4,
-		runtime.DecisionCreate:  3,
-		runtime.DecisionUpdate:  2,
-		runtime.DecisionRerun:   1,
-	}
 	best := runtime.DecisionNoOp
 	bestPri := 0
 	var visit func(p string)
@@ -362,10 +392,7 @@ func boundaryDecisionRecursive(t *planTree, addr string) runtime.Decision {
 				visit(child.Address)
 				continue
 			}
-			if pri, ok := priority[child.Decision]; ok && pri > bestPri {
-				bestPri = pri
-				best = child.Decision
-			}
+			best, bestPri = considerStepDecision(best, bestPri, child)
 		}
 	}
 	visit(addr)
@@ -415,11 +442,11 @@ func printDriftStep(out io.Writer, s *runtime.PlanStep) {
 	}
 	fmt.Fprintf(out, "  ~ %s\n", s.Address)
 	for _, key := range driftedFields(s) {
-		prior := formatValue(s.PriorOutputs[key])
-		observed := formatValue(s.ObservedOutputs[key])
-		if slices.Contains(s.SensitiveOutputs, key) {
-			prior = sensitivePlaceholder
-			observed = sensitivePlaceholder
+		prior := sensitivePlaceholder
+		observed := sensitivePlaceholder
+		if !slices.Contains(s.SensitiveOutputs, key) {
+			prior = formatValue(s.PriorOutputs[key])
+			observed = formatValue(s.ObservedOutputs[key])
 		}
 		fmt.Fprintf(out, "      %s: %s -> %s\n", key, prior, observed)
 	}
