@@ -1,0 +1,30 @@
+svc: resource {
+  inputs: {
+    env: {
+      type:    string
+      default: 'dev'
+    }
+    port: {
+      type:    integer
+      default: 8080
+    }
+    replicas: {
+      type:    integer
+      default: 1
+    }
+  }
+  constraints: [
+    {
+      kind:    predicate
+      when:    true
+      require: input.port >= 1024
+      message: 'port must be >= 1024'
+    },
+    {
+      kind:    predicate
+      when:    input.env == 'prod'
+      require: input.replicas >= 2
+      message: 'prod needs at least 2 replicas'
+    },
+  ]
+}

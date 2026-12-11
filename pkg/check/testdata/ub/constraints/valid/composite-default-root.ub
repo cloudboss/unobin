@@ -1,0 +1,9 @@
+imports: {
+  app: 'example.com/app'
+}
+resources: {
+  ok:  app.svc {}
+  bad: app.svc {
+    env: 'prod'
+  }
+}

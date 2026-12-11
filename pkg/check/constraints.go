@@ -15,6 +15,11 @@ import (
 // left to the type checker.
 func (c *Checker) LiteralConstraints() *lang.ErrorList {
 	errs := lang.NewErrorList(0)
+	type parsedConstraints struct {
+		entries   []lang.ConstraintEntry
+		parseErrs *lang.ErrorList
+	}
+	specCache := map[*runtime.TypeSchema]parsedConstraints{}
 	for _, addr := range slices.Sorted(maps.Keys(c.dag.Nodes)) {
 		n := c.dag.Nodes[addr]
 		if n.IsComposite() {
@@ -43,10 +48,15 @@ func (c *Checker) LiteralConstraints() *lang.ErrorList {
 			continue
 		}
 		deferMissingRequiredInputs(values, schema)
-		entries, parseErrs := lang.ParseSpecs(schema.Constraints)
-		addLiteralConstraintErrors(errs, n, parseErrs)
+		parsed, ok := specCache[schema]
+		if !ok {
+			entries, parseErrs := lang.ParseSpecs(schema.Constraints)
+			parsed = parsedConstraints{entries: entries, parseErrs: parseErrs}
+			specCache[schema] = parsed
+		}
+		addLiteralConstraintErrors(errs, n, parsed.parseErrs)
 		eval := runtime.ConstraintEvaluator(runtime.EvalContext{Inputs: values})
-		for i, entry := range entries {
+		for i, entry := range parsed.entries {
 			checked := lang.CheckPartialConstraintEntry(
 				i, entry, values, eval, lang.DisplayNodeRelative, runtime.IsPendingValue,
 			)
@@ -69,9 +79,19 @@ func checkCompositeLiteralConstraints(errs *lang.ErrorList, n *runtime.Node) {
 	if values == nil {
 		return
 	}
+	defaultScope := &runtime.EvalContext{Libraries: n.Libraries}
 	for _, input := range n.CompositeSyntaxBody.Inputs {
 		name := input.Name.Name
 		if _, ok := values[name]; ok {
+			continue
+		}
+		if defExpr := inputDeclDefaultExpr(input.Body); defExpr != nil {
+			val, evalErr := runtime.Eval(defExpr, defaultScope)
+			if evalErr == nil {
+				values[name] = val
+			} else {
+				values[name] = runtime.PendingValue{}
+			}
 			continue
 		}
 		_, optional, defaulted := syntaxInputType(input)
@@ -89,6 +109,18 @@ func checkCompositeLiteralConstraints(errs *lang.ErrorList, n *runtime.Node) {
 		runtime.IsPendingValue,
 	)
 	addLiteralConstraintErrors(errs, n, checked)
+}
+
+func inputDeclDefaultExpr(body *lang.ObjectLit) lang.Expr {
+	if body == nil {
+		return nil
+	}
+	for _, fld := range body.Fields {
+		if fld.Key.Kind == lang.FieldIdent && fld.Key.Name == "default" {
+			return fld.Value
+		}
+	}
+	return nil
 }
 
 func addLiteralConstraintErrors(errs *lang.ErrorList, n *runtime.Node, details *lang.ErrorList) {

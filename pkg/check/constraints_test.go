@@ -324,6 +324,20 @@ func TestCheckLiteralConstraintsInsideComposite(t *testing.T) {
 	require.Empty(t, ok.Messages())
 }
 
+func TestCheckLiteralCompositeConstraintsEvaluatesDefaults(t *testing.T) {
+	fixture := parseSyntaxCompositeFixture(t, checkConstraintFixture(t, "composite-default-lib"))
+	body := fixture.body
+	libs := map[string]*runtime.Library{
+		"app": {ResourceComposites: map[string]*runtime.CompositeType{
+			"svc": {Name: "svc", SyntaxBody: &body},
+		}},
+	}
+	errs := checkSyntaxLiteralConstraints(t, checkConstraintFixture(t, "composite-default-root"), libs)
+	require.Equal(t, []string{
+		"resource.bad: constraints[1] (predicate): prod needs at least 2 replicas",
+	}, errs.Messages())
+}
+
 // TestCheckLiteralConstraintsDeterministic runs each case repeatedly and
 // requires byte-identical messages, so map iteration order cannot leak
 // into the reported diagnostics.
