@@ -719,7 +719,8 @@ func (w *walker) eachStructField(
 	}
 	w.structOpen(st)
 	for _, fld := range st.Fields.List {
-		if !hasExportedName(fld) {
+		names := exportedFieldNames(fld)
+		if len(names) == 0 {
 			continue
 		}
 		name, skip, isSensitive, unknown := parseUBFieldTag(fld.Tag)
@@ -736,26 +737,51 @@ func (w *walker) eachStructField(
 					fmt.Errorf("unknown ub option %q on field %s", opt, fieldLabel(fld)))
 			}
 		}
-		for _, fieldName := range fld.Names {
-			if !fieldName.IsExported() {
-				continue
-			}
+		for _, fieldName := range names {
 			kebab := name
 			if kebab == "" {
-				kebab = lang.PascalToKebab(fieldName.Name)
+				kebab = lang.PascalToKebab(fieldName)
 			}
 			fn(kebab, fld, isSensitive)
 		}
 	}
 }
 
-func hasExportedName(fld *ast.Field) bool {
+func exportedFieldNames(fld *ast.Field) []string {
+	if len(fld.Names) == 0 {
+		if name := embeddedFieldName(fld.Type); name != "" && ast.IsExported(name) {
+			return []string{name}
+		}
+		return nil
+	}
+	var out []string
 	for _, fieldName := range fld.Names {
 		if fieldName.IsExported() {
-			return true
+			out = append(out, fieldName.Name)
 		}
 	}
-	return false
+	return out
+}
+
+func embeddedFieldName(e ast.Expr) string {
+	for {
+		switch v := e.(type) {
+		case *ast.ParenExpr:
+			e = v.X
+		case *ast.StarExpr:
+			e = v.X
+		case *ast.IndexExpr:
+			e = v.X
+		case *ast.IndexListExpr:
+			e = v.X
+		case *ast.Ident:
+			return v.Name
+		case *ast.SelectorExpr:
+			return v.Sel.Name
+		default:
+			return ""
+		}
+	}
 }
 
 // typeFromAST converts a Go AST type expression to a typecheck.Type.
@@ -1786,11 +1812,8 @@ func (w *walker) structOpen(st *ast.StructType) bool {
 		tag := fieldUBTag(f.Tag)
 		if !tag.Remain {
 			if !tag.Skip {
-				for _, n := range f.Names {
-					if !n.IsExported() {
-						continue
-					}
-					name := tag.FieldName(n.Name)
+				for _, fieldName := range exportedFieldNames(f) {
+					name := tag.FieldName(fieldName)
 					if isOpen && names[name] && w.errs != nil {
 						*w.errs = append(*w.errs, fmt.Errorf("ambiguous declared name %q", name))
 					}

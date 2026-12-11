@@ -53,3 +53,53 @@ func Library() *runtime.Library {
 	require.Equal(t, typecheck.TString(), res.Inputs["api-token"])
 	require.Contains(t, res.SensitiveInputs, "api-token")
 }
+
+func TestReadIncludesExportedEmbeddedStructFields(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(
+		filepath.Join(dir, "go.mod"),
+		[]byte("module example.com/embed\n\ngo 1.26\n"),
+		0o644,
+	))
+	require.NoError(t, os.WriteFile(
+		filepath.Join(dir, "library.go"),
+		[]byte(`package embed
+
+import "github.com/cloudboss/unobin/pkg/runtime"
+
+type CommonMeta struct {
+	Name string
+}
+
+type hiddenMeta struct {
+	Secret string
+}
+
+type Input struct {
+	CommonMeta
+	*hiddenMeta
+}
+
+type Output struct {
+	ID string
+}
+
+func Library() *runtime.Library {
+	return &runtime.Library{
+		Resources: map[string]runtime.ResourceType{
+			"item": runtime.MakeResource[Input, Output, any](runtime.ResourceDefinition[Input, Output, any]{}),
+		},
+	}
+}
+`),
+		0o644,
+	))
+
+	schema, warnings, err := Read(dir)
+	require.NoError(t, err)
+	require.Empty(t, warnings)
+	res := schema.Resources["item"]
+	require.Contains(t, res.Inputs, "common-meta")
+	require.Equal(t, typecheck.Object, res.Inputs["common-meta"].Kind)
+	require.NotContains(t, res.Inputs, "hidden-meta")
+}
