@@ -3,6 +3,7 @@ package goschema
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -102,4 +103,88 @@ func Library() *runtime.Library {
 	require.Contains(t, res.Inputs, "common-meta")
 	require.Equal(t, typecheck.Object, res.Inputs["common-meta"].Kind)
 	require.NotContains(t, res.Inputs, "hidden-meta")
+}
+
+func TestReadTreatsNonEmptyInterfaceAsUnknown(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(
+		filepath.Join(dir, "go.mod"),
+		[]byte("module example.com/iface\n\ngo 1.26\n"),
+		0o644,
+	))
+	require.NoError(t, os.WriteFile(
+		filepath.Join(dir, "library.go"),
+		[]byte(`package iface
+
+import "github.com/cloudboss/unobin/pkg/runtime"
+
+type Input struct {
+	Reader interface{ Read([]byte) (int, error) }
+	AnyVal interface{}
+}
+
+type Output struct {
+	ID string
+}
+
+func Library() *runtime.Library {
+	return &runtime.Library{
+		Resources: map[string]runtime.ResourceType{
+			"item": runtime.MakeResource[Input, Output, any](runtime.ResourceDefinition[Input, Output, any]{}),
+		},
+	}
+}
+`),
+		0o644,
+	))
+
+	schema, warnings, err := Read(dir)
+	require.NoError(t, err)
+	res := schema.Resources["item"]
+	require.Equal(t, typecheck.Unknown, res.Inputs["reader"].Kind)
+	require.Equal(t, typecheck.Opaque, res.Inputs["any-val"].Kind)
+	require.NotEmpty(t, warnings)
+}
+
+func TestReadDoesNotDuplicateNestedOpenStructErrors(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(
+		filepath.Join(dir, "go.mod"),
+		[]byte("module example.com/dup\n\ngo 1.26\n"),
+		0o644,
+	))
+	require.NoError(t, os.WriteFile(
+		filepath.Join(dir, "library.go"),
+		[]byte(`package dup
+
+import "github.com/cloudboss/unobin/pkg/runtime"
+
+type Nested struct {
+	Extra map[string]int `+"`ub:\",remain\"`"+`
+}
+
+type Input struct {
+	Nested Nested
+}
+
+type Output struct {
+	ID string
+}
+
+func Library() *runtime.Library {
+	return &runtime.Library{
+		Resources: map[string]runtime.ResourceType{
+			"item": runtime.MakeResource[Input, Output, any](runtime.ResourceDefinition[Input, Output, any]{}),
+		},
+	}
+}
+`),
+		0o644,
+	))
+
+	_, _, err := Read(dir)
+	require.Error(t, err)
+	require.Equal(t, 1,
+		strings.Count(err.Error(), "remainder field must be a string-keyed map of opaque values"),
+		"remainder error must be emitted once, got: %v", err)
 }

@@ -515,6 +515,7 @@ type walker struct {
 	packageCache       map[string]*indexedPackage
 	importNames        map[string]string
 	visiting           map[string]bool
+	validatedStructs   map[*ast.StructType]bool
 	errs               *[]error
 	warns              *[]string
 
@@ -540,10 +541,11 @@ func newWalker(
 		cache[rootPkg.importPath] = rootPkg
 	}
 	return &walker{
-		roots:        roots,
-		packageCache: cache,
-		visiting:     map[string]bool{},
-		errs:         errs,
+		roots:            roots,
+		packageCache:     cache,
+		visiting:         map[string]bool{},
+		validatedStructs: map[*ast.StructType]bool{},
+		errs:             errs,
 		warns:        warns,
 		importPath:   rootPkg.importPath,
 		files:        rootPkg.files,
@@ -669,12 +671,19 @@ func (w *walker) objectFieldsFromPackage(
 func (w *walker) objectFieldsFromStruct(
 	st *ast.StructType,
 ) ([]typecheck.ObjectField, map[string]bool) {
+	fields, sensitive, _ := w.objectFieldsAndOpenFromStruct(st)
+	return fields, sensitive
+}
+
+func (w *walker) objectFieldsAndOpenFromStruct(
+	st *ast.StructType,
+) ([]typecheck.ObjectField, map[string]bool, bool) {
 	if st.Fields == nil {
-		return nil, nil
+		return nil, nil, false
 	}
 	fields := []typecheck.ObjectField{}
 	var sensitive map[string]bool
-	w.eachStructField(st, func(kebab string, fld *ast.Field, isSensitive bool) {
+	open := w.eachStructField(st, func(kebab string, fld *ast.Field, isSensitive bool) {
 		t := w.operationFieldType(kebab, fld)
 		if t.ContainsUnknown() {
 			w.addWarnf("field %s: Go type %s does not fully map to language types, "+
@@ -688,7 +697,7 @@ func (w *walker) objectFieldsFromStruct(
 			sensitive[kebab] = true
 		}
 	})
-	return fields, sensitive
+	return fields, sensitive, open
 }
 
 func objectFieldsToMap(fields []typecheck.ObjectField) map[string]typecheck.Type {
@@ -713,11 +722,11 @@ func objectFieldsToMap(fields []typecheck.ObjectField) map[string]typecheck.Type
 // once per field.
 func (w *walker) eachStructField(
 	st *ast.StructType, fn func(kebab string, fld *ast.Field, sensitive bool),
-) {
+) bool {
 	if st.Fields == nil {
-		return
+		return false
 	}
-	w.structOpen(st)
+	open := w.structOpen(st)
 	for _, fld := range st.Fields.List {
 		names := exportedFieldNames(fld)
 		if len(names) == 0 {
@@ -745,6 +754,7 @@ func (w *walker) eachStructField(
 			fn(kebab, fld, isSensitive)
 		}
 	}
+	return open
 }
 
 func exportedFieldNames(fld *ast.Field) []string {
@@ -838,10 +848,13 @@ func (w *walker) typeFromAST(e ast.Expr) typecheck.Type {
 		}
 		return typecheck.TMap(w.collectionElementType(v.Value))
 	case *ast.InterfaceType:
-		return typecheck.TOpaque()
+		if w.emptyInterface(v, map[string]bool{}) {
+			return typecheck.TOpaque()
+		}
+		return typecheck.TUnknown()
 	case *ast.StructType:
-		fields, _ := w.objectFieldsFromStruct(v)
-		return typecheck.Type{Kind: typecheck.Object, Fields: fields, Open: w.structOpen(v)}
+		fields, _, open := w.objectFieldsAndOpenFromStruct(v)
+		return typecheck.Type{Kind: typecheck.Object, Fields: fields, Open: open}
 	}
 	return typecheck.TUnknown()
 }
@@ -938,10 +951,10 @@ func (w *walker) namedTypeFromIdent(name string) typecheck.Type {
 		return w.typeFromAST(spec.Type)
 	}
 	var out []typecheck.ObjectField
-	w.eachStructField(st, func(kebab string, fld *ast.Field, _ bool) {
+	open := w.eachStructField(st, func(kebab string, fld *ast.Field, _ bool) {
 		out = append(out, objectField(kebab, w.operationFieldType(kebab, fld)))
 	})
-	return typecheck.Type{Kind: typecheck.Object, Fields: out, Open: w.structOpen(st)}
+	return typecheck.Type{Kind: typecheck.Object, Fields: out, Open: open}
 }
 
 // objectField builds one Object field from a struct field's kebab
@@ -1796,8 +1809,12 @@ func (w *walker) resolveUnderlying(e ast.Expr, seen map[string]bool) (*walker, a
 
 func (w *walker) structOpen(st *ast.StructType) bool {
 	open := false
-	if st.Fields == nil {
+	if st == nil || st.Fields == nil {
 		return false
+	}
+	alreadyValidated := w.validatedStructs != nil && w.validatedStructs[st]
+	if w.validatedStructs != nil {
+		w.validatedStructs[st] = true
 	}
 	names := map[string]bool{}
 	for _, f := range st.Fields.List {
@@ -1805,6 +1822,9 @@ func (w *walker) structOpen(st *ast.StructType) bool {
 			open = true
 			break
 		}
+	}
+	if alreadyValidated {
+		return open
 	}
 	isOpen := open
 	open = false
