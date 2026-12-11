@@ -515,11 +515,11 @@ func checkComprehensionSource(src Type, pos lang.Position, errs *lang.ErrorList)
 		return
 	}
 	switch src.Kind {
-	case Unknown, List, Map, Object, Tuple:
+	case Unknown, List, Map, Object, LibraryConfig, Tuple:
 		return
 	case Optional:
 		switch src.Unwrap().Kind {
-		case Unknown, List, Map, Object, Tuple:
+		case Unknown, List, Map, Object, LibraryConfig, Tuple:
 			errs.Addf(lang.ErrType, pos,
 				"comprehension source may be null; supply a fallback, like "+
 					"xs ?? [] (got %s)", src)
@@ -546,10 +546,17 @@ func comprehensionBindingTypes(src Type) (key, elem Type) {
 			return TInteger(), j
 		}
 		return TInteger(), TUnknown()
-	case Object:
+	case Object, LibraryConfig:
+		if src.Open {
+			return TString(), TUnknown()
+		}
 		types := make([]Type, len(src.Fields))
 		for i, f := range src.Fields {
-			types[i] = f.Type
+			ft := f.Type
+			if f.Optional && !f.Defaulted {
+				ft = TOptional(ft)
+			}
+			types[i] = ft
 		}
 		if j, ok := joinAll(types); ok {
 			return TString(), j

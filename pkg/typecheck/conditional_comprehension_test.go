@@ -223,3 +223,42 @@ func TestInferComprehensionElementAgainstTarget(t *testing.T) {
 	require.Len(t, errs.Errors(), 1)
 	assert.Contains(t, errs.Errors()[0].Msg, "expected integer, got string")
 }
+
+func TestInferComprehensionOverLibraryConfigOpenAndOptionalObject(t *testing.T) {
+	scope := &Scope{
+		Inputs: []ObjectField{
+			{
+				Name: "aws",
+				Type: TLibraryConfig("example.com/aws", "example.com/aws.Config", "d1", []ObjectField{
+					{Name: "region", Type: TString()},
+				}),
+			},
+			{
+				Name: "open",
+				Type: TOpenObject([]ObjectField{{Name: "a", Type: TString()}}),
+			},
+			{
+				Name: "opt",
+				Type: TObject([]ObjectField{
+					{Name: "a", Type: TString()},
+					{Name: "b", Type: TString(), Optional: true},
+				}),
+			},
+		},
+	}
+
+	errs := lang.NewErrorList(0)
+	got := Infer(parseExpr(t, "{ for k, v in input.aws : k => v }"), TUnknown(), scope, errs)
+	assert.True(t, got.Equal(TMap(TString())), "got %s", got)
+	assert.Empty(t, errs.Messages())
+
+	errs = lang.NewErrorList(0)
+	got = Infer(parseExpr(t, "[ for v in input.open : v ]"), TUnknown(), scope, errs)
+	assert.True(t, got.Equal(TList(TUnknown())), "got %s", got)
+	assert.Empty(t, errs.Messages())
+
+	errs = lang.NewErrorList(0)
+	got = Infer(parseExpr(t, "[ for v in input.opt : v ]"), TUnknown(), scope, errs)
+	assert.True(t, got.Equal(TList(TOptional(TString()))), "got %s", got)
+	assert.Empty(t, errs.Messages())
+}
