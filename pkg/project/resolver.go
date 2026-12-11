@@ -400,7 +400,11 @@ func WrapGoModuleReplaces(
 			local: abs,
 		})
 	}
-	return &replaceResolver{replacements: replacements, wrapped: resolver}, nil
+	return &replaceResolver{
+		replacements:    replacements,
+		wrapped:         resolver,
+		matchModulePath: true,
+	}, nil
 }
 
 // AbsReplacePath resolves a replace target to an absolute path; a relative
@@ -431,8 +435,9 @@ func validateReplacementProject(dep deps.Dependency, path string) error {
 }
 
 type replaceResolver struct {
-	replacements []localReplacement
-	wrapped      resolve.Resolver
+	replacements    []localReplacement
+	wrapped         resolve.Resolver
+	matchModulePath bool
 }
 
 type localReplacement struct {
@@ -522,6 +527,9 @@ func addReplacementModuleMetadata(src *resolve.Source) error {
 }
 
 func (r *replaceResolver) match(ri *resolve.RemoteImport) (localReplacementMatch, bool) {
+	if r.matchModulePath {
+		return r.matchGoModule(ri)
+	}
 	pkg := deps.RemotePackage{URL: ri.URL, Subdir: ri.Subdir}
 	projects := make([]deps.ProjectID, 0, len(r.replacements))
 	locals := make(map[deps.Dependency]string, len(r.replacements))
@@ -540,4 +548,39 @@ func (r *replaceResolver) match(ri *resolve.RemoteImport) (localReplacementMatch
 	}
 	dep := owner.Project.Dependency()
 	return localReplacementMatch{dep: dep, local: locals[dep], suffix: suffix}, true
+}
+
+func (r *replaceResolver) matchGoModule(ri *resolve.RemoteImport) (localReplacementMatch, bool) {
+	fullPath := ri.URL
+	if ri.Subdir != "" {
+		fullPath = ri.URL + "/" + ri.Subdir
+	}
+	var best localReplacement
+	bestSuffix := ""
+	found := false
+	for _, repl := range r.replacements {
+		prefix := repl.dep.URL
+		var suffix string
+		switch {
+		case fullPath == prefix:
+			suffix = ""
+		case strings.HasPrefix(fullPath, prefix+"/"):
+			suffix = strings.TrimPrefix(fullPath, prefix+"/")
+		default:
+			continue
+		}
+		if !found || len(prefix) > len(best.dep.URL) {
+			best = repl
+			bestSuffix = suffix
+			found = true
+		}
+	}
+	if !found {
+		return localReplacementMatch{}, false
+	}
+	dep := best.dep
+	if sub, ok := strings.CutPrefix(best.dep.URL, ri.URL+"/"); ok {
+		dep = deps.Dependency{URL: ri.URL, Subdir: sub}
+	}
+	return localReplacementMatch{dep: dep, local: best.local, suffix: bestSuffix}, true
 }
