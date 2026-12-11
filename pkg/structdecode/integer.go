@@ -34,6 +34,16 @@ func integerDecodeHook(from, to reflect.Value) (any, error) {
 		return f, nil
 	}
 	if floating {
+		switch from.Kind() {
+		case reflect.Float32, reflect.Float64:
+			f := from.Float()
+			if math.IsNaN(f) || math.IsInf(f, 0) {
+				return nil, fmt.Errorf("expected a finite number for %s", to.Type())
+			}
+			if kind == reflect.Float32 && math.Abs(f) > math.MaxFloat32 {
+				return nil, fmt.Errorf("number overflows %s", to.Type())
+			}
+		}
 		return data, nil
 	}
 	var overflow bool
