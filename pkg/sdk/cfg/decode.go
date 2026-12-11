@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"reflect"
 	"slices"
 
@@ -124,7 +125,9 @@ func decodeStruct(s reflect.Value, raw map[string]any, path string, errs *errLis
 	}
 	for _, k := range slices.Sorted(maps.Keys(raw)) {
 		if !seen[k] && metadata.Remain >= 0 {
-			setRemainder(s.Field(metadata.Remain), k, raw[k])
+			if err := setRemainder(s.Field(metadata.Remain), k, raw[k]); err != nil {
+				errs.addf("field %s: %s", joinPath(path, k), err)
+			}
 		} else if !seen[k] {
 			errs.addf("unknown key %s", joinPath(path, k))
 		}
@@ -365,8 +368,7 @@ func decodeList(
 	}
 	out := reflect.MakeSlice(valueField.Type(), 0, len(arr))
 	for i, item := range arr {
-		elem := reflect.New(element.Type()).Elem()
-		elem.Set(element)
+		elem := cloneDefaultValue(element)
 		itemPath := fmt.Sprintf("%s[%d]", path, i)
 		decodeField(elem, element.Type(), item, true, false, itemPath, errs)
 		out = reflect.Append(out, elem)
@@ -417,8 +419,7 @@ func decodeMap(
 	}
 	slices.Sort(keys)
 	for _, k := range keys {
-		elem := reflect.New(element.Type()).Elem()
-		elem.Set(element)
+		elem := cloneDefaultValue(element)
 		itemPath := fmt.Sprintf("%s[%q]", path, k)
 		decodeField(elem, element.Type(), m[k], true, false, itemPath, errs)
 		out.SetMapIndex(reflect.ValueOf(k), elem)
@@ -513,9 +514,15 @@ func decodeNumber(
 			w.Value = float64(n)
 		case int:
 			w.Value = float64(n)
+		case int32:
+			w.Value = float64(n)
 		default:
 			errs.addf("field %s: expected a number, got %s", path,
 				lang.TypeMessage(raw))
+			return
+		}
+		if math.IsNaN(w.Value) || math.IsInf(w.Value, 0) {
+			errs.addf("field %s: expected a finite number", path)
 			return
 		}
 	}
@@ -608,6 +615,13 @@ func cloneDefaultValue(v reflect.Value) reflect.Value {
 			out.SetMapIndex(iter.Key(), cloneDefaultValue(iter.Value()))
 		}
 		return out
+	case reflect.Pointer:
+		if v.IsNil() {
+			return v
+		}
+		out := reflect.New(v.Type().Elem())
+		out.Elem().Set(cloneDefaultValue(v.Elem()))
+		return out
 	case reflect.Struct:
 		out := reflect.New(v.Type()).Elem()
 		out.Set(v)
@@ -638,13 +652,19 @@ func joinPath(parent, child string) string {
 	return parent + "." + child
 }
 
-func setRemainder(extra reflect.Value, name string, value any) {
+func setRemainder(extra reflect.Value, name string, value any) error {
 	if extra.IsNil() {
 		extra.Set(reflect.MakeMap(extra.Type()))
 	}
-	item := reflect.Zero(extra.Type().Elem())
+	elemType := extra.Type().Elem()
+	item := reflect.Zero(elemType)
 	if value != nil {
-		item = reflect.ValueOf(value).Convert(extra.Type().Elem())
+		rv := reflect.ValueOf(value)
+		if !rv.Type().ConvertibleTo(elemType) {
+			return fmt.Errorf("expected %s, got %s", elemType, lang.TypeMessage(value))
+		}
+		item = rv.Convert(elemType)
 	}
 	extra.SetMapIndex(reflect.ValueOf(name).Convert(extra.Type().Key()), item)
+	return nil
 }

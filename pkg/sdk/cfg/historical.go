@@ -68,6 +68,10 @@ func decodeHistoricalValue(target reflect.Value, raw any) error {
 			if !field.IsExported() {
 				continue
 			}
+			if field.Anonymous {
+				return fmt.Errorf("historical configuration does not support embedded field %s",
+					field.Name)
+			}
 			name, ok := inputFieldName(field)
 			if !ok {
 				continue
@@ -81,7 +85,9 @@ func decodeHistoricalValue(target reflect.Value, raw any) error {
 		}
 		for _, name := range slices.Sorted(maps.Keys(object)) {
 			if !seen[name] && metadata.Remain >= 0 {
-				setRemainder(target.Field(metadata.Remain), name, object[name])
+				if err := setRemainder(target.Field(metadata.Remain), name, object[name]); err != nil {
+					return fmt.Errorf("historical configuration field %s: %w", name, err)
+				}
 			} else if !seen[name] {
 				return errors.New("historical configuration has an unknown field")
 			}

@@ -6,6 +6,7 @@
 package validate
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 
@@ -82,6 +83,9 @@ type allValidator struct {
 
 func (a *allValidator) Check(v any) error {
 	for _, x := range a.vs {
+		if x == nil {
+			continue
+		}
 		if err := x.Check(v); err != nil {
 			return err
 		}
@@ -90,9 +94,12 @@ func (a *allValidator) Check(v any) error {
 }
 
 func (a *allValidator) Describe() cfg.ValidatorDesc {
-	children := make([]cfg.ValidatorDesc, len(a.vs))
-	for i, x := range a.vs {
-		children[i] = x.Describe()
+	children := make([]cfg.ValidatorDesc, 0, len(a.vs))
+	for _, x := range a.vs {
+		if x == nil {
+			continue
+		}
+		children = append(children, x.Describe())
 	}
 	return cfg.ValidatorDesc{
 		Kind:   "all",
@@ -113,6 +120,9 @@ type funcValidator struct {
 }
 
 func (f *funcValidator) Check(v any) error {
+	if f.fn == nil {
+		return errors.New("validator function is nil")
+	}
 	return f.fn(v)
 }
 
