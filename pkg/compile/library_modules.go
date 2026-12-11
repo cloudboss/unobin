@@ -83,7 +83,12 @@ func checkSelectedLibraryModules(
 		}
 		roots = append(roots, root)
 	}
-	var failures []error
+	var (
+		failures       []error
+		checkedContext *golibrary.CompatibilityContext
+		contextBuilt   bool
+		contextErr     error
+	)
 	for _, metadata := range manifest {
 		if !metadata.Source.Linked {
 			continue
@@ -157,15 +162,18 @@ func checkSelectedLibraryModules(
 				sourceHint, declaration.Path, declaration.RequiredAPISpan, nil))
 			continue
 		}
-		context, err := compatibility.WithModules(roots)
-		if err != nil {
-			failures = append(failures, err)
+		if !contextBuilt {
+			checkedContext, contextErr = compatibility.WithModules(roots)
+			contextBuilt = true
+		}
+		if contextErr != nil {
+			failures = append(failures, contextErr)
 			continue
 		}
 		source := metadata.Source
 		source.Module.Dir = module.Dir
 		source.Dir = packageDir
-		if err := context.CheckPackage(source); err != nil {
+		if err := checkedContext.CheckPackage(source); err != nil {
 			failures = append(failures, diagnostic.Context("check actual library metadata", err))
 		}
 	}

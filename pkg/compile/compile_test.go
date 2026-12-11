@@ -13,6 +13,7 @@ import (
 	"github.com/cloudboss/unobin/pkg/deps"
 	"github.com/cloudboss/unobin/pkg/diagnostic"
 	"github.com/cloudboss/unobin/pkg/lang"
+	projectpkg "github.com/cloudboss/unobin/pkg/project"
 	"github.com/cloudboss/unobin/pkg/resolve"
 	"github.com/stretchr/testify/require"
 )
@@ -344,7 +345,7 @@ func TestGoModuleReplacesOverrideProjectAndNormalizePaths(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	wrapped, err := wrapGoModuleReplaces(base, map[string]string{
+	wrapped, err := projectpkg.WrapGoModuleReplaces(base, map[string]string{
 		"example.com/lib":     relCLI,
 		"example.com/lib/sub": subDir,
 	})

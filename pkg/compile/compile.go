@@ -710,13 +710,6 @@ func WrapReplaces(
 	return projectpkg.WrapReplaces(resolver, root, replaceUnobin, replace)
 }
 
-func wrapGoModuleReplaces(
-	resolver resolve.Resolver,
-	replaceGoModules map[string]string,
-) (resolve.Resolver, error) {
-	return projectpkg.WrapGoModuleReplaces(resolver, replaceGoModules)
-}
-
 func mergeGoModuleReplaces(replaces codegen.Replaces, replaceGoModules map[string]string) error {
 	for _, modulePath := range slices.Sorted(maps.Keys(replaceGoModules)) {
 		abs, err := filepath.Abs(replaceGoModules[modulePath])
