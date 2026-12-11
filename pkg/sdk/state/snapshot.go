@@ -142,7 +142,7 @@ func NewSnapshot(factory FactoryInfo, stack string) *Snapshot {
 // Find returns the entry at address, or nil.
 func (s *Snapshot) Find(address string) *Entry {
 	for _, e := range s.Entries {
-		if e.Address == address {
+		if e != nil && e.Address == address {
 			return e
 		}
 	}
@@ -152,7 +152,7 @@ func (s *Snapshot) Find(address string) *Entry {
 // FindScope returns the scope at address, or nil.
 func (s *Snapshot) FindScope(address string) *Scope {
 	for _, sc := range s.Scopes {
-		if sc.Address == address {
+		if sc != nil && sc.Address == address {
 			return sc
 		}
 	}
@@ -173,7 +173,14 @@ func (s *Snapshot) UpsertScope(scope *Scope) {
 	}
 	s.Scopes = append(s.Scopes, scope)
 	slices.SortFunc(s.Scopes, func(a, b *Scope) int {
-		return cmp.Compare(a.Address, b.Address)
+		var addrA, addrB string
+		if a != nil {
+			addrA = a.Address
+		}
+		if b != nil {
+			addrB = b.Address
+		}
+		return cmp.Compare(addrA, addrB)
 	})
 }
 

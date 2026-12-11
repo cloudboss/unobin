@@ -591,6 +591,9 @@ func compareProjection(planned, actual Projection, path string) error {
 		if actual.ContainsPending() {
 			return mismatch("value is still pending")
 		}
+		if actual.Kind == ProjectionAbsent {
+			return mismatch("persistence status changed")
+		}
 		classification := ClassificationPublic
 		if actual.ContainsTemporary() {
 			classification = ClassificationTemporary
@@ -751,7 +754,6 @@ func (p Projection) publicValue() any {
 type publicContainer struct {
 	pointer uintptr
 	isList  bool
-	length  int
 }
 
 func ProjectPublic(value any) (Projection, error) {
@@ -789,8 +791,8 @@ func projectPublicNode(
 	case asset.Value:
 		return Projection{Kind: ProjectionKnown, Type: "asset", Value: v}, nil
 	case map[string]any:
-		c := publicContainer{pointer: reflect.ValueOf(v).Pointer(), length: len(v)}
-		if c.pointer != 0 && c.length != 0 {
+		c := publicContainer{pointer: reflect.ValueOf(v).Pointer()}
+		if c.pointer != 0 && len(v) != 0 {
 			if active[c] {
 				return Projection{}, errors.New("public value cannot contain cycles")
 			}
@@ -807,8 +809,8 @@ func projectPublicNode(
 		}
 		return Projection{Kind: ProjectionObject, Members: members}, nil
 	case []any:
-		c := publicContainer{pointer: reflect.ValueOf(v).Pointer(), isList: true, length: len(v)}
-		if c.pointer != 0 && c.length != 0 {
+		c := publicContainer{pointer: reflect.ValueOf(v).Pointer(), isList: true}
+		if c.pointer != 0 && len(v) != 0 {
 			if active[c] {
 				return Projection{}, errors.New("public value cannot contain cycles")
 			}

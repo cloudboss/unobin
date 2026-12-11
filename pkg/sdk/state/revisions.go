@@ -19,6 +19,26 @@ func ValidatePathSegment(label, value string) error {
 	return nil
 }
 
+// NormalizePrefix validates and normalizes a multi-segment object prefix.
+// Leading and trailing slashes are removed; dot segments, backslashes, and
+// NUL bytes are rejected.
+func NormalizePrefix(prefix string) (string, error) {
+	if strings.ContainsAny(prefix, `\`+"\x00") {
+		return "", fmt.Errorf("invalid prefix %q", prefix)
+	}
+	trimmed := strings.Trim(prefix, "/")
+	if trimmed == "" {
+		return "", nil
+	}
+	parts := strings.Split(trimmed, "/")
+	for _, part := range parts {
+		if err := ValidatePathSegment("prefix segment", part); err != nil {
+			return "", fmt.Errorf("invalid prefix %q: %w", prefix, err)
+		}
+	}
+	return strings.Join(parts, "/"), nil
+}
+
 // ValidateRevision verifies that rev is a safe snapshot revision name.
 func ValidateRevision(rev string) error {
 	return ValidatePathSegment("revision", rev)
@@ -63,8 +83,11 @@ func parseRevision(revision string) parsedRevision {
 	base := revision
 	suffix := 0
 	if before, after, ok := strings.Cut(revision, "_"); ok {
+		if !allASCIIDigits(after) {
+			return parsedRevision{}
+		}
 		value, err := strconv.Atoi(after)
-		if err != nil || value < 1 || strings.Contains(before, "_") {
+		if err != nil || value < 1 {
 			return parsedRevision{}
 		}
 		base = before
@@ -75,4 +98,16 @@ func parseRevision(revision string) parsedRevision {
 		return parsedRevision{}
 	}
 	return parsedRevision{time: parsedTime, suffix: suffix, valid: true}
+}
+
+func allASCIIDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := range len(s) {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
 }

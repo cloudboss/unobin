@@ -63,6 +63,9 @@ func Seal(body []byte, payloadType PayloadType, enc encrypt.Encrypter) ([]byte, 
 	if payloadType == "" {
 		return nil, errors.New("envelope: payload-type is required")
 	}
+	if enc == nil {
+		return nil, errors.New("envelope: encrypter is required")
+	}
 	sealed, err := enc.Encrypt(body)
 	if err != nil {
 		return nil, fmt.Errorf("seal: encrypt: %w", err)
@@ -109,6 +112,9 @@ func Open(
 	enc, err := resolveEnc(env.Encrypter)
 	if err != nil {
 		return nil, err
+	}
+	if enc == nil {
+		return nil, errors.New("open: encrypter is required")
 	}
 	if enc.Describe().KeySource == "noop" &&
 		env.Encrypter != nil && env.Encrypter.Name != "" && env.Encrypter.Name != "noop" {
