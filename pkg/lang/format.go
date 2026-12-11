@@ -895,11 +895,9 @@ func (w *formatter) interpolatedInlineWidth(s *InterpolatedString) int {
 // is a space nor a join break character, so neither fold nor join splits
 // it, and neither occurs in source.
 func paddedSentinel(idx, width int) string {
-	core := "\x00" + strconv.Itoa(idx) + "\x00"
-	if len(core) >= width {
-		return core
-	}
-	return core + strings.Repeat("\x01", width-len(core))
+	prefix := "\x00" + strconv.Itoa(idx) + ":"
+	pad := max(width-len(prefix)-1, 0)
+	return prefix + strings.Repeat("\x01", pad) + "\x00"
 }
 
 // substituteSentinels replaces each paddedSentinel run in s with the
@@ -915,28 +913,33 @@ func substituteSentinels(s string, slotSrc []string) string {
 			i++
 			continue
 		}
-		j := i + 1
-		for j < len(s) && s[j] != 0 {
-			j++
-		}
-		if j >= len(s) {
+		end := strings.IndexByte(s[i+1:], 0)
+		if end < 0 {
 			b.WriteByte(s[i])
 			i++
 			continue
 		}
-		k := j + 1
-		for k < len(s) && s[k] == 1 {
-			k++
-		}
-		if idx, err := strconv.Atoi(s[i+1 : j]); err == nil && idx >= 0 && idx < len(slotSrc) {
-			b.WriteString(slotSrc[idx])
-			i = k
-			continue
+		inner := s[i+1 : i+1+end]
+		if numStr, rest, ok := strings.Cut(inner, ":"); ok && isAllByte(rest, 1) {
+			if idx, err := strconv.Atoi(numStr); err == nil && idx >= 0 && idx < len(slotSrc) {
+				b.WriteString(slotSrc[idx])
+				i = i + 1 + end + 1
+				continue
+			}
 		}
 		b.WriteByte(s[i])
 		i++
 	}
 	return b.String()
+}
+
+func isAllByte(s string, want byte) bool {
+	for i := range len(s) {
+		if s[i] != want {
+			return false
+		}
+	}
+	return true
 }
 
 // escapeTripleInterpolatedLiteral renders a literal run for a triple-
@@ -1340,11 +1343,15 @@ func wordWrapAt(s string, width int) []string {
 		width = 1
 	}
 	var lines []string
-	for len(s) > width {
-		breakAt := strings.LastIndex(s[:width+1], " ")
-		if breakAt < 0 {
-			breakAt = strings.Index(s, " ")
-			if breakAt < 0 {
+	for utf8.RuneCountInString(s) > width {
+		limit := byteOffsetAtRune(s, width+1)
+		breakAt := strings.LastIndex(s[:limit], " ")
+		if breakAt <= 0 {
+			// Avoid breaking at index 0 (which would emit an empty line
+			// that decodes as a paragraph break in folded triple strings).
+			if next := strings.Index(s[1:], " "); next >= 0 {
+				breakAt = next + 1
+			} else {
 				break
 			}
 		}
@@ -1355,6 +1362,17 @@ func wordWrapAt(s string, width int) []string {
 		lines = append(lines, s)
 	}
 	return lines
+}
+
+func byteOffsetAtRune(s string, n int) int {
+	count := 0
+	for i := range s {
+		if count == n {
+			return i
+		}
+		count++
+	}
+	return len(s)
 }
 
 // joinedBreakChars are byte values smartColumnBreak prefers to break
@@ -1376,21 +1394,15 @@ func tokenizeForJoinedBreak(s string) []breakToken {
 	tokens := make([]breakToken, 0, len(s))
 	for i := 0; i < len(s); {
 		if s[i] == 0 {
-			j := i + 1
-			for j < len(s) && s[j] != 0 {
-				j++
-			}
-			if j < len(s) {
-				k := j + 1
-				for k < len(s) && s[k] == 1 {
-					k++
-				}
+			end := strings.IndexByte(s[i+1:], 0)
+			if end >= 0 {
+				tokEnd := i + 1 + end + 1
 				tokens = append(tokens, breakToken{
 					start: i,
-					end:   k,
-					cols:  k - i,
+					end:   tokEnd,
+					cols:  tokEnd - i,
 				})
-				i = k
+				i = tokEnd
 				continue
 			}
 		}
@@ -1937,6 +1949,9 @@ func (w *formatter) writeCallArgsPacked(c *Call, indent, inner string) error {
 	w.buf.WriteByte('\n')
 	w.buf.WriteString(indent)
 	w.buf.WriteByte(')')
+	if c.S.End.Line > 0 {
+		w.lastLine = c.S.End.Line
+	}
 	return nil
 }
 

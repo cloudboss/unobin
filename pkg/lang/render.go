@@ -51,6 +51,8 @@ func renderString(s string) string {
 			b.WriteString(`\r`)
 		case '\t':
 			b.WriteString(`\t`)
+		case '\x00':
+			b.WriteString(`\0`)
 		default:
 			b.WriteRune(r)
 		}

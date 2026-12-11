@@ -76,4 +76,26 @@ func TestSmartColumnBreakPreservesUTF8AndSentinels(t *testing.T) {
 		assert.NotContains(t, rendered, "\x00")
 		assert.NotContains(t, rendered, "\x01")
 	})
+
+	t.Run("sentinel preserves adjacent SOH byte", func(t *testing.T) {
+		slot := "{{ input.x }}"
+		sent := paddedSentinel(0, len(slot))
+		rendered := substituteSentinels(sent+"\x01tail", []string{slot})
+		assert.Equal(t, slot+"\x01tail", rendered)
+	})
+}
+
+func TestWordWrapAtHandlesMultibyteUTF8AndLeadingSpace(t *testing.T) {
+	// Multibyte characters count by rune, not byte, so no panic or mid-rune slice.
+	in := "日本語テスト こんにちは世界"
+	lines := wordWrapAt(in, 8)
+	require.Equal(t, []string{"日本語テスト", "こんにちは世界"}, lines)
+
+	// Leading space must not produce an empty first line (which breaks folded strings).
+	lines = wordWrapAt(" leadingword nextword", 6)
+	require.Equal(t, []string{" leadingword", "nextword"}, lines)
+}
+
+func TestRenderStringEscapesNUL(t *testing.T) {
+	assert.Equal(t, `'a\0b'`, renderString("a\x00b"))
 }
