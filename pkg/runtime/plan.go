@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strings"
 
 	"github.com/cloudboss/unobin/pkg/diagnostic"
 	"github.com/cloudboss/unobin/pkg/lang"
@@ -356,6 +355,7 @@ func (e *Executor) Plan(ctx context.Context) (*Plan, error) {
 	if !e.Destroy {
 		rs.planning = true
 		rs.plannedByDeclaration = map[string][]*PlanStep{}
+		rs.scopeLocals = newScopeLocals(e.rootLocalExprs(), e.DAG.Nodes)
 		for _, addr := range rs.order {
 			node := e.DAG.Nodes[addr]
 			if e.pendingReadBlocksNode(rs, node) {
@@ -390,7 +390,7 @@ func (e *Executor) Plan(ctx context.Context) (*Plan, error) {
 		if err := e.finishPendingReads(ctx, rs); err != nil {
 			return nil, err
 		}
-		upgradeActionRerun(plan.Steps, e.DAG, newScopeLocals(e.rootLocalExprs(), e.DAG.Nodes))
+		upgradeActionRerun(plan.Steps, e.DAG, rs.scopeLocals)
 	}
 
 	if len(constraintErrs) > 0 {
@@ -775,18 +775,7 @@ func (e *Executor) compositeHasUpstreamChange(rs *runState, address string) bool
 	if rs == nil {
 		return false
 	}
-	prefix := address + "/"
-	for _, steps := range rs.plannedByDeclaration {
-		for _, step := range steps {
-			if !strings.HasPrefix(step.Address, prefix) {
-				continue
-			}
-			if isUpstreamChange(step.Decision) || step.mayChangeOutputs {
-				return true
-			}
-		}
-	}
-	return false
+	return rs.changingParents[address]
 }
 
 // planOneAction plans a single action instance against the given scope
@@ -862,7 +851,10 @@ func (e *Executor) actionHasUpstreamChange(rs *runState, n *Node, addr string) b
 	if rs == nil || e.DAG == nil {
 		return false
 	}
-	sl := newScopeLocals(e.rootLocalExprs(), e.DAG.Nodes)
+	sl := rs.scopeLocals
+	if sl == nil {
+		sl = newScopeLocals(e.rootLocalExprs(), e.DAG.Nodes)
+	}
 	refs := refsWithLocalsInScope(n.Body, sl.forScope(n.Composite), e.DAG.Nodes, n.Composite)
 	actionKeys := keyPath(addr)
 	for _, ref := range refs {
@@ -1058,14 +1050,12 @@ func (e *Executor) planOneData(
 // naming a composite covers every step inside it. The walk is
 // topological, so each target is planned before the read asks.
 func (e *Executor) dependsOnChange(rs *runState, n *Node) bool {
+	if rs == nil {
+		return false
+	}
 	for _, target := range e.DAG.Edges[n.Address] {
-		for tmpl, steps := range rs.plannedByDeclaration {
-			if tmpl != target && !strings.HasPrefix(tmpl, target+"/") {
-				continue
-			}
-			if slices.ContainsFunc(steps, changesOutputs) {
-				return true
-			}
+		if rs.changingDecls[target] || rs.changingDeclParents[target] {
+			return true
 		}
 	}
 	return false

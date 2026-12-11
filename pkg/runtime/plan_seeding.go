@@ -48,6 +48,7 @@ func (e *Executor) notePlannedStep(rs *runState, step *PlanStep) error {
 	declaration := declarationAddress(step.Address)
 	rs.plannedByDeclaration[declaration] = append(rs.plannedByDeclaration[declaration], step)
 	rs.plannedAddresses[step.Address] = true
+	rs.indexStepChanges(step)
 	return nil
 }
 

@@ -182,6 +182,10 @@ func (e *Executor) planOneResource(
 			}
 		}
 	}
+	if rs.pendingReadDecls == nil {
+		rs.pendingReadDecls = map[string]bool{}
+	}
+	rs.pendingReadDecls[declarationAddress(step.Address)] = true
 	rs.pendingReads = append(rs.pendingReads, &pendingRead{
 		step:       step,
 		readRT:     priorRT,
@@ -292,15 +296,11 @@ func priorBindingLabel(binding *state.Binding) string {
 }
 
 func (e *Executor) pendingReadBlocksNode(rs *runState, node *Node) bool {
-	if len(rs.pendingReads) == 0 || node == nil {
+	if len(rs.pendingReadDecls) == 0 || node == nil {
 		return false
 	}
-	pending := make(map[string]struct{}, len(rs.pendingReads))
-	for _, read := range rs.pendingReads {
-		pending[declarationAddress(read.step.Address)] = struct{}{}
-	}
 	for _, dependency := range e.DAG.Edges[node.Address] {
-		if _, ok := pending[declarationAddress(dependency)]; ok {
+		if rs.pendingReadDecls[declarationAddress(dependency)] {
 			return true
 		}
 	}
@@ -319,11 +319,13 @@ func (e *Executor) finishPendingReads(ctx context.Context, rs *runState) error {
 		return err
 	}
 	for _, read := range reads {
+		rs.indexStepChanges(read.step)
 		if err := e.seedStepAttrs(rs, read.step); err != nil {
 			return diagnostic.Context(read.step.Address, err)
 		}
 	}
 	rs.pendingReads = nil
+	rs.pendingReadDecls = nil
 	return nil
 }
 

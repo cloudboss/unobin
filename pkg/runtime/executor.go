@@ -241,10 +241,8 @@ type runState struct {
 	priorConfigProjections map[string]*state.Projection
 	configErrors           map[string]error
 
-	// pendingReads queues per-resource Read calls collected during
-	// Plan's serial walk so Plan can fan them out across workers
-	// before finalizing decisions. Apply and Refresh leave this nil.
-	pendingReads []*pendingRead
+	pendingReads     []*pendingRead
+	pendingReadDecls map[string]bool
 
 	// plannedByDeclaration indexes the steps Plan's walk has emitted so
 	// far by template address, so a later node can ask whether an
@@ -253,6 +251,10 @@ type runState struct {
 	// and Refresh leave this nil.
 	plannedByDeclaration map[string][]*PlanStep
 	plannedAddresses     map[string]bool
+	changingParents      map[string]bool
+	changingDecls        map[string]bool
+	changingDeclParents  map[string]bool
+	scopeLocals          *scopeLocals
 
 	// dependsOn maps each persisted step address to the addresses of
 	// the other entries it depends on, in instance form. ApplyPlan
@@ -488,6 +490,33 @@ func DirectParent(addr string) string {
 func (rs *runState) markNextDirty() uint64 {
 	rs.nextVersion++
 	return rs.nextVersion
+}
+
+func (rs *runState) indexStepChanges(step *PlanStep) {
+	if rs == nil || step == nil {
+		return
+	}
+	if isUpstreamChange(step.Decision) || step.mayChangeOutputs {
+		if rs.changingParents == nil {
+			rs.changingParents = map[string]bool{}
+		}
+		for parent := DirectParent(step.Address); parent != ""; parent = DirectParent(parent) {
+			rs.changingParents[parent] = true
+		}
+	}
+	if changesOutputs(step) {
+		if rs.changingDecls == nil {
+			rs.changingDecls = map[string]bool{}
+		}
+		if rs.changingDeclParents == nil {
+			rs.changingDeclParents = map[string]bool{}
+		}
+		decl := declarationAddress(step.Address)
+		rs.changingDecls[decl] = true
+		for parent := DirectParent(decl); parent != ""; parent = DirectParent(parent) {
+			rs.changingDeclParents[parent] = true
+		}
+	}
 }
 
 func (e *Executor) persist(rs *runState) (string, error) {
