@@ -71,9 +71,22 @@ func runFactory(cmd *cobra.Command, cfg *factoryConfig) error {
 		})
 	}
 	for _, change := range output.Files {
-		fmt.Fprintf(cmd.OutOrStdout(), "Created %s\n", change.Path)
+		fmt.Fprintf(cmd.OutOrStdout(), "%s %s\n", fileChangeVerb(change.Action), change.Path)
 	}
 	return nil
+}
+
+func fileChangeVerb(action filechange.Action) string {
+	switch action {
+	case filechange.ActionUpdated:
+		return "Updated"
+	case filechange.ActionUnchanged:
+		return "Unchanged"
+	case filechange.ActionRemoved:
+		return "Removed"
+	default:
+		return "Created"
+	}
 }
 
 type factoryGenerationResult struct {

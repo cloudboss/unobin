@@ -40,8 +40,9 @@ func TestFactoryForceOverwritesExistingDir(t *testing.T) {
 	staleProject := filepath.Join(dir, deps.ProjectFileName)
 	require.NoError(t, os.WriteFile(staleProject, []byte("stale content"), 0o644))
 
-	_, err := runFactoryCmd(t, "-o", dir, "--force")
+	out, err := runFactoryCmd(t, "-o", dir, "--force")
 	require.NoError(t, err)
+	require.Contains(t, out, "Updated "+stale)
 
 	got, err := os.ReadFile(stale)
 	require.NoError(t, err)

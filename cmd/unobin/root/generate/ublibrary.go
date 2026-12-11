@@ -74,7 +74,7 @@ func runUblibrary(cmd *cobra.Command, cfg *ublibraryConfig) error {
 		})
 	}
 	for _, change := range output.Files {
-		fmt.Fprintf(cmd.OutOrStdout(), "Created %s\n", change.Path)
+		fmt.Fprintf(cmd.OutOrStdout(), "%s %s\n", fileChangeVerb(change.Action), change.Path)
 	}
 	return nil
 }
