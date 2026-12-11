@@ -23,11 +23,12 @@ type syntaxSensKey struct {
 }
 
 type sensitivityAnalyzer struct {
-	rootInputs  map[string]bool
-	rootLocals  map[string]lang.Expr
-	rootMods    map[string]*Library
-	dag         *DAG
-	syntaxCache map[syntaxSensKey]*compositeSensitivity
+	rootInputs     map[string]bool
+	rootLocals     map[string]lang.Expr
+	rootMods       map[string]*Library
+	dag            *DAG
+	syntaxCache    map[syntaxSensKey]*compositeSensitivity
+	analyzingNodes map[string]bool
 }
 
 type compositeSensitivity struct {
@@ -114,11 +115,12 @@ func newSensitivityAnalyzerFromSource(
 		rootLocals = syntaxLocalMap(rootSyntax.Locals)
 	}
 	return &sensitivityAnalyzer{
-		rootInputs:  rootInputs,
-		rootLocals:  rootLocals,
-		rootMods:    rootMods,
-		dag:         dag,
-		syntaxCache: map[syntaxSensKey]*compositeSensitivity{},
+		rootInputs:     rootInputs,
+		rootLocals:     rootLocals,
+		rootMods:       rootMods,
+		dag:            dag,
+		syntaxCache:    map[syntaxSensKey]*compositeSensitivity{},
+		analyzingNodes: map[string]bool{},
 	}
 }
 
@@ -297,8 +299,19 @@ func (s *sensitivityAnalyzer) compositeSensitivity(boundary *Node) *compositeSen
 	if boundary == nil {
 		return nil
 	}
+	var callSensitive []string
+	if boundary.Body != nil && !s.analyzingNodes[boundary.Address] {
+		s.analyzingNodes[boundary.Address] = true
+		callSensitive = s.sensitiveInputs(boundary.Body, boundary.Composite)
+		delete(s.analyzingNodes, boundary.Address)
+	}
 	return s.syntaxCompositeSensitivity(
-		boundary.CompositeSyntaxBody, boundary.Libraries, s.dagNodes(), boundary.Address)
+		boundary.CompositeSyntaxBody,
+		boundary.Libraries,
+		s.dagNodes(),
+		boundary.Address,
+		callSensitive,
+	)
 }
 
 func (s *sensitivityAnalyzer) syntaxCompositeSensitivity(
@@ -306,6 +319,7 @@ func (s *sensitivityAnalyzer) syntaxCompositeSensitivity(
 	libs map[string]*Library,
 	nodes map[string]*Node,
 	scope string,
+	extraSensitiveInputs []string,
 ) *compositeSensitivity {
 	if body == nil {
 		return nil
@@ -314,8 +328,12 @@ func (s *sensitivityAnalyzer) syntaxCompositeSensitivity(
 	if cached, ok := s.syntaxCache[key]; ok {
 		return cached
 	}
+	inputs := syntaxInputsSensitive(body.Inputs)
+	for _, name := range extraSensitiveInputs {
+		inputs[name] = true
+	}
 	cs := &compositeSensitivity{
-		inputs:  syntaxInputsSensitive(body.Inputs),
+		inputs:  inputs,
 		outputs: map[string]bool{},
 	}
 	s.syntaxCache[key] = cs
@@ -384,14 +402,15 @@ func (s *sensitivityAnalyzer) dotPathSensitive(dp *lang.DotPath, sc *sensScope) 
 	switch dp.Root.Name {
 	case "input":
 		if len(dp.Segments) == 0 {
-			return false
+			return len(sc.inputs) > 0
 		}
 		if name := segmentFieldName(dp.Segments[0]); name != "" {
 			return sc.inputs[name]
 		}
-		return false
+		return len(sc.inputs) > 0
 	case "@each":
-		return sc.eachSensitive && len(dp.Segments) > 0 && dp.Segments[0].Name == "value"
+		return sc.eachSensitive && len(dp.Segments) > 0 &&
+			(dp.Segments[0].Name == "value" || dp.Segments[0].Name == "key")
 	case "local":
 		return s.localSensitive(dp, sc)
 	case "resource", "data-source", "action":
@@ -419,14 +438,48 @@ func (s *sensitivityAnalyzer) nodeFieldSensitive(
 	root string,
 	field string,
 ) bool {
-	if n == nil || field == "" {
+	if n == nil {
 		return false
+	}
+	if field == "" {
+		return s.nodeHasAnySensitiveField(libs, n, root)
 	}
 	if n.IsComposite() {
 		cs := s.compositeSensitivity(n)
-		return cs != nil && cs.outputs[field]
+		return cs != nil && (cs.outputs[field] || cs.inputs[field])
 	}
-	return s.libraryFieldSensitive(libs[n.Alias], root, n.Export(), field)
+	if s.libraryFieldSensitive(libs[n.Alias], root, n.Export(), field) {
+		return true
+	}
+	if n.Body != nil && !s.analyzingNodes[n.Address] {
+		s.analyzingNodes[n.Address] = true
+		propagated := s.sensitiveInputs(n.Body, n.Composite)
+		delete(s.analyzingNodes, n.Address)
+		return slices.Contains(propagated, field)
+	}
+	return false
+}
+
+func (s *sensitivityAnalyzer) nodeHasAnySensitiveField(
+	libs map[string]*Library,
+	n *Node,
+	root string,
+) bool {
+	if n.IsComposite() {
+		cs := s.compositeSensitivity(n)
+		return cs != nil && (len(cs.outputs) > 0 || len(cs.inputs) > 0)
+	}
+	if ts := s.primitiveTypeSchema(n); ts != nil &&
+		(len(ts.SensitiveInputs) > 0 || len(ts.SensitiveOutputs) > 0) {
+		return true
+	}
+	if n.Body != nil && !s.analyzingNodes[n.Address] {
+		s.analyzingNodes[n.Address] = true
+		propagated := s.sensitiveInputs(n.Body, n.Composite)
+		delete(s.analyzingNodes, n.Address)
+		return len(propagated) > 0
+	}
+	return false
 }
 
 func (s *sensitivityAnalyzer) libraryFieldSensitive(
@@ -513,7 +566,7 @@ func (s *sensitivityAnalyzer) compositeTypeOutputs(ct *CompositeType) map[string
 	if ct == nil {
 		return nil
 	}
-	cs := s.syntaxCompositeSensitivity(ct.SyntaxBody, ct.Libraries, nil, "")
+	cs := s.syntaxCompositeSensitivity(ct.SyntaxBody, ct.Libraries, nil, "", nil)
 	if cs == nil {
 		return nil
 	}
