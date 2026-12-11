@@ -1,6 +1,7 @@
 package check
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -20,6 +21,9 @@ import (
 // cannot describe (composite outputs, unknown Go field types) comes
 // back as typecheck.TUnknown and the inferrer skips silently.
 func (c *referenceChecker) checkTypes() {
+	savedErrs := c.errs
+	typeErrs := lang.NewErrorList(0)
+	c.errs = typeErrs
 	for _, addr := range slices.Sorted(maps.Keys(c.dag.Nodes)) {
 		n := c.dag.Nodes[addr]
 		switch n.Kind {
@@ -37,6 +41,30 @@ func (c *referenceChecker) checkTypes() {
 	c.checkLocalsBodyTypes()
 	c.checkOutputBodyTypes()
 	c.checkConstraintTypes()
+	c.errs = savedErrs
+	for _, err := range typeErrs.Errors() {
+		c.addUniqueError(err)
+	}
+}
+
+func (c *referenceChecker) addUniqueError(err *lang.Error) {
+	if err == nil {
+		return
+	}
+	key := fmt.Sprintf(
+		"%s:%d:%d:%s:%s:%s",
+		err.Pos.File,
+		err.Pos.Line,
+		err.Pos.Column,
+		err.Kind,
+		err.Msg,
+		err.Hint,
+	)
+	if c.seen[key] {
+		return
+	}
+	c.seen[key] = true
+	c.errs.Add(err)
 }
 
 func (c *referenceChecker) checkLibraryConfigDecls() {
@@ -77,15 +105,7 @@ func (c *referenceChecker) checkLibraryConfigDeclsForScope(
 }
 
 func (c *referenceChecker) scopeForLibraryConfig(scope string) *typecheck.Scope {
-	s := &typecheck.Scope{
-		Inputs:         c.scopeInputs(scope),
-		LookupNode:     c.lookupNodeFor(scope),
-		LookupAsset:    c.lookupAssetFor(scope),
-		LookupFunction: c.lookupFunctionFor(scope),
-		Observe:        c.observe,
-	}
-	s.LookupLocal = c.lookupLocalFor(scope, s)
-	return s
+	return c.typeScopeFor(scope)
 }
 
 func (c *referenceChecker) libraryConfigTypeForAlias(
@@ -139,19 +159,8 @@ func (c *referenceChecker) checkLocalsBlockTypes(scope string) {
 	if len(exprs) == 0 {
 		return
 	}
-	s := &typecheck.Scope{
-		Inputs:         c.scopeInputs(scope),
-		LookupNode:     c.lookupNodeFor(scope),
-		LookupAsset:    c.lookupAssetFor(scope),
-		LookupFunction: c.lookupFunctionFor(scope),
-		Observe:        c.observe,
-	}
-	s.LookupLocal = c.lookupLocalFor(scope, s)
-	names := make([]string, 0, len(exprs))
-	for name := range exprs {
-		names = append(names, name)
-	}
-	slices.Sort(names)
+	s := c.typeScopeFor(scope)
+	names := slices.Sorted(maps.Keys(exprs))
 	for _, name := range names {
 		typecheck.Infer(exprs[name], typecheck.TUnknown(), s, c.errs)
 	}
@@ -436,16 +445,26 @@ func (c *referenceChecker) lookupTypeSchema(n *runtime.Node) *runtime.TypeSchema
 }
 
 func (c *referenceChecker) scopeFor(n *runtime.Node) *typecheck.Scope {
-	inputs := c.scopeInputs(n.Composite)
-	scope := &typecheck.Scope{
-		Inputs:         inputs,
-		LookupNode:     c.lookupNodeFor(n.Composite),
-		LookupAsset:    c.lookupAssetFor(n.Composite),
-		LookupFunction: c.lookupFunctionFor(n.Composite),
+	return c.typeScopeFor(n.Composite)
+}
+
+func (c *referenceChecker) typeScopeFor(scope string) *typecheck.Scope {
+	if c.typeScopes == nil {
+		c.typeScopes = map[string]*typecheck.Scope{}
+	}
+	if cached, ok := c.typeScopes[scope]; ok {
+		return cached
+	}
+	s := &typecheck.Scope{
+		Inputs:         c.scopeInputs(scope),
+		LookupNode:     c.lookupNodeFor(scope),
+		LookupAsset:    c.lookupAssetFor(scope),
+		LookupFunction: c.lookupFunctionFor(scope),
 		Observe:        c.observe,
 	}
-	scope.LookupLocal = c.lookupLocalFor(n.Composite, scope)
-	return scope
+	s.LookupLocal = c.lookupLocalFor(scope, s)
+	c.typeScopes[scope] = s
+	return s
 }
 
 // lookupFunctionFor resolves a qualified function call in the given
@@ -663,16 +682,16 @@ func (c *referenceChecker) nodeAttrType(node *runtime.Node) typecheck.Type {
 	}
 	fields := make([]typecheck.ObjectField, 0, len(ts.Inputs)+len(ts.Outputs))
 	at := make(map[string]int, len(ts.Inputs)+len(ts.Outputs))
-	for name, t := range ts.Inputs {
+	for _, name := range slices.Sorted(maps.Keys(ts.Inputs)) {
 		at[name] = len(fields)
-		fields = append(fields, typecheck.ObjectField{Name: name, Type: t})
+		fields = append(fields, typecheck.ObjectField{Name: name, Type: ts.Inputs[name]})
 	}
-	for name, t := range ts.Outputs {
+	for _, name := range slices.Sorted(maps.Keys(ts.Outputs)) {
 		if i, ok := at[name]; ok {
-			fields[i].Type = t
+			fields[i].Type = ts.Outputs[name]
 			continue
 		}
-		fields = append(fields, typecheck.ObjectField{Name: name, Type: t})
+		fields = append(fields, typecheck.ObjectField{Name: name, Type: ts.Outputs[name]})
 	}
 	if len(fields) == 0 {
 		return typecheck.TUnknown()
@@ -862,15 +881,7 @@ func containsBytes(t typecheck.Type) bool {
 }
 
 func (c *referenceChecker) outputScope(scope string) *typecheck.Scope {
-	s := &typecheck.Scope{
-		Inputs:         c.scopeInputs(scope),
-		LookupNode:     c.lookupNodeFor(scope),
-		LookupAsset:    c.lookupAssetFor(scope),
-		LookupFunction: c.lookupFunctionFor(scope),
-		Observe:        c.observe,
-	}
-	s.LookupLocal = c.lookupLocalFor(scope, s)
-	return s
+	return c.typeScopeFor(scope)
 }
 
 // checkConstraintTypes runs the inferrer over each constraint's

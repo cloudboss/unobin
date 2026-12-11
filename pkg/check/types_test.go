@@ -326,6 +326,45 @@ func TestCheckTypesTriggerAndChainedForEach(t *testing.T) {
 	require.Contains(t, errs.Messages()[0], "@for-each")
 }
 
+func TestCheckTypesDeduplicatesReusedCompositeErrorsAndSortsAttrFields(t *testing.T) {
+	composite := parseSyntaxCompositeFixture(t, typeFixture(t, "reused-composite-err-lib"))
+	body := composite.body
+	libs := map[string]*runtime.Library{
+		"app": {
+			ResourceComposites: map[string]*runtime.CompositeType{
+				"bad": {SyntaxBody: &body},
+			},
+		},
+	}
+	errs := checkSyntaxReferences(t, typeFixture(t, "reused-composite-err-root"), libs)
+	require.Len(t, errs.Messages(), 1)
+
+	node := &runtime.Node{Kind: runtime.NodeResource, Alias: "ext", Type: "box"}
+	rc := &referenceChecker{
+		Checker: NewSyntax(syntax.FactoryBody{}, map[string]*runtime.Library{
+			"ext": {Schema: &runtime.LibrarySchema{
+				Resources: map[string]*runtime.TypeSchema{
+					"box": {
+						Inputs: map[string]typecheck.Type{
+							"z": typecheck.TString(),
+							"a": typecheck.TInteger(),
+							"m": typecheck.TBoolean(),
+						},
+						Outputs: map[string]typecheck.Type{
+							"y": typecheck.TString(),
+							"b": typecheck.TInteger(),
+						},
+					},
+				},
+			}},
+		}, nil, ""),
+	}
+	first := rc.nodeAttrType(node).String()
+	for range 20 {
+		require.Equal(t, first, rc.nodeAttrType(node).String())
+	}
+}
+
 func TestCheckTypesAcceptsNullableDefaultInputs(t *testing.T) {
 	for _, name := range []string{
 		"nullable-default-omitted",

@@ -162,6 +162,7 @@ type referenceChecker struct {
 	// types; forcingComposite guards a lookup that re-enters itself.
 	compositeOutputs map[*runtime.Node]map[string]typecheck.Type
 	forcingComposite map[*runtime.Node]bool
+	typeScopes       map[string]*typecheck.Scope
 	// observe, when set, rides the real checking walks' scopes so
 	// every inferred expression streams out with its type.
 	observe func(e lang.Expr, t typecheck.Type)

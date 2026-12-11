@@ -1,0 +1,5 @@
+bad: resource {
+  locals: {
+    broken: 1 + 'nope'
+  }
+}
