@@ -521,3 +521,9 @@ func TestGenerateRejectsInconsistentAssets(t *testing.T) {
 		})
 	}
 }
+
+func TestSchemaHasConfigurationDataIncludesConfigurationOpen(t *testing.T) {
+	require.True(t, schemaHasConfigurationData(&runtime.LibrarySchema{
+		ConfigurationOpen: true,
+	}))
+}

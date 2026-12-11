@@ -314,7 +314,8 @@ func schemaHasConfigurationData(schema *runtime.LibrarySchema) bool {
 		len(schema.ConfigurationNonpersistentPaths) > 0 ||
 		len(schema.ConfigurationFields) > 0 || len(schema.ConfigurationDefaults) > 0 ||
 		len(schema.ConfigurationConstraints) > 0 || schema.ConfigurationIdentity != "" ||
-		schema.ConfigurationDigest != "" || schema.ConfigurationEmpty)
+		schema.ConfigurationDigest != "" || schema.ConfigurationEmpty ||
+		schema.ConfigurationOpen)
 }
 
 func schemaNeedsLang(schema *runtime.LibrarySchema) bool {
