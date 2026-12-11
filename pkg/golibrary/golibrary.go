@@ -33,7 +33,7 @@ func FindModuleRoot(packageDir string) (string, error) {
 		return "", err
 	}
 	for {
-		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+		if info, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil && !info.IsDir() {
 			return dir, nil
 		} else if err != nil && !os.IsNotExist(err) {
 			return "", err

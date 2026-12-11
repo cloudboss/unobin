@@ -273,3 +273,18 @@ func makeLibrary() *runtime.Library { return &runtime.Library{} }
 		})
 	}
 }
+
+func TestFindModuleRootSkipsGoModDirectory(t *testing.T) {
+	parent := t.TempDir()
+	require.NoError(t, os.WriteFile(
+		filepath.Join(parent, "go.mod"),
+		[]byte("module example.com/parent\n\ngo 1.26\n"),
+		0o644,
+	))
+	child := filepath.Join(parent, "sub")
+	require.NoError(t, os.MkdirAll(filepath.Join(child, "go.mod"), 0o755))
+
+	got, err := FindModuleRoot(child)
+	require.NoError(t, err)
+	require.Equal(t, parent, got)
+}
