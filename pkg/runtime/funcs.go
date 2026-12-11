@@ -174,6 +174,11 @@ func convertValue(target reflect.Type, v any) (reflect.Value, error) {
 	if rv.Type() == target {
 		return rv, nil
 	}
+	if target.Kind() == reflect.Float64 {
+		if n, ok := v.(int64); ok {
+			return reflect.ValueOf(float64(n)), nil
+		}
+	}
 	if target.Kind() == reflect.Uint8 {
 		n, ok := v.(int64)
 		if !ok {

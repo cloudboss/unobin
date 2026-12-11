@@ -261,3 +261,12 @@ func TestMakeFuncRejectsBadResults(t *testing.T) {
 		})
 	}
 }
+
+func TestMakeFuncWidensInt64ToFloat64(t *testing.T) {
+	fn := MakeFunc("double", "", func(x float64) (float64, error) {
+		return x * 2, nil
+	})
+	got, err := fn.Func([]any{int64(3)})
+	require.NoError(t, err)
+	require.Equal(t, float64(6), got)
+}
