@@ -1421,7 +1421,8 @@ func checkEqualityOperands(in *lang.Infix, left, right Type, errs *lang.ErrorLis
 	if left.Unwrap().Kind == Null || right.Unwrap().Kind == Null {
 		return
 	}
-	if Assignable(left, right) || Assignable(right, left) {
+	if Assignable(left, right) || Assignable(right, left) ||
+		Assignable(left.Unwrap(), right.Unwrap()) || Assignable(right.Unwrap(), left.Unwrap()) {
 		return
 	}
 	if isComparison(in.Left) || isComparison(in.Right) {

@@ -1034,3 +1034,22 @@ func TestInferTypechecksFallbackArgsAndIndexExprs(t *testing.T) {
 		require.NotEmpty(t, errs.Messages())
 	})
 }
+
+func TestCheckEqualityAllowsOptionalWidening(t *testing.T) {
+	scope := &Scope{
+		Inputs: []ObjectField{
+			{Name: "opt-int", Type: TInteger(), Optional: true},
+			{Name: "opt-str", Type: TString(), Optional: true},
+		},
+	}
+
+	errs := lang.NewErrorList(0)
+	got := Infer(parseExpr(t, `input.opt-int == 1.5`), TUnknown(), scope, errs)
+	assert.True(t, got.Equal(TBoolean()))
+	assert.Empty(t, errs.Messages())
+
+	errs = lang.NewErrorList(0)
+	Infer(parseExpr(t, `input.opt-str == 1.5`), TUnknown(), scope, errs)
+	require.Len(t, errs.Messages(), 1)
+	assert.Contains(t, errs.Messages()[0], "always false")
+}
