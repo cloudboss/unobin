@@ -6,6 +6,8 @@ import {
 } from 'vscode-languageclient/node';
 
 let client: LanguageClient | undefined;
+let watchers: vscode.FileSystemWatcher[] = [];
+let lifecycleChain: Promise<void> = Promise.resolve();
 
 export function buildServerOptions(unobinPath: string): ServerOptions {
   return {
@@ -14,17 +16,29 @@ export function buildServerOptions(unobinPath: string): ServerOptions {
   };
 }
 
-function buildClientOptions(): LanguageClientOptions {
+function createWatchers(): vscode.FileSystemWatcher[] {
+  return [
+    vscode.workspace.createFileSystemWatcher('**/*.ub'),
+    vscode.workspace.createFileSystemWatcher('**/*.go'),
+    vscode.workspace.createFileSystemWatcher('**/go.mod'),
+    vscode.workspace.createFileSystemWatcher('**/project.ub'),
+    vscode.workspace.createFileSystemWatcher('**/project-lock.ub'),
+  ];
+}
+
+function disposeWatchers(): void {
+  const previous = watchers;
+  watchers = [];
+  for (const watcher of previous) {
+    watcher.dispose();
+  }
+}
+
+function buildClientOptions(fileEvents: vscode.FileSystemWatcher[]): LanguageClientOptions {
   return {
     documentSelector: [{ scheme: 'file', language: 'unobin' }],
     synchronize: {
-      fileEvents: [
-        vscode.workspace.createFileSystemWatcher('**/*.ub'),
-        vscode.workspace.createFileSystemWatcher('**/*.go'),
-        vscode.workspace.createFileSystemWatcher('**/go.mod'),
-        vscode.workspace.createFileSystemWatcher('**/project.ub'),
-        vscode.workspace.createFileSystemWatcher('**/project-lock.ub'),
-      ],
+      fileEvents,
     },
   };
 }
@@ -33,23 +47,41 @@ function configuredUnobinPath(): string {
   return vscode.workspace.getConfiguration('unobin').get<string>('path', 'unobin');
 }
 
-function startLanguageServer(context: vscode.ExtensionContext): void {
-  const serverOptions = buildServerOptions(configuredUnobinPath());
-  const clientOptions = buildClientOptions();
-  client = new LanguageClient('unobin', 'Unobin', serverOptions, clientOptions);
-  context.subscriptions.push(client);
-  void client.start();
-}
-
-export async function restartLanguageServer(
-  context: vscode.ExtensionContext,
-): Promise<void> {
+async function stopLanguageServer(): Promise<void> {
   const previous = client;
   client = undefined;
+  disposeWatchers();
   if (previous !== undefined) {
     await previous.stop();
   }
-  startLanguageServer(context);
+}
+
+async function startLanguageServer(): Promise<void> {
+  const serverOptions = buildServerOptions(configuredUnobinPath());
+  watchers = createWatchers();
+  const clientOptions = buildClientOptions(watchers);
+  const next = new LanguageClient('unobin', 'Unobin', serverOptions, clientOptions);
+  client = next;
+  try {
+    await next.start();
+  } catch (err) {
+    if (client === next) {
+      client = undefined;
+      disposeWatchers();
+    }
+    throw err;
+  }
+}
+
+export function restartLanguageServer(
+  _context?: vscode.ExtensionContext,
+): Promise<void> {
+  const next = lifecycleChain.then(async () => {
+    await stopLanguageServer();
+    await startLanguageServer();
+  });
+  lifecycleChain = next.catch(() => undefined);
+  return next;
 }
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -62,10 +94,17 @@ export function activate(context: vscode.ExtensionContext): void {
         void restartLanguageServer(context);
       }
     }),
+    new vscode.Disposable(() => {
+      void deactivate();
+    }),
   );
-  startLanguageServer(context);
+  lifecycleChain = lifecycleChain
+    .then(() => startLanguageServer())
+    .catch(() => undefined);
 }
 
 export function deactivate(): Thenable<void> | undefined {
-  return client?.stop();
+  const next = lifecycleChain.then(() => stopLanguageServer());
+  lifecycleChain = next.catch(() => undefined);
+  return next;
 }
