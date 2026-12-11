@@ -1,0 +1,5 @@
+svc: resource {
+  assets: {
+    script: './scripts/run.sh'
+  }
+}

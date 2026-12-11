@@ -87,3 +87,17 @@ func TestHashUBProjectRejectsSymlink(t *testing.T) {
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "symlink")
 }
+
+func TestHashUBProjectIncludesDeclaredAssetFiles(t *testing.T) {
+	base := fstest.MapFS{
+		"project.ub":     &fstest.MapFile{Data: hashValidFixture(t, "empty-project")},
+		"library.ub":     &fstest.MapFile{Data: hashValidFixture(t, "library-with-asset")},
+		"scripts/run.sh": &fstest.MapFile{Data: []byte("echo v1\n")},
+	}
+	tampered := fstest.MapFS{
+		"project.ub":     &fstest.MapFile{Data: hashValidFixture(t, "empty-project")},
+		"library.ub":     &fstest.MapFile{Data: hashValidFixture(t, "library-with-asset")},
+		"scripts/run.sh": &fstest.MapFile{Data: []byte("echo v2\n")},
+	}
+	require.NotEqual(t, hashProject(t, base), hashProject(t, tampered))
+}
