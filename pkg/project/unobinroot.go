@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"time"
 
 	"golang.org/x/mod/modfile"
 	"golang.org/x/mod/module"
@@ -140,25 +141,39 @@ func dirExists(path string) bool {
 	return err == nil && info.IsDir()
 }
 
+const failedDownloadCooldown = time.Minute
+
 var failedDownloads = struct {
-	mu   sync.Mutex
-	seen map[string]bool
-}{seen: map[string]bool{}}
+	mu    sync.Mutex
+	until map[string]time.Time
+}{until: map[string]time.Time{}}
 
 func downloadUnobinModule(stderr io.Writer, version string) error {
+	return downloadUnobinModuleWith(stderr, version, time.Now, runUnobinDownload)
+}
+
+func downloadUnobinModuleWith(
+	stderr io.Writer,
+	version string,
+	now func() time.Time,
+	run func(io.Writer, string) error,
+) error {
+	t := now()
 	failedDownloads.mu.Lock()
-	failed := failedDownloads.seen[version]
+	retryAfter, failed := failedDownloads.until[version]
 	failedDownloads.mu.Unlock()
-	if failed {
-		return fmt.Errorf("download of %s@%s already failed in this process",
+	if failed && t.Before(retryAfter) {
+		return fmt.Errorf("download of %s@%s failed recently; retry later",
 			toolchain.UnobinModulePath, version)
 	}
-	err := runUnobinDownload(stderr, version)
+	err := run(stderr, version)
+	failedDownloads.mu.Lock()
 	if err != nil {
-		failedDownloads.mu.Lock()
-		failedDownloads.seen[version] = true
-		failedDownloads.mu.Unlock()
+		failedDownloads.until[version] = t.Add(failedDownloadCooldown)
+	} else {
+		delete(failedDownloads.until, version)
 	}
+	failedDownloads.mu.Unlock()
 	return err
 }
 

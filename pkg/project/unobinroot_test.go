@@ -2,9 +2,11 @@ package project
 
 import (
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -129,4 +131,39 @@ func TestGoModCacheDirPrecedence(t *testing.T) {
 	t.Setenv("GOPATH", "")
 	t.Setenv("HOME", "/home/someone")
 	require.Equal(t, filepath.Join("/home/someone", "go", "pkg", "mod"), goModCacheDir())
+}
+
+func TestDownloadUnobinModuleRetriesAfterCooldown(t *testing.T) {
+	version := "v99.0.0-cooldown-test"
+	t.Cleanup(func() {
+		failedDownloads.mu.Lock()
+		delete(failedDownloads.until, version)
+		failedDownloads.mu.Unlock()
+	})
+
+	current := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	now := func() time.Time { return current }
+	calls := 0
+	fail := true
+	runner := func(io.Writer, string) error {
+		calls++
+		if fail {
+			return errors.New("offline")
+		}
+		return nil
+	}
+
+	require.Error(t, downloadUnobinModuleWith(io.Discard, version, now, runner))
+	require.Equal(t, 1, calls)
+
+	// Within cooldown, skip invoking runner.
+	current = current.Add(30 * time.Second)
+	require.Error(t, downloadUnobinModuleWith(io.Discard, version, now, runner))
+	require.Equal(t, 1, calls)
+
+	// After cooldown expires, retry succeeds and clears failure state.
+	fail = false
+	current = current.Add(time.Minute)
+	require.NoError(t, downloadUnobinModuleWith(io.Discard, version, now, runner))
+	require.Equal(t, 2, calls)
 }
