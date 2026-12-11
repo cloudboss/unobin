@@ -1,0 +1,5 @@
+factory: {
+  inputs: {
+    note: '''it's } not the end'''
+  }
+}

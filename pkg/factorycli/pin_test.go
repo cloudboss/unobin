@@ -191,3 +191,18 @@ func TestPinFilePreservesTrailingContent(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, string(wantCanonical), string(canonical))
 }
+
+func TestPinFileTripleQuotedStringWithApostropheAndBrace(t *testing.T) {
+	src := sourceStackWithNoop(pinFixture(t, "triple-quote-apostrophe-src"))
+	got, action, err := pinFile(
+		[]byte(src),
+		"github.com/cloudboss/cluster-deploy",
+		"v0.3.0",
+		"fedcba",
+	)
+	require.NoError(t, err)
+	assert.Equal(t, pinActionAddedPin, action)
+	_, err = lang.ParseSource("stack.ub", got)
+	require.NoError(t, err)
+	assert.Contains(t, string(got), "content-revision: 'fedcba'")
+}

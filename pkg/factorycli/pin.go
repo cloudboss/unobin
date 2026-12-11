@@ -328,21 +328,9 @@ func lastNonCommentByte(src []byte, openIdx, closeIdx int) int {
 				i++
 			}
 		case '\'':
-			last = i
-			i++
-			for i < closeIdx && src[i] != '\'' {
-				if src[i] == '\\' && i+1 < closeIdx {
-					last = i + 1
-					i += 2
-					continue
-				}
-				last = i
-				i++
-			}
-			if i < closeIdx {
-				last = i
-				i++
-			}
+			end := scanUBStringEnd(src, i, closeIdx)
+			last = end - 1
+			i = end
 		default:
 			last = i
 			i++
@@ -409,12 +397,13 @@ func findField(obj *lang.ObjectLit, name string) *lang.Field {
 }
 
 // findMatchingClose returns the index of the delimiter that closes the
-// `{` or `[` at openIdx. It tracks single-quoted strings (which cover
-// triple-quoted strings too, since their content is bracketed by `'`
-// runs) and `#` line comments, so braces or brackets inside those tokens
-// do not affect the depth count. Returns -1 if no match is found (which
-// should not happen on parser-validated input).
+// `{` or `[` at openIdx. It skips single-quoted strings, triple-quoted
+// strings, and `#` line comments so delimiters inside those tokens do
+// not affect the depth count. Returns -1 if no match is found.
 func findMatchingClose(src []byte, openIdx int) int {
+	if openIdx < 0 || openIdx >= len(src) {
+		return -1
+	}
 	open := src[openIdx]
 	var closeCh byte
 	switch open {
@@ -430,14 +419,8 @@ func findMatchingClose(src []byte, openIdx int) int {
 	for i < len(src) {
 		switch src[i] {
 		case '\'':
-			i++
-			for i < len(src) && src[i] != '\'' {
-				if src[i] == '\\' && i+1 < len(src) {
-					i += 2
-					continue
-				}
-				i++
-			}
+			i = scanUBStringEnd(src, i, len(src))
+			continue
 		case '#':
 			for i < len(src) && src[i] != '\n' {
 				i++
@@ -454,6 +437,31 @@ func findMatchingClose(src []byte, openIdx int) int {
 		i++
 	}
 	return -1
+}
+
+func scanUBStringEnd(src []byte, start, limit int) int {
+	if start+2 < limit && src[start+1] == '\'' && src[start+2] == '\'' {
+		for i := start + 3; i+2 < limit; i++ {
+			if src[i] == '\'' && src[i+1] == '\'' && src[i+2] == '\'' {
+				if i+3 >= limit || src[i+3] != '\'' {
+					return i + 3
+				}
+			}
+		}
+		return limit
+	}
+	i := start + 1
+	for i < limit && src[i] != '\'' {
+		if src[i] == '\\' && i+1 < limit {
+			i += 2
+			continue
+		}
+		i++
+	}
+	if i < limit {
+		return i + 1
+	}
+	return limit
 }
 
 // renderPinBlock returns the `pin:` sub-block as a draft for the
