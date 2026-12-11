@@ -89,6 +89,7 @@ func seedScopeValue(
 	} else {
 		seedAddressInstance(target, address, key, plain)
 	}
+	scope.locals.invalidate()
 	return nil
 }
 

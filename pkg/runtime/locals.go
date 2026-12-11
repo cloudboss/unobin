@@ -63,6 +63,15 @@ func (e *Executor) rootLocalScope() *localScope {
 	return newLocalScopeFromMap(e.rootLocalExprs())
 }
 
+func (ls *localScope) invalidate() {
+	if ls == nil {
+		return
+	}
+	ls.mu.Lock()
+	clear(ls.values)
+	ls.mu.Unlock()
+}
+
 func (ls *localScope) forceValue(name string, ctx *EvalContext) (*evaluatedValue, error) {
 	cacheable := !ctx.literalOnly && !ctx.MissingAsNull && !ctx.partialConstraints
 	key := localValueKey{
@@ -89,6 +98,9 @@ func (ls *localScope) forceValue(name string, ctx *EvalContext) (*evaluatedValue
 		return nil, fmt.Errorf("eval: local %q refers to itself through a cycle", name)
 	}
 	child := *ctx
+	child.boundValues = nil
+	child.Bindings = nil
+	child.Each = nil
 	child.localStack = maps.Clone(ctx.localStack)
 	if child.localStack == nil {
 		child.localStack = map[string]bool{}
