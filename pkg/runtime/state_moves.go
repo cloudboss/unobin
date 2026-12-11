@@ -144,18 +144,6 @@ func ApplyEntryMoves(
 	return out, results, nil
 }
 
-func hasMatchingScope(snap *state.Snapshot, prefix string) bool {
-	if snap == nil {
-		return false
-	}
-	for _, sc := range snap.Scopes {
-		if entryMoveHasAddressPrefix(sc.Address, prefix) {
-			return true
-		}
-	}
-	return false
-}
-
 func scopeMoveChanges(snap *state.Snapshot, prefixMoves map[string]string) map[int]string {
 	if snap == nil || len(snap.Scopes) == 0 || len(prefixMoves) == 0 {
 		return nil

@@ -1,6 +1,7 @@
 package sourcecheck
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -255,4 +256,23 @@ func TestSchemaCacheConcurrentAccess(t *testing.T) {
 		}(i)
 	}
 	wg.Wait()
+}
+
+func TestSchemaCacheSetCompatibilityRestore(t *testing.T) {
+	prevCtx, err := golibrary.NewCompatibilityContext(golibrary.CompatibilityOptions{})
+	require.NoError(t, err)
+	nextCtx, err := golibrary.NewCompatibilityContext(golibrary.CompatibilityOptions{})
+	require.NoError(t, err)
+	prevErr := errors.New("previous compatibility error")
+
+	cache := NewSchemaCacheWithCompatibility(prevCtx)
+	cache.compatibilityErr = prevErr
+
+	restore := cache.setCompatibility(nextCtx)
+	assert.Same(t, nextCtx, cache.CompatibilityContext())
+	assert.NoError(t, cache.compatibilityErr)
+
+	restore()
+	assert.Same(t, prevCtx, cache.CompatibilityContext())
+	assert.ErrorIs(t, cache.compatibilityErr, prevErr)
 }

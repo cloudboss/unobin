@@ -90,13 +90,6 @@ func positionAt(start Position, source []byte, offset int) Position {
 	return position
 }
 
-func spanAt(start Position, source []byte, from, to int) Span {
-	return Span{
-		Start: positionAt(start, source, from),
-		End:   positionAt(start, source, to),
-	}
-}
-
 func (p Position) String() string {
 	if p.File == "" {
 		return fmt.Sprintf("%d:%d", p.Line, p.Column)

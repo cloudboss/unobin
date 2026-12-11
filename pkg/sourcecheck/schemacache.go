@@ -81,13 +81,16 @@ func (c *SchemaCache) CompatibilityContext() *golibrary.CompatibilityContext {
 
 func (c *SchemaCache) setCompatibility(
 	compatibility *golibrary.CompatibilityContext,
-	err error,
-) (*golibrary.CompatibilityContext, error) {
+) func() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	prev, prevErr := c.compatibility, c.compatibilityErr
-	c.compatibility, c.compatibilityErr = compatibility, err
-	return prev, prevErr
+	c.compatibility, c.compatibilityErr = compatibility, nil
+	return func() {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		c.compatibility, c.compatibilityErr = prev, prevErr
+	}
 }
 
 func (c *SchemaCache) clearEntries() {

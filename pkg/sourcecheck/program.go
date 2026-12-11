@@ -38,10 +38,10 @@ func AnalyzeProgram(
 	}
 	defer compatibility.EndAnalysis()
 	metadata := compatibility.Manifest()
-	prevCompatibility, prevErr := schemas.setCompatibility(compatibility, nil)
+	restoreCompatibility := schemas.setCompatibility(compatibility)
 	defer func() {
 		if retErr != nil {
-			schemas.setCompatibility(prevCompatibility, prevErr)
+			restoreCompatibility()
 		}
 	}()
 	resolver = preflight
