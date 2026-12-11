@@ -36,3 +36,30 @@ func TestGCSLockUnlockRejectsZeroGeneration(t *testing.T) {
 	l := &gcsLock{store: &Store{Bucket: "bkt"}, key: "fac/dev/lock", generation: 0}
 	require.Error(t, l.Unlock())
 }
+
+type cancelCheckingGCSClient struct {
+	stubGCSClient
+}
+
+func (cancelCheckingGCSClient) getObject(ctx context.Context, _ string) ([]byte, error) {
+	return nil, ctx.Err()
+}
+
+func (cancelCheckingGCSClient) putObject(
+	ctx context.Context, _ string, _ []byte, _ putOptions,
+) (objectInfo, error) {
+	return objectInfo{}, ctx.Err()
+}
+
+func TestGCSStoreLockHonorsCanceledContext(t *testing.T) {
+	store, err := NewStore(
+		cancelCheckingGCSClient{}, "bkt", "pref", "", "fac", "dev", localencrypt.Noop{},
+	)
+	require.NoError(t, err)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	_, err = store.Lock(ctx)
+	require.ErrorIs(t, err, context.Canceled)
+}
