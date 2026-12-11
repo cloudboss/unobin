@@ -919,6 +919,11 @@ func (e *Executor) applyData(ctx context.Context, rs *runState, step *PlanStep) 
 	key := acquisitionKey{address: step.Address, binding: bindingLabel(prep.node), generation: gen}
 	outVal, err := rs.operation.acquire(
 		ctx, key, func(acqCtx context.Context) (*evaluatedValue, error) {
+			if prep.node.Timeout > 0 {
+				var cancel context.CancelFunc
+				acqCtx, cancel = context.WithTimeout(acqCtx, prep.node.Timeout)
+				defer cancel()
+			}
 			result, err := dt.Read(acqCtx, receiver, cfgVal)
 			if err != nil {
 				return nil, err

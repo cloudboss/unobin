@@ -1,0 +1,6 @@
+imports: {
+  demo: 'example.com/demo'
+}
+data-sources: {
+  d: demo.slow { @timeout: '20ms' }
+}
