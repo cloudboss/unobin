@@ -1,0 +1,9 @@
+bundle: resource {
+  imports: { core: 'example.com/core' }
+  state-moves: [
+    { from: resource.old-leaf, to: resource.new-leaf },
+  ]
+  resources: {
+    new-leaf: core.thing { name: 'v' }
+  }
+}

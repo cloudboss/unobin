@@ -1,0 +1,18 @@
+factory: {
+  imports: { core: 'example.com/core' }
+  inputs: {
+    secret:     { type: string, @sensitive: true }
+    secret-map: { type: map(string), @sensitive: true }
+    k:          { type: string }
+  }
+  resources: {
+    a: core.thing { name: 'a', note: input.secret }
+    b: core.thing { name: 'b', note: resource.a.note }
+    c: core.thing { name: 'c', note: input[input.k] }
+    d: core.thing { name: 'd', note: resource.a[input.k] }
+    e: core.thing {
+      @for-each: input.secret-map
+      name:      @each.key
+    }
+  }
+}

@@ -82,10 +82,7 @@ func TestDestroyMigratesOldSchemaVersion(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, store.SetCurrent(rev))
 
-	src := `
-  imports: { demo: 'example.com/demo' }
-  resources: {}
-`
+	src := applyPlanFixture(t, "destroy-migrates-old-schema")
 	exec := applyPlanTestExecutor(t, src, libs, store, stack)
 	plan, err := exec.Plan(context.Background())
 	require.NoError(t, err)

@@ -103,18 +103,12 @@ func TestApplyReplaceAcrossBindingChangeWithDifferentSchemas(t *testing.T) {
 	store := newStateStore(t)
 	stack := state.FactoryInfo{Name: "test-stack", Version: "v0", ContentRevision: "c0"}
 
-	src1 := `
-  imports: { demo: 'example.com/demo' }
-  resources: { item: demo.old-kind { old-field: 'alpha' } }
-`
+	src1 := applyPlanFixture(t, "replace-binding-change-old")
 	exec1 := applyPlanTestExecutor(t, src1, libs, store, stack)
 	_, err := planAndApply(exec1)
 	require.NoError(t, err)
 
-	src2 := `
-  imports: { demo: 'example.com/demo' }
-  resources: { item: demo.new-kind { new-field: 'beta' } }
-`
+	src2 := applyPlanFixture(t, "replace-binding-change-new")
 	exec2 := applyPlanTestExecutor(t, src2, libs, store, stack)
 	plan, err := exec2.Plan(context.Background())
 	require.NoError(t, err)

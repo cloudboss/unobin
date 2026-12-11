@@ -1,0 +1,12 @@
+factory: {
+  imports: { mod: 'example.com/mod' }
+  inputs: {
+    secret: { type: string, @sensitive: true }
+  }
+  resources: {
+    wrap: mod.box { msg: input.secret }
+  }
+  outputs: {
+    leaked: { value: resource.wrap.echoed }
+  }
+}

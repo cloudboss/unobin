@@ -1,0 +1,4 @@
+imports: { demo: 'example.com/demo' }
+resources: {
+  item: demo.old-kind { old-field: 'alpha' }
+}

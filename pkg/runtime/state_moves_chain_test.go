@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/cloudboss/unobin/internal/ubtest"
 	"github.com/cloudboss/unobin/pkg/lang"
 	"github.com/cloudboss/unobin/pkg/lang/syntax"
 	"github.com/cloudboss/unobin/pkg/sdk/state"
@@ -16,15 +17,9 @@ func TestCompositeStateMovesAfterAliasRename(t *testing.T) {
 	var c resourceCounters
 	leafLibs := resourceModules(&c)
 	leafLibs["core"] = LibraryWithPath(leafLibs["core"], "example.com/core")
-	compSrc := `bundle: resource {
-  imports: { core: 'example.com/core' }
-  state-moves: [
-    { from: resource.old-leaf, to: resource.new-leaf },
-  ]
-  resources: {
-    new-leaf: core.thing { name: 'v' }
-  }
-}`
+	compSrc := ubtest.ReadValidFixture(
+		t, "testdata/ub/state-moves-plan", "composite-alias-rename-bundle",
+	)
 	compParsed, err := lang.ParseSource("<comp>", []byte(compSrc))
 	require.NoError(t, err)
 	compSyntax, lowerErrs := syntax.LowerFile(compParsed)
@@ -41,12 +36,9 @@ func TestCompositeStateMovesAfterAliasRename(t *testing.T) {
 	}, "example.com/comp")
 	libs := map[string]*Library{"newmod": compLib}
 
-	factorySrc := `
-  imports: { newmod: 'example.com/comp' }
-  resources: {
-    app: newmod.bundle {}
-  }
-`
+	factorySrc := ubtest.ReadValidFixture(
+		t, "testdata/ub/state-moves-plan", "composite-alias-rename-factory",
+	)
 	store := newStateStore(t)
 	stack := state.FactoryInfo{Name: "test-stack", Version: "v0", ContentRevision: "c0"}
 	snap := &state.Snapshot{

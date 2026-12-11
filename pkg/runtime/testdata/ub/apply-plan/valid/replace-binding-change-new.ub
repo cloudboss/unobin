@@ -1,0 +1,4 @@
+imports: { demo: 'example.com/demo' }
+resources: {
+  item: demo.new-kind { new-field: 'beta' }
+}

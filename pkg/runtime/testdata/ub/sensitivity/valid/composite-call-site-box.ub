@@ -1,0 +1,12 @@
+box: resource {
+  imports: { core: 'example.com/core' }
+  inputs: {
+    msg: { type: string }
+  }
+  resources: {
+    inner: core.thing { name: input.msg }
+  }
+  outputs: {
+    echoed: { value: input.msg }
+  }
+}

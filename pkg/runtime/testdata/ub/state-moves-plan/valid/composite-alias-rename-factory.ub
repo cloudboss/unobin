@@ -1,0 +1,4 @@
+imports: { newmod: 'example.com/comp' }
+resources: {
+  app: newmod.bundle {}
+}
