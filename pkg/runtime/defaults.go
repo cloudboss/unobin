@@ -92,25 +92,24 @@ func rejectNullForNonPointerDefaults(
 }
 
 func defaultReceiverType(n *Node, lib *Library) reflect.Type {
-	var receiver any
+	var t reflect.Type
 	switch n.Category() {
 	case NodeResource:
 		if reg := lib.Resources[n.Export()]; reg != nil {
-			receiver = reg.NewReceiver()
+			t = registrationInputType(reg)
 		}
 	case NodeDataSource:
 		if reg := lib.DataSources[n.Export()]; reg != nil {
-			receiver = reg.NewReceiver()
+			t = registrationInputType(reg)
 		}
 	case NodeAction:
 		if reg := lib.Actions[n.Export()]; reg != nil {
-			receiver = reg.NewReceiver()
+			t = registrationInputType(reg)
 		}
 	}
-	if receiver == nil {
+	if t == nil {
 		return nil
 	}
-	t := reflect.TypeOf(receiver)
 	if t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
