@@ -66,6 +66,9 @@ func CurrentContext() (Context, error) {
 	toolFlags := map[string]bool{}
 	for i := 0; i < len(flags); i++ {
 		flag := flags[i]
+		if !strings.HasPrefix(flag, "-") {
+			continue
+		}
 		name, value, hasValue := strings.Cut(strings.TrimPrefix(flag, "-"), "=")
 		name = strings.TrimPrefix(name, "-")
 		switch name {
@@ -328,6 +331,15 @@ func experimentTags(context Context) []string {
 		context.Build.GOOS == "aix" {
 		delete(enabled, "goexperiment.dwarf5")
 	}
+	switch context.Build.GOARCH {
+	case "amd64", "arm64", "loong64", "ppc64", "ppc64le", "riscv64":
+		enabled["goexperiment.regabiargs"] = true
+		enabled["goexperiment.regabiwrappers"] = true
+	case "s390x":
+	default:
+		delete(enabled, "goexperiment.regabiargs")
+		delete(enabled, "goexperiment.regabiwrappers")
+	}
 	for value := range strings.SplitSeq(context.GOEXPERIMENT, ",") {
 		switch {
 		case value == "none":
@@ -345,10 +357,7 @@ func experimentTags(context Context) []string {
 		}
 	}
 	switch context.Build.GOARCH {
-	case "amd64", "arm64", "loong64", "ppc64", "ppc64le", "riscv64":
-		enabled["goexperiment.regabiargs"] = true
-		enabled["goexperiment.regabiwrappers"] = true
-	case "s390x":
+	case "amd64", "arm64", "loong64", "ppc64", "ppc64le", "riscv64", "s390x":
 	default:
 		delete(enabled, "goexperiment.regabiargs")
 		delete(enabled, "goexperiment.regabiwrappers")

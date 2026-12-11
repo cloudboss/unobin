@@ -54,3 +54,19 @@ func TestPackageNameAndReadImportsMatchLoad(t *testing.T) {
 		}
 	}
 }
+
+func TestCurrentContextIgnoresBareTokensInGoFlags(t *testing.T) {
+	t.Setenv("GOFLAGS", "-ldflags race")
+	ctx, err := CurrentContext()
+	require.NoError(t, err)
+	assert.NotContains(t, ctx.Build.BuildTags, "race")
+}
+
+func TestCurrentContextHonorsNoregabiExperiment(t *testing.T) {
+	t.Setenv("GOARCH", "amd64")
+	t.Setenv("GOEXPERIMENT", "noregabi")
+	ctx, err := CurrentContext()
+	require.NoError(t, err)
+	assert.NotContains(t, ctx.Build.ToolTags, "goexperiment.regabiargs")
+	assert.NotContains(t, ctx.Build.ToolTags, "goexperiment.regabiwrappers")
+}
