@@ -159,7 +159,7 @@ func infer(e lang.Expr, target Type, scope *Scope, errs *lang.ErrorList) Type {
 	case *lang.Call:
 		return inferCall(v, scope, errs)
 	case *lang.Infix:
-		return inferInfix(v, scope, errs)
+		return inferInfix(v, target, scope, errs)
 	case *lang.Prefix:
 		return inferPrefix(v, scope, errs)
 	case *lang.Conditional:
@@ -1179,8 +1179,14 @@ func indexSegmentType(
 	return TUnknown()
 }
 
-func inferInfix(in *lang.Infix, scope *Scope, errs *lang.ErrorList) Type {
-	left := Infer(in.Left, TUnknown(), scope, errs)
+func inferInfix(in *lang.Infix, target Type, scope *Scope, errs *lang.ErrorList) Type {
+	leftTarget := TUnknown()
+	rightTarget := TUnknown()
+	if in.Op == "??" && target.IsKnown() {
+		leftTarget = TOptional(target.Unwrap())
+		rightTarget = target
+	}
+	left := Infer(in.Left, leftTarget, scope, errs)
 	// The right operand of a short-circuit operator only evaluates
 	// when the left decided nothing, so a null test on the left is in
 	// force on the right: proven for &&, refuted for ||.
@@ -1193,7 +1199,7 @@ func inferInfix(in *lang.Infix, scope *Scope, errs *lang.ErrorList) Type {
 		_, facts := nullFacts(in.Left, scope)
 		rightScope = scope.narrowed(facts)
 	}
-	right := Infer(in.Right, TUnknown(), rightScope, errs)
+	right := Infer(in.Right, rightTarget, rightScope, errs)
 	if in.Op != "??" && in.Op != "==" && in.Op != "!=" {
 		if rejectAssetOperator(in.Op, in.Left, left, errs) ||
 			rejectAssetOperator(in.Op, in.Right, right, errs) {
@@ -1637,7 +1643,56 @@ func join(a, b Type) (Type, bool) {
 	if b.Kind == Map && a.Kind == Object && Assignable(b, a) {
 		return b, true
 	}
+	if a.Kind == Object && b.Kind == Object {
+		return joinObjects(a, b)
+	}
 	return Type{}, false
+}
+
+func joinObjects(a, b Type) (Type, bool) {
+	bMap := make(map[string]ObjectField, len(b.Fields))
+	for _, f := range b.Fields {
+		bMap[f.Name] = f
+	}
+	seen := make(map[string]bool, len(a.Fields)+len(b.Fields))
+	fields := make([]ObjectField, 0, len(a.Fields)+len(b.Fields))
+	for _, fa := range a.Fields {
+		seen[fa.Name] = true
+		fb, ok := bMap[fa.Name]
+		if !ok {
+			fields = append(fields, ObjectField{
+				Name:     fa.Name,
+				Type:     fa.Type,
+				Optional: true,
+			})
+			continue
+		}
+		jt, ok := join(fa.Type, fb.Type)
+		if !ok {
+			return Type{}, false
+		}
+		mayMiss := (fa.Optional && !fa.Defaulted) || (fb.Optional && !fb.Defaulted)
+		fields = append(fields, ObjectField{
+			Name:      fa.Name,
+			Type:      jt,
+			Optional:  mayMiss || (fa.Optional && fb.Optional),
+			Defaulted: !mayMiss && (fa.Defaulted || fb.Defaulted),
+		})
+	}
+	for _, fb := range b.Fields {
+		if seen[fb.Name] {
+			continue
+		}
+		fields = append(fields, ObjectField{
+			Name:     fb.Name,
+			Type:     fb.Type,
+			Optional: true,
+		})
+	}
+	if a.Open || b.Open {
+		return TOpenObject(fields), true
+	}
+	return TObject(fields), true
 }
 
 // FieldKindLabel returns the lowercase singular noun for a node

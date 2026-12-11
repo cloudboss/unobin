@@ -958,3 +958,46 @@ func TestInferDefaultedBracketIndexAndNullGuardAndJoins(t *testing.T) {
 	require.True(t, ok)
 	assert.True(t, libJoin.Equal(libCfg), "got %s", libJoin)
 }
+
+func TestJoinObjectsAndCoalesceTargetForwarding(t *testing.T) {
+	a := TObject([]ObjectField{
+		{Name: "host", Type: TString()},
+		{Name: "port", Type: TInteger(), Optional: true},
+	})
+	b := TObject([]ObjectField{
+		{Name: "host", Type: TString()},
+	})
+	joined, ok := join(a, b)
+	require.True(t, ok)
+	assert.True(t, joined.Equal(a), "got %s", joined)
+
+	c := TObject([]ObjectField{
+		{Name: "host", Type: TString()},
+		{Name: "tls", Type: TBoolean()},
+	})
+	joined2, ok := join(b, c)
+	require.True(t, ok)
+	want2 := TObject([]ObjectField{
+		{Name: "host", Type: TString()},
+		{Name: "tls", Type: TBoolean(), Optional: true},
+	})
+	assert.True(t, joined2.Equal(want2), "got %s", joined2)
+
+	incompatible := TObject([]ObjectField{
+		{Name: "host", Type: TInteger()},
+	})
+	_, ok = join(b, incompatible)
+	assert.False(t, ok)
+
+	// Coalesce forwards tuple target to fallback literal.
+	tupleType := TTuple([]Type{TString(), TInteger()})
+	scope := &Scope{
+		Inputs: []ObjectField{
+			{Name: "pair", Type: tupleType, Optional: true},
+		},
+	}
+	errs := lang.NewErrorList(0)
+	got := Check(parseExpr(t, `input.pair ?? ['a', 1]`), tupleType, scope, errs)
+	assert.True(t, got.Equal(tupleType), "got %s", got)
+	assert.Empty(t, errs.Messages())
+}
