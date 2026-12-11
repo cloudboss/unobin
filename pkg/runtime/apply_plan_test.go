@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/cloudboss/unobin/internal/ubtest"
 	"github.com/cloudboss/unobin/pkg/sdk/cfg"
@@ -1942,4 +1943,9 @@ func TestActionRerunPersistsBeforeLaterStepFails(t *testing.T) {
 	require.NotEmpty(t, ent.TriggerHash)
 	require.Equal(t, map[string]any{"echo": "ran"}, ent.Inputs)
 	require.Equal(t, map[string]any{"echo": "ran"}, ent.Outputs)
+}
+
+func TestShortValuePreservesValidUTF8(t *testing.T) {
+	got := shortValue(strings.Repeat("é", 80))
+	require.True(t, utf8.ValidString(got), "shortValue split a UTF-8 rune: %q", got)
 }
