@@ -24,8 +24,8 @@ type Replaces map[string]string
 // WriteSource lays out a generated binary's source tree in dir, ready for
 // `go build` to consume. It writes:
 //
-//	<dir>/main.go                 // From Generate.
-//	<dir>/internal/<id>/<id>.go   // From Input.UBPackages.
+//	<dir>/main.go                   // From Generate.
+//	<dir>/internal/<id>/library.go  // From Input.UBPackages.
 //	<dir>/go.mod                  // With the right require statements.
 //	<dir>/go.sum                  // Reset for Go dependency resolution.
 //
@@ -57,10 +57,10 @@ func WriteSource(
 		})
 	}
 	for _, id := range slices.Sorted(maps.Keys(in.UBPackages)) {
-		if !token.IsIdentifier(id) || id == "_" {
+		if !token.IsIdentifier(id) || id == "_" || id == "main" {
 			return nil, fmt.Errorf("codegen: invalid UB package ID %q", id)
 		}
-		path := "internal/" + id + "/" + id + ".go"
+		path := "internal/" + id + "/library.go"
 		content := in.UBPackages[id]
 		file, err := parser.ParseFile(token.NewFileSet(), path, content, 0)
 		if err != nil {
