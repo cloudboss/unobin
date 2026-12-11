@@ -62,9 +62,12 @@ func sourceCheckOptions(
 	if err != nil {
 		return sourcecheck.Options{}, err
 	}
-	repoVersions, err := ProjectLockVersions(projectDir)
-	if err != nil {
-		return sourcecheck.Options{}, err
+	var repoVersions map[string]string
+	if projectLock != nil {
+		repoVersions, err = projectLock.RepoVersions()
+		if err != nil {
+			return sourcecheck.Options{}, err
+		}
 	}
 	repoVersions = replacedVersions(
 		repoVersions, options.ReplaceUnobin != "", replaceMap)
