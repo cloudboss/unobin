@@ -1,8 +1,10 @@
 package lang
 
 import (
+	"cmp"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -164,14 +166,24 @@ func (w *formatter) fieldSourceEndLine(field *Field, nextOffset int) int {
 }
 
 func (w *formatter) sourceCommentStart(offset, minOffset, maxOffset int) (int, bool) {
-	for _, comment := range w.comments {
-		start := comment.S.Start.Offset
-		if start < minOffset || start >= maxOffset {
-			continue
-		}
-		if offset >= start && offset < start+len(comment.Text) {
-			return start, true
-		}
+	if len(w.comments) == 0 {
+		return 0, false
+	}
+	// Find the first comment with Start.Offset > offset; only its immediate
+	// predecessor can contain offset because comments are sorted and disjoint.
+	idx, _ := slices.BinarySearchFunc(w.comments, offset+1, func(c Comment, target int) int {
+		return cmp.Compare(c.S.Start.Offset, target)
+	})
+	if idx == 0 {
+		return 0, false
+	}
+	comment := w.comments[idx-1]
+	start := comment.S.Start.Offset
+	if start < minOffset || start >= maxOffset {
+		return 0, false
+	}
+	if offset >= start && offset < start+len(comment.Text) {
+		return start, true
 	}
 	return 0, false
 }
@@ -187,8 +199,12 @@ func (w *formatter) findAlignmentGroup(fields []*Field, start int, indent string
 	if !w.isSingleLineField(fields[start]) {
 		return start + 1, maxKey
 	}
-	if !w.fitsAtColumn(fields[start].Value, len(indent)+maxKey+2) {
+	maxValWidth, alwaysFits, neverFits := w.alignmentValueWidth(fields[start].Value)
+	if neverFits || (!alwaysFits && len(indent)+maxKey+2+maxValWidth > w.maxColumn) {
 		return start + 1, maxKey
+	}
+	if alwaysFits {
+		maxValWidth = -1
 	}
 	end := start + 1
 	for end < len(fields) {
@@ -198,48 +214,47 @@ func (w *formatter) findAlignmentGroup(fields []*Field, start int, indent string
 		if w.hasBlankLineBetween(fields[end-1], fields[end]) {
 			break
 		}
-		newMaxKey := maxKey
-		if k := keyWidth(fields[end].Key); k > newMaxKey {
-			newMaxKey = k
+		newMaxKey := max(maxKey, keyWidth(fields[end].Key))
+		valWidth, always, never := w.alignmentValueWidth(fields[end].Value)
+		if never {
+			break
 		}
-		column := len(indent) + newMaxKey + 2
-		allFit := true
-		for j := start; j <= end; j++ {
-			if !w.fitsAtColumn(fields[j].Value, column) {
-				allFit = false
-				break
-			}
+		candMaxVal := maxValWidth
+		if !always && valWidth > candMaxVal {
+			candMaxVal = valWidth
 		}
-		if !allFit {
+		if candMaxVal >= 0 && len(indent)+newMaxKey+2+candMaxVal > w.maxColumn {
 			break
 		}
 		maxKey = newMaxKey
+		maxValWidth = candMaxVal
 		end++
 	}
 	return end, maxKey
 }
 
-// fitsAtColumn reports whether a value would render inline at the
-// given column. Atoms and string literals are treated as always
-// fitting (they render on one line regardless of width). Values that
-// have a multi-line alternative (collections, calls) must satisfy the
-// formatter's column budget so they don't expand inside an alignment
-// group that has already padded the short-key siblings.
-func (w *formatter) fitsAtColumn(e Expr, column int) bool {
+func (w *formatter) alignmentValueWidth(e Expr) (width int, alwaysFits, neverFits bool) {
 	switch x := e.(type) {
 	case *ObjectLit, *ArrayLit, *Call, *Infix, *Conditional, *Comprehension:
-		return w.fitsOnLine(e, column)
+		width = w.singleLineWidth(e)
+		if width < 0 {
+			return 0, false, true
+		}
+		return width, false, false
 	case *StringLit:
 		if w.wrapStrings && x.Form == StringSingleQuoted && canWrapStringValue(x.Value) {
-			return column+stringInlineWidth(x) <= w.maxColumn
+			return stringInlineWidth(x), false, false
 		}
 	case *InterpolatedString:
 		if w.wrapStrings && x.Form == StringSingleQuoted && w.canWrapInterpolated(x) {
-			width := w.interpolatedInlineWidth(x)
-			return width < 0 || column+width <= w.maxColumn
+			width = w.interpolatedInlineWidth(x)
+			if width < 0 {
+				return 0, true, false
+			}
+			return width, false, false
 		}
 	}
-	return true
+	return 0, true, false
 }
 
 // hasBlankLineBetween reports whether the source has at least one
