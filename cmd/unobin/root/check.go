@@ -73,6 +73,9 @@ func runCheck(cmd *cobra.Command, cfg *checkConfig) error {
 		if checkErr != nil {
 			return checkErr
 		}
+		if hasErrorDiagnostics(target.diagnostics) {
+			return cmdout.Reported(errCheckNegative)
+		}
 		_, err := fmt.Fprintln(cmd.OutOrStdout(), "OK")
 		return err
 	}
