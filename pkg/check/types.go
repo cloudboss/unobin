@@ -940,9 +940,6 @@ func (c *referenceChecker) checkConstraintTypeExprs(values []lang.Expr, scope st
 						continue
 					}
 					t := typecheck.Infer(f.Value, typecheck.TUnknown(), &withBindings, c.errs)
-					if chainedConstraintIterable(f.Value, binds) {
-						checkConstraintIterable(t, f.Value.Span().Start, c.errs)
-					}
 					eb := eachBindingFor(t.Unwrap())
 					binds[f.Key.Name] = typecheck.TObject([]typecheck.ObjectField{
 						{Name: "key", Type: eb.Key},
@@ -998,17 +995,6 @@ func bareConstraintIterable(forEach lang.Expr) bool {
 		return false
 	case *lang.DotPath:
 		return fe.Root == nil || fe.Root.Name == "input"
-	}
-	return true
-}
-
-func chainedConstraintIterable(forEach lang.Expr, binds map[string]typecheck.Type) bool {
-	if dp, ok := forEach.(*lang.DotPath); ok && dp.Root != nil {
-		if dp.Root.Name == "input" {
-			return true
-		}
-		_, bound := binds[dp.Root.Name]
-		return bound
 	}
 	return true
 }

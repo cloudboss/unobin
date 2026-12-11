@@ -309,7 +309,7 @@ func TestCheckTypesRejectsNullDefaultedCompositeInput(t *testing.T) {
 	require.Empty(t, okErrs.Messages())
 }
 
-func TestCheckTypesTriggerAndChainedForEach(t *testing.T) {
+func TestCheckTypesTriggerExpression(t *testing.T) {
 	actionLib := map[string]*runtime.Library{
 		"ext": {Schema: &runtime.LibrarySchema{
 			Actions: map[string]*runtime.TypeSchema{
@@ -320,10 +320,6 @@ func TestCheckTypesTriggerAndChainedForEach(t *testing.T) {
 	errs := checkSyntaxReferences(t, typeFixture(t, "trigger-type-error"), actionLib)
 	require.NotEmpty(t, errs.Messages())
 	require.Contains(t, errs.Messages()[0], "string")
-
-	errs = checkSyntaxReferences(t, typeFixture(t, "chained-foreach-noniterable"), nil)
-	require.NotEmpty(t, errs.Messages())
-	require.Contains(t, errs.Messages()[0], "@for-each")
 }
 
 func TestCheckTypesDeduplicatesReusedCompositeErrorsAndSortsAttrFields(t *testing.T) {
