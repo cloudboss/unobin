@@ -142,6 +142,9 @@ func prepareApplyCommand(
 	plan, err := runtime.OpenPlan(
 		sealed,
 		func(ref *runtime.StateRef) (sdkencrypt.Encrypter, error) {
+			if err := validatePlanEncrypterRef(ref); err != nil {
+				return nil, err
+			}
 			resolved, err := registered.resolveEncrypter(fromRuntimeStateRef(ref))
 			if err != nil {
 				return nil, err
@@ -185,6 +188,72 @@ func prepareApplyCommand(
 	return &preparedApplyCommand{
 		plan: plan, parsed: parsed, assets: assets, store: store, parallelism: parallelism,
 	}, nil
+}
+
+// validatePlanEncrypterRef rejects transport and credential-source overrides in
+// an unauthenticated plan envelope before constructing an encrypter client.
+func validatePlanEncrypterRef(ref *runtime.StateRef) error {
+	if ref == nil || len(ref.Body) == 0 {
+		return nil
+	}
+	disallowed := []struct {
+		section string
+		keys    []string
+	}{
+		{
+			section: "aws",
+			keys: []string{
+				"endpoint-url",
+				"endpoints",
+				"http-proxy",
+				"https-proxy",
+				"custom-ca-bundle",
+				"shared-config-files",
+				"shared-credentials-files",
+			},
+		},
+		{
+			section: "gcp",
+			keys: []string{
+				"endpoints",
+				"credentials-file",
+				"universe-domain",
+			},
+		},
+	}
+	for _, group := range disallowed {
+		nested, ok := ref.Body[group.section].(map[string]any)
+		if !ok {
+			continue
+		}
+		for _, key := range group.keys {
+			val, present := nested[key]
+			if !present || isEmptyConfigValue(val) {
+				continue
+			}
+			return fmt.Errorf(
+				"refusing untrusted plan encrypter override %s.%s",
+				group.section, key,
+			)
+		}
+	}
+	return nil
+}
+
+func isEmptyConfigValue(v any) bool {
+	if v == nil {
+		return true
+	}
+	switch x := v.(type) {
+	case string:
+		return x == ""
+	case []any:
+		return len(x) == 0
+	case map[string]any:
+		return len(x) == 0
+	default:
+		return false
+	}
 }
 
 func runApplyTextCommand(

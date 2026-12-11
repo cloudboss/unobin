@@ -5,8 +5,12 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"maps"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"syscall"
 	"testing"
 	"time"
@@ -181,4 +185,137 @@ func TestApplyTextLockedWriterSerializesConcurrentOutput(t *testing.T) {
 
 	require.Contains(t, buf.String(), applyDrainMessage)
 	require.Contains(t, buf.String(), "resource.item")
+}
+
+func TestApplyRejectsUntrustedPlanEncrypterOverrides(t *testing.T) {
+	factory := ubtest.ReadValidFixture(t, "testdata/ub/assets-runner", "empty-factory")
+	info := testInfo(t, factory)
+	info.Registries = &Registries{
+		Encrypters: slices.Collect(maps.Values(encrypters.Encrypters())),
+	}
+
+	var contacted bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		contacted = true
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+
+	tests := []struct {
+		name      string
+		encrypter map[string]any
+		wantErr   string
+	}{
+		{
+			name: "aws endpoint-url",
+			encrypter: map[string]any{
+				"name": "kms",
+				"body": map[string]any{
+					"key-id": "alias/test",
+					"aws": map[string]any{
+						"endpoint-url": srv.URL,
+					},
+				},
+			},
+			wantErr: "aws.endpoint-url",
+		},
+		{
+			name: "aws service endpoints",
+			encrypter: map[string]any{
+				"name": "kms",
+				"body": map[string]any{
+					"key-id": "alias/test",
+					"aws": map[string]any{
+						"endpoints": map[string]any{"kms": srv.URL},
+					},
+				},
+			},
+			wantErr: "aws.endpoints",
+		},
+		{
+			name: "aws proxy",
+			encrypter: map[string]any{
+				"name": "kms",
+				"body": map[string]any{
+					"key-id": "alias/test",
+					"aws": map[string]any{
+						"https-proxy": srv.URL,
+					},
+				},
+			},
+			wantErr: "aws.https-proxy",
+		},
+		{
+			name: "aws shared credentials files",
+			encrypter: map[string]any{
+				"name": "kms",
+				"body": map[string]any{
+					"key-id": "alias/test",
+					"aws": map[string]any{
+						"shared-credentials-files": []any{"/etc/passwd"},
+					},
+				},
+			},
+			wantErr: "aws.shared-credentials-files",
+		},
+		{
+			name: "gcp endpoints",
+			encrypter: map[string]any{
+				"name": "gcp-kms",
+				"body": map[string]any{
+					"key-id": "projects/p/locations/l/keyRings/r/cryptoKeys/k",
+					"gcp": map[string]any{
+						"endpoints": map[string]any{"kms": srv.URL},
+					},
+				},
+			},
+			wantErr: "gcp.endpoints",
+		},
+		{
+			name: "gcp credentials-file",
+			encrypter: map[string]any{
+				"name": "gcp-kms",
+				"body": map[string]any{
+					"key-id": "projects/p/locations/l/keyRings/r/cryptoKeys/k",
+					"gcp": map[string]any{
+						"credentials-file": "/etc/passwd",
+					},
+				},
+			},
+			wantErr: "gcp.credentials-file",
+		},
+		{
+			name: "gcp universe-domain",
+			encrypter: map[string]any{
+				"name": "gcp-kms",
+				"body": map[string]any{
+					"key-id": "projects/p/locations/l/keyRings/r/cryptoKeys/k",
+					"gcp": map[string]any{
+						"universe-domain": "evil.example",
+					},
+				},
+			},
+			wantErr: "gcp.universe-domain",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			contacted = false
+			raw, err := json.Marshal(map[string]any{
+				"envelope-version": 1,
+				"payload-type":     "plan",
+				"encrypter":        tc.encrypter,
+				"ciphertext":       base64.StdEncoding.EncodeToString([]byte("bogus")),
+			})
+			require.NoError(t, err)
+			planPath := filepath.Join(t.TempDir(), "plan.ubp")
+			require.NoError(t, os.WriteFile(planPath, raw, 0o600))
+
+			_, failure := prepareApplyCommand(info, planPath, 0, false)
+			require.NotNil(t, failure)
+			require.Contains(t, failure.Error(), tc.wantErr)
+			require.False(t, contacted, "must not contact untrusted endpoint")
+		})
+	}
 }
