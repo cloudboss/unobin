@@ -22,3 +22,18 @@ func TestCheckLocalPathSymlinksHandlesRelativeImporterDir(t *testing.T) {
 
 	require.NoError(t, checkLocalPathSymlinks(".", "../lib"))
 }
+
+func TestCheckLocalPathSymlinksRejectsSymlinkBeforeDotDot(t *testing.T) {
+	root := t.TempDir()
+	appDir := filepath.Join(root, "app")
+	outsideDir := filepath.Join(root, "outside")
+	safeDir := filepath.Join(appDir, "safe")
+	require.NoError(t, os.MkdirAll(appDir, 0o755))
+	require.NoError(t, os.MkdirAll(outsideDir, 0o755))
+	require.NoError(t, os.MkdirAll(safeDir, 0o755))
+	require.NoError(t, os.Symlink(outsideDir, filepath.Join(appDir, "link")))
+
+	err := checkLocalPathSymlinks(appDir, "link/../safe")
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "symlink")
+}

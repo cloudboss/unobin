@@ -138,7 +138,7 @@ func checkLocalPathSymlinks(importerDir, importPath string) error {
 	if err != nil {
 		return err
 	}
-	for part := range strings.SplitSeq(filepath.Clean(importPath), string(filepath.Separator)) {
+	for part := range strings.SplitSeq(filepath.ToSlash(importPath), "/") {
 		switch part {
 		case "", ".":
 			continue
