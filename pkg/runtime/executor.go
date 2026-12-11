@@ -1,9 +1,7 @@
 package runtime
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -571,6 +569,8 @@ func cloneValue(v any) any {
 			out[i] = cloneValue(el)
 		}
 		return out
+	case []byte:
+		return slices.Clone(x)
 	default:
 		return v
 	}
@@ -822,7 +822,10 @@ func evalForEach(expr lang.Expr, scope *EvalContext) (map[string]any, error) {
 // shared by reference.
 func childScopeWithEach(parent *EvalContext, key string, value any) *EvalContext {
 	child := *parent
-	child.Each = map[string]lang.EachValue{"@each": {Key: key, Value: value}}
+	each := make(map[string]lang.EachValue, len(parent.Each)+1)
+	maps.Copy(each, parent.Each)
+	each["@each"] = lang.EachValue{Key: key, Value: value}
+	child.Each = each
 	return &child
 }
 
@@ -843,21 +846,10 @@ func sortedKeys[V any](m map[string]V) []string {
 // state round trip, which renders integers as floats, doesn't show up as
 // a change.
 func sameInputs(a, b map[string]any) bool {
-	// A nil map and an empty map are the same input set, but they
-	// marshal differently (null vs {}), so the byte compare below
-	// would call an empty body changed after a plan-file cycle.
 	if len(a) == 0 && len(b) == 0 {
 		return true
 	}
-	aj, err := json.Marshal(a)
-	if err != nil {
-		return false
-	}
-	bj, err := json.Marshal(b)
-	if err != nil {
-		return false
-	}
-	return bytes.Equal(aj, bj)
+	return evalEq(a, b)
 }
 
 func (e *Executor) sameResourceInputs(
@@ -959,15 +951,7 @@ func (e *Executor) verifyStableID(
 }
 
 func sameValue(a, b any) bool {
-	aj, err := json.Marshal(a)
-	if err != nil {
-		return false
-	}
-	bj, err := json.Marshal(b)
-	if err != nil {
-		return false
-	}
-	return bytes.Equal(aj, bj)
+	return evalEq(a, b)
 }
 
 // parseAddress reads the inner-most legacy node segment of addr and

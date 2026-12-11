@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"slices"
 
+	"github.com/cloudboss/unobin/pkg/asset"
 	"github.com/cloudboss/unobin/pkg/diagnostic"
 )
 
@@ -41,6 +42,21 @@ func equalValues(a, b any, assets *assetResolver) (bool, error) {
 	}
 	if content, ok := b.([]byte); ok {
 		return equalBytes(content, a), nil
+	}
+	if aRef, ok := assetRefString(a); ok {
+		if bRef, ok := assetRefString(b); ok {
+			return aRef == bRef, nil
+		}
+		if s, ok := b.(string); ok {
+			return aRef == s, nil
+		}
+		return false, nil
+	}
+	if bRef, ok := assetRefString(b); ok {
+		if s, ok := a.(string); ok {
+			return s == bRef, nil
+		}
+		return false, nil
 	}
 	switch a := a.(type) {
 	case []any:
@@ -96,13 +112,56 @@ func equalBytes(content []byte, other any) bool {
 			return false
 		}
 		for i, value := range other {
-			number, ok := value.(int64)
-			if !ok || number != int64(content[i]) {
+			b, ok := byteFromNumeric(value)
+			if !ok || b != content[i] {
 				return false
 			}
 		}
 		return true
 	default:
 		return false
+	}
+}
+
+func assetRefString(v any) (string, bool) {
+	switch ref := v.(type) {
+	case asset.ContentRef:
+		return string(ref), true
+	case asset.PathRef:
+		return string(ref), true
+	default:
+		return "", false
+	}
+}
+
+func byteFromNumeric(v any) (byte, bool) {
+	switch n := v.(type) {
+	case int:
+		return byte(n), n >= 0 && n <= 255
+	case int8:
+		return byte(n), n >= 0
+	case int16:
+		return byte(n), n >= 0 && n <= 255
+	case int32:
+		return byte(n), n >= 0 && n <= 255
+	case int64:
+		return byte(n), n >= 0 && n <= 255
+	case uint:
+		return byte(n), n <= 255
+	case uint8:
+		return n, true
+	case uint16:
+		return byte(n), n <= 255
+	case uint32:
+		return byte(n), n <= 255
+	case uint64:
+		return byte(n), n <= 255
+	case float32:
+		f := float64(n)
+		return byte(n), f >= 0 && f <= 255 && f == float64(byte(n))
+	case float64:
+		return byte(n), n >= 0 && n <= 255 && n == float64(byte(n))
+	default:
+		return 0, false
 	}
 }

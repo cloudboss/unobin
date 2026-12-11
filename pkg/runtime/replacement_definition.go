@@ -487,6 +487,11 @@ func selectedFieldsEqual[Root any](prior, desired Root, index []int) bool {
 	if !priorKnown || !desiredKnown {
 		return priorKnown == desiredKnown
 	}
+	if t1, ok := priorValue.Interface().(time.Time); ok {
+		if t2, ok2 := desiredValue.Interface().(time.Time); ok2 {
+			return t1.Equal(t2)
+		}
+	}
 	return reflect.DeepEqual(priorValue.Interface(), desiredValue.Interface())
 }
 
@@ -569,7 +574,7 @@ func (definition resolvedResourceDefinition[In, Out, Config]) inputValuesEqual(
 			continue
 		}
 		hasExported = true
-		if tag.Remain && len(index) == 0 {
+		if tag.Remain {
 			priorExtra := priorValue.Field(i)
 			desiredExtra := desiredValue.Field(i)
 			keys := map[string]bool{}
@@ -580,8 +585,10 @@ func (definition resolvedResourceDefinition[In, Out, Config]) inputValuesEqual(
 				keys[key.String()] = true
 			}
 			for name := range keys {
-				if _, unknown := pending[name]; unknown {
-					continue
+				if len(index) == 0 {
+					if _, unknown := pending[name]; unknown {
+						continue
+					}
 				}
 				key := reflect.ValueOf(name).Convert(field.Type.Key())
 				a, b := priorExtra.MapIndex(key), desiredExtra.MapIndex(key)

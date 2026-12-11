@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/cloudboss/unobin/pkg/encoding/ub"
 )
@@ -528,6 +529,9 @@ func fieldValueSchema(t reflect.Type, visiting map[reflect.Type]bool) (string, e
 }
 
 func structValueSchema(t reflect.Type, visiting map[reflect.Type]bool) (string, error) {
+	if t == reflect.TypeFor[time.Time]() {
+		return "time.Time", nil
+	}
 	if visiting[t] {
 		return "", fmt.Errorf("recursive type %s", t)
 	}
