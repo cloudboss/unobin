@@ -445,6 +445,9 @@ func doOutputWithFormat(
 		return fail(err)
 	}
 	sensitive := rootSensitiveOutputs(parsed)
+	for _, name := range snap.SensitiveOutputs {
+		sensitive[name] = true
+	}
 	if len(args) == 0 {
 		if format.Machine() {
 			return cmdout.WriteDocument(
@@ -453,9 +456,9 @@ func doOutputWithFormat(
 			)
 		}
 		for _, k := range sortedMapKeys(snap.Outputs) {
-			value := lang.RenderPretty(snap.Outputs[k])
-			if sensitive[k] {
-				value = sensitivePlaceholder
+			value := sensitivePlaceholder
+			if !sensitive[k] {
+				value = lang.RenderPretty(snap.Outputs[k])
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "%s: %s\n", k, value)
 		}

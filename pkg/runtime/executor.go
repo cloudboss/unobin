@@ -578,6 +578,7 @@ func cloneSnapshot(s *state.Snapshot) *state.Snapshot {
 	out := state.NewSnapshot(s.Factory, s.Stack)
 	out.ImportedFormatVersion = s.ImportedFormatVersion
 	out.Outputs = cloneMap(s.Outputs)
+	out.SensitiveOutputs = slices.Clone(s.SensitiveOutputs)
 	if len(s.Scopes) > 0 {
 		out.Scopes = make([]*state.Scope, 0, len(s.Scopes))
 		for _, sc := range s.Scopes {

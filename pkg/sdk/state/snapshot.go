@@ -121,9 +121,10 @@ type Snapshot struct {
 	Factory       FactoryInfo    `json:"factory"`
 	Stack         string         `json:"stack"`
 	GeneratedAt   time.Time      `json:"generated-at"`
-	Scopes        []*Scope       `json:"scopes,omitempty"`
-	Entries       []*Entry       `json:"entries"`
-	Outputs       map[string]any `json:"outputs,omitempty"`
+	Scopes           []*Scope       `json:"scopes,omitempty"`
+	Entries          []*Entry       `json:"entries"`
+	Outputs          map[string]any `json:"outputs,omitempty"`
+	SensitiveOutputs []string       `json:"sensitive-outputs,omitempty"`
 
 	ImportedFormatVersion int `json:"-"`
 }

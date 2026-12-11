@@ -159,6 +159,9 @@ func (e *Executor) ApplyPlan(ctx context.Context, pf *PlanFile) (result *ExecRes
 		if err := e.evalPlanOutputs(rs); err != nil {
 			return nil, NewApplyFailure(ApplyFailureFinalize, err)
 		}
+		rs.next.SensitiveOutputs = e.rootSensitiveOutputNames(rs.outputs)
+	} else {
+		rs.next.SensitiveOutputs = nil
 	}
 	rs.next.Outputs = rs.outputs
 
@@ -1067,4 +1070,19 @@ func (e *Executor) evalPlanOutputs(rs *runState) error {
 		rs.outputs[n.Name] = val
 	}
 	return nil
+}
+
+func (e *Executor) rootSensitiveOutputNames(outputs map[string]any) []string {
+	if len(outputs) == 0 || e.SyntaxSource == nil {
+		return nil
+	}
+	sensitive := RootSensitiveOutputs(*e.SyntaxSource, e.Libraries, e.DAG)
+	var names []string
+	for name := range outputs {
+		if sensitive[name] {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return names
 }

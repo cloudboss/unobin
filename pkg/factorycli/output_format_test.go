@@ -9,6 +9,7 @@ import (
 
 	"github.com/cloudboss/unobin/internal/cmdout"
 	"github.com/cloudboss/unobin/pkg/diagnostic"
+	sdkstate "github.com/cloudboss/unobin/pkg/sdk/state"
 )
 
 func TestOutputResultsFormatGolden(t *testing.T) {
@@ -46,4 +47,28 @@ func TestOutputResultsFormatGolden(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, string(want), got.String())
 	}
+}
+
+func TestOutputMasksRemovedSensitiveSnapshotOutput(t *testing.T) {
+	info, cfgPath := setupCommandWorkspace(t)
+	snap := sdkstate.NewSnapshot(
+		sdkstate.FactoryInfo{Name: info.FactoryName, Version: "v1", ContentRevision: "rev1"},
+		"dev",
+	)
+	snap.Outputs = map[string]any{
+		"removed-secret": "s3cr3t-value",
+		"public-val":     "visible",
+	}
+	snap.SensitiveOutputs = []string{"removed-secret"}
+	writeTestSnapshot(t, info, "dev", snap)
+
+	out, _, err := runFactoryCommand(info, "output", "-c", cfgPath)
+	require.NoError(t, err)
+	require.Contains(t, out, "removed-secret: <sensitive>")
+	require.Contains(t, out, "public-val: 'visible'")
+	require.NotContains(t, out, "s3cr3t-value")
+
+	out, _, err = runFactoryCommand(info, "output", "-c", cfgPath, "removed-secret")
+	require.NoError(t, err)
+	require.Equal(t, "<sensitive>\n", out)
 }
