@@ -1001,3 +1001,36 @@ func TestJoinObjectsAndCoalesceTargetForwarding(t *testing.T) {
 	assert.True(t, got.Equal(tupleType), "got %s", got)
 	assert.Empty(t, errs.Messages())
 }
+
+func TestInferTypechecksFallbackArgsAndIndexExprs(t *testing.T) {
+	scope := &Scope{
+		Inputs: []ObjectField{
+			{Name: "dyn", Type: TUnknown()},
+			{Name: "n", Type: TInteger()},
+		},
+		LookupNode: func(kind, alias, typ, name string) (Type, bool) {
+			if kind == "resource" && name == "item" {
+				return TObject([]ObjectField{{Name: "id", Type: TString()}}), true
+			}
+			return Type{}, false
+		},
+	}
+
+	t.Run("call without function schema still checks args", func(t *testing.T) {
+		errs := lang.NewErrorList(0)
+		Infer(parseExpr(t, `ext.untyped(input.n + 'bad')`), TUnknown(), scope, errs)
+		require.NotEmpty(t, errs.Messages())
+	})
+
+	t.Run("node bracket index expression is checked", func(t *testing.T) {
+		errs := lang.NewErrorList(0)
+		Infer(parseExpr(t, `resource.item[input.n + 'bad'].id`), TUnknown(), scope, errs)
+		require.NotEmpty(t, errs.Messages())
+	})
+
+	t.Run("trailing bracket index on unknown base is checked", func(t *testing.T) {
+		errs := lang.NewErrorList(0)
+		Infer(parseExpr(t, `input.dyn[input.n + 'bad']`), TUnknown(), scope, errs)
+		require.NotEmpty(t, errs.Messages())
+	})
+}

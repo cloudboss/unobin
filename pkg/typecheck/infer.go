@@ -179,10 +179,16 @@ func infer(e lang.Expr, target Type, scope *Scope, errs *lang.ErrorList) Type {
 // report. An unresolvable call infers Unknown.
 func inferCall(c *lang.Call, scope *Scope, errs *lang.ErrorList) Type {
 	if scope == nil || scope.LookupFunction == nil || c.Library == nil || c.Func == nil {
+		for _, arg := range c.Args {
+			Infer(arg, TUnknown(), scope, errs)
+		}
 		return TUnknown()
 	}
 	sig, ok := scope.LookupFunction(c.Library.Name, c.Func.Name)
 	if !ok {
+		for _, arg := range c.Args {
+			Infer(arg, TUnknown(), scope, errs)
+		}
 		return TUnknown()
 	}
 	if c.Library.Name == lang.CoreNamespace && c.Func.Name == "is-format" && len(c.Args) == 2 {
@@ -925,6 +931,7 @@ func inferNodeRest(
 	errs *lang.ErrorList,
 ) Type {
 	if len(rest) > 0 && rest[0].Index != nil && rest[0].Name == "" {
+		Infer(rest[0].Index, TUnknown(), scope, errs)
 		at += segIndexText(rest[0])
 		rest = rest[1:]
 	}
@@ -989,6 +996,11 @@ func traverseSegments(
 			current = current.Unwrap()
 		}
 		if !current.IsKnown() {
+			for _, rem := range segs[i:] {
+				if rem.Index != nil {
+					Infer(rem.Index, TUnknown(), scope, errs)
+				}
+			}
 			return TUnknown()
 		}
 		if seg.Splat {
