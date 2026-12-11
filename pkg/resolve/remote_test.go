@@ -430,3 +430,40 @@ func TestRemoteResolverRejectsPathTraversal(t *testing.T) {
 		})
 	}
 }
+
+func TestRemoteResolverFetchIntoRejectsCommitMismatch(t *testing.T) {
+	src := filepath.Join(t.TempDir(), "src")
+	makeRemoteRepo(t, src, map[string]string{
+		"library.ub": "cluster: resource { description: 'remote' }\n",
+	})
+
+	r := &RemoteResolver{CacheRoot: t.TempDir()}
+	wrongCommit := "0000000000000000000000000000000000000000"
+	dir := r.cacheDir(src, wrongCommit)
+
+	err := r.fetchInto(t.Context(), src, "v1", wrongCommit, dir)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "moved during fetch")
+	require.False(t, dirExists(dir), "mismatched clone must not populate cache")
+}
+
+func TestRemoteResolverRejectsGoPackageOutsideProjectSubdir(t *testing.T) {
+	r := &RemoteResolver{CacheRoot: t.TempDir()}
+	commit := "abc123"
+	cacheDir := r.cacheDir("github.com/x/y", commit)
+	require.NoError(t, os.MkdirAll(filepath.Join(cacheDir, "proj"), 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(cacheDir, "other"), 0o755))
+	require.NoError(t, os.WriteFile(
+		filepath.Join(cacheDir, "proj", "go.mod"),
+		[]byte("module example.com/proj\n"),
+		0o644,
+	))
+
+	_, _, err := r.CachedSource(&RemoteImport{
+		URL:           "github.com/x/y",
+		ProjectSubdir: "proj",
+		PackageSubdir: "other",
+	}, commit)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "outside project subdir")
+}

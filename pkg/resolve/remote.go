@@ -118,7 +118,7 @@ func (r *RemoteResolver) Resolve(ref ImportRef) (*Source, error) {
 
 	dir := r.cacheDir(ri.URL, commit)
 	if !dirExists(dir) {
-		if err := r.fetchInto(ctx, cloneURL, gitRef, dir); err != nil {
+		if err := r.fetchInto(ctx, cloneURL, gitRef, commit, dir); err != nil {
 			return nil, err
 		}
 	}
@@ -234,25 +234,31 @@ func addGoModuleMetadata(src *Source) error {
 	if marker.Kind != projectmarker.Go {
 		return nil
 	}
+	relSubdir, err := packageSubdirInProject(src.ProjectSubdir, src.PackageSubdir)
+	if err != nil {
+		return err
+	}
 	src.ModuleRootPath = src.ProjectPath
 	src.ModulePath = marker.ModulePath
-	src.GoImportPath = goImportPath(marker.ModulePath,
-		packageSubdirInProject(src.ProjectSubdir, src.PackageSubdir))
+	src.GoImportPath = goImportPath(marker.ModulePath, relSubdir)
 	return nil
 }
 
-func packageSubdirInProject(projectSubdir, packageSubdir string) string {
+func packageSubdirInProject(projectSubdir, packageSubdir string) (string, error) {
 	if projectSubdir == "" {
-		return packageSubdir
+		return packageSubdir, nil
 	}
 	if packageSubdir == projectSubdir {
-		return ""
+		return "", nil
 	}
 	prefix := projectSubdir + "/"
 	if suffix, ok := strings.CutPrefix(packageSubdir, prefix); ok {
-		return suffix
+		return suffix, nil
 	}
-	return packageSubdir
+	return "", fmt.Errorf(
+		"package subdir %q is outside project subdir %q",
+		packageSubdir, projectSubdir,
+	)
 }
 
 func goImportPath(modulePath, packageSubdir string) string {
@@ -274,7 +280,9 @@ func resolveRemoteRef(ctx context.Context, url string, refs []string) (string, s
 	return "", "", errors.Join(errs...)
 }
 
-func (r *RemoteResolver) fetchInto(ctx context.Context, url, ref, dir string) error {
+func (r *RemoteResolver) fetchInto(
+	ctx context.Context, url, ref, expectedCommit, dir string,
+) error {
 	parent := filepath.Dir(dir)
 	if err := os.MkdirAll(parent, 0o755); err != nil {
 		return err
@@ -285,8 +293,15 @@ func (r *RemoteResolver) fetchInto(ctx context.Context, url, ref, dir string) er
 	}
 	defer func() { _ = os.RemoveAll(stage) }()
 	tmp := filepath.Join(stage, "repo")
-	if _, err := git.Clone(ctx, url, ref, tmp); err != nil {
+	clonedCommit, err := git.Clone(ctx, url, ref, tmp)
+	if err != nil {
 		return err
+	}
+	if expectedCommit != "" && clonedCommit != expectedCommit {
+		return fmt.Errorf(
+			"remote import %q ref %q moved during fetch: expected %s, got %s",
+			url, ref, expectedCommit, clonedCommit,
+		)
 	}
 	if err := os.Rename(tmp, dir); err != nil {
 		if dirExists(dir) {

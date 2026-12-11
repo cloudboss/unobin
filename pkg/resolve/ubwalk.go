@@ -245,7 +245,10 @@ func checkRemotePackageBoundary(r *RemoteImport, source *Source) error {
 	}
 	projectSubdir := remoteProjectSubdir(r)
 	packageSubdir := remotePackageSubdir(r)
-	packageRel := packageSubdirInProject(projectSubdir, packageSubdir)
+	packageRel, err := packageSubdirInProject(projectSubdir, packageSubdir)
+	if err != nil {
+		return err
+	}
 	if packageRel == "" || packageRel == "." {
 		return nil
 	}
