@@ -403,25 +403,49 @@ var parseExprAtFn func(string, []byte, Position) (Expr, error)
 func init() { parseExprAtFn = parseExprAt }
 
 type interpolatedTripleSource struct {
-	start Position
-	full  []byte
-	body  string
+	start      Position
+	full       []byte
+	body       string
+	lineStarts []int
 }
 
 func newInterpolatedTripleSource(start Position, full []byte) interpolatedTripleSource {
 	return interpolatedTripleSource{
-		start: start,
-		full:  full,
-		body:  string(full[1:]),
+		start:      start,
+		full:       full,
+		body:       string(full[1:]),
+		lineStarts: LineStarts(full),
 	}
 }
 
 func (s interpolatedTripleSource) position(offset int) Position {
-	return positionAt(s.start, s.full, offset+1)
+	target := offset + 1
+	if target > len(s.full) {
+		target = len(s.full)
+	}
+	lineIdx := max(sort.Search(len(s.lineStarts), func(i int) bool {
+		return s.lineStarts[i] > target
+	})-1, 0)
+	lineStart := s.lineStarts[lineIdx]
+	col := 1
+	if lineIdx == 0 {
+		col = s.start.Column
+	}
+	for i := lineStart; i < target; {
+		_, size := utf8.DecodeRune(s.full[i:target])
+		col++
+		i += size
+	}
+	return Position{
+		File:   s.start.File,
+		Line:   s.start.Line + lineIdx,
+		Column: col,
+		Offset: s.start.Offset + target,
+	}
 }
 
 func (s interpolatedTripleSource) span(start, end int) Span {
-	return spanAt(s.start, s.full, start+1, end+1)
+	return Span{Start: s.position(start), End: s.position(end)}
 }
 
 // buildInterpolatedTriple builds an InterpolatedString from a triple-
@@ -510,7 +534,11 @@ func parseInterpolatedSlot(
 		}
 		if inStr {
 			if c == '\\' {
-				j += 2
+				if j+1 < len(s) && s[j+1] != '\n' && s[j+1] != '\r' {
+					j += 2
+					continue
+				}
+				j++
 				continue
 			}
 			if c == '\'' {
@@ -525,7 +553,9 @@ func parseInterpolatedSlot(
 		case '(', '[', '{':
 			depth++
 		case ')', ']':
-			depth--
+			if depth > 0 {
+				depth--
+			}
 		case ':':
 			if depth == 0 && colon < 0 {
 				colon = j

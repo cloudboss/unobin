@@ -79,3 +79,25 @@ func TestParseExprRejectsBlockDeclAndTrailingComma(t *testing.T) {
 	_, err = ParseExpr("test.ub", []byte("1,"))
 	require.Error(t, err)
 }
+
+func TestParseInterpolatedTripleSlotEdgeCases(t *testing.T) {
+	t.Run("stray closing paren does not make slot depth negative", func(t *testing.T) {
+		_, err := ParseExpr("test.ub", []byte(`$'''{{ ) }}'''`))
+		require.Error(t, err)
+		assert.NotContains(t, err.Error(), "unterminated interpolation slot")
+	})
+
+	t.Run("backslash before newline inside slot string errors on newline", func(t *testing.T) {
+		_, err := ParseExpr("test.ub", []byte("$'''|\n  {{ 'unterminated\\\n  rest }}'\n  '''"))
+		require.Error(t, err)
+	})
+
+	t.Run("interpolatedTripleSource position matches positionAt across utf8 lines", func(t *testing.T) {
+		full := []byte("$'''|\n  héllo {{ x }}\n  世界 {{ y }}\n  '''")
+		start := Position{File: "utf8.ub", Line: 3, Column: 5, Offset: 20}
+		src := newInterpolatedTripleSource(start, full)
+		for off := 0; off < len(src.body); off++ {
+			assert.Equal(t, positionAt(start, full, off+1), src.position(off))
+		}
+	})
+}
