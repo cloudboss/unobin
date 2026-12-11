@@ -426,3 +426,21 @@ func TestRoundTrip(t *testing.T) {
 	require.NoError(t, Unmarshal(encoded, &decoded))
 	assert.Equal(t, original, decoded)
 }
+
+func TestUnmarshalSpacedNegativeAndArrayZeroing(t *testing.T) {
+	var n int64
+	require.NoError(t, Unmarshal([]byte("- 42"), &n))
+	assert.Equal(t, int64(-42), n)
+
+	var f float64
+	require.NoError(t, Unmarshal([]byte("- 1.5"), &f))
+	assert.Equal(t, -1.5, f)
+
+	var anyVal any
+	require.NoError(t, Unmarshal([]byte("- 7"), &anyVal))
+	assert.Equal(t, int64(-7), anyVal)
+
+	arr := [3]int{9, 8, 7}
+	require.NoError(t, Unmarshal([]byte("[1]"), &arr))
+	assert.Equal(t, [3]int{1, 0, 0}, arr)
+}

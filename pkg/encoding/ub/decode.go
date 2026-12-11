@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"math"
 	"reflect"
 	"time"
 
@@ -91,6 +92,13 @@ func decodeValue(e parse.Expr, dst reflect.Value) error {
 		return nil
 	case *parse.NumberLit:
 		return decodeNumber(n, dst)
+	case *parse.Prefix:
+		if negated, ok, err := prefixNumberLit(n); ok || err != nil {
+			if err != nil {
+				return err
+			}
+			return decodeNumber(negated, dst)
+		}
 	case *parse.StringLit:
 		return decodeString(n, dst)
 	case *parse.ArrayLit:
@@ -199,6 +207,9 @@ func decodeArray(a *parse.ArrayLit, dst reflect.Value) error {
 				return err
 			}
 		}
+		for i := len(a.Elements); i < dst.Len(); i++ {
+			dst.Index(i).SetZero()
+		}
 		return nil
 	}
 	return mismatch("array", dst)
@@ -276,6 +287,16 @@ func naturalValue(e parse.Expr) (any, error) {
 			return n.ParsedFloat, nil
 		}
 		return n.ParsedInt, nil
+	case *parse.Prefix:
+		if negated, ok, err := prefixNumberLit(n); ok || err != nil {
+			if err != nil {
+				return nil, err
+			}
+			if negated.IsFloat {
+				return negated.ParsedFloat, nil
+			}
+			return negated.ParsedInt, nil
+		}
 	case *parse.StringLit:
 		return n.Value, nil
 	case *parse.ArrayLit:
@@ -330,4 +351,30 @@ func decodeDuration(e parse.Expr, dst reflect.Value) error {
 
 func mismatch(have string, dst reflect.Value) error {
 	return fmt.Errorf("ub: cannot decode %s into %s", have, dst.Type())
+}
+
+func prefixNumberLit(p *parse.Prefix) (*parse.NumberLit, bool, error) {
+	if p == nil || p.Op != "-" {
+		return nil, false, nil
+	}
+	num, ok := p.Expr.(*parse.NumberLit)
+	if !ok {
+		return nil, false, nil
+	}
+	if num.IsFloat {
+		return &parse.NumberLit{
+			S:           p.S,
+			Value:       "-" + num.Value,
+			IsFloat:     true,
+			ParsedFloat: -num.ParsedFloat,
+		}, true, nil
+	}
+	if num.ParsedInt == math.MinInt64 {
+		return nil, true, fmt.Errorf("ub: -%s overflows int64", num.Value)
+	}
+	return &parse.NumberLit{
+		S:         p.S,
+		Value:     "-" + num.Value,
+		ParsedInt: -num.ParsedInt,
+	}, true, nil
 }
