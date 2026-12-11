@@ -41,7 +41,7 @@ func NewSession(version string) *Session {
 	return &Session{
 		version:         version,
 		documents:       NewDocumentStore(),
-		projects:        NewProjectCache(""),
+		projects:        newProjectCacheWithVersion("", version),
 		analyses:        make(map[string]*documentAnalysis),
 		analyzeDocument: analyzeDocumentSyntax,
 	}

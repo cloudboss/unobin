@@ -379,3 +379,17 @@ func writeGoMod(t *testing.T, dir string, modulePath string) {
 	body := []byte("module " + modulePath + "\n")
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "go.mod"), body, 0o644))
 }
+
+func TestCachedUnobinModuleRootFindsGoModCache(t *testing.T) {
+	cacheDir := t.TempDir()
+	modDir := filepath.Join(cacheDir, "github.com", "cloudboss", "unobin@v0.5.0")
+	require.NoError(t, os.MkdirAll(modDir, 0o755))
+	t.Setenv("GOMODCACHE", cacheDir)
+
+	root, ok := cachedUnobinModuleRoot("v0.5.0+dirty")
+	require.True(t, ok)
+	require.Equal(t, modDir, root.Dir)
+
+	_, ok = cachedUnobinModuleRoot("dev")
+	require.False(t, ok)
+}

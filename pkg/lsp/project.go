@@ -13,9 +13,10 @@ import (
 	"github.com/cloudboss/unobin/pkg/deps"
 	"github.com/cloudboss/unobin/pkg/goschema"
 	"github.com/cloudboss/unobin/pkg/lang/syntax"
+	"github.com/cloudboss/unobin/pkg/libraryapi"
 	"github.com/cloudboss/unobin/pkg/projectmarker"
 	"github.com/cloudboss/unobin/pkg/resolve"
-	"github.com/cloudboss/unobin/pkg/libraryapi"
+	"golang.org/x/mod/module"
 )
 
 // Project holds cached LSP data for one project marker root.
@@ -47,14 +48,22 @@ type parsedCompositeFile struct {
 	file *syntax.File
 }
 
-const maxCachedAssetSets = 64
+const (
+	maxCachedAssetSets     = 64
+	maxCachedProjects      = 64
+	maxCachedCompositeDirs = 128
+)
 
 // NewProjectCache returns an empty project cache.
 func NewProjectCache(workspaceRoot string) *ProjectCache {
+	return newProjectCacheWithVersion(workspaceRoot, "")
+}
+
+func newProjectCacheWithVersion(workspaceRoot, version string) *ProjectCache {
 	return newProjectCacheWithRemoteAndSchemaRoots(
 		workspaceRoot,
 		func() (cachedRemoteSource, error) { return resolve.NewRemoteResolver() },
-		defaultSchemaRoots(),
+		defaultSchemaRootsForVersion(version),
 	)
 }
 
@@ -154,6 +163,9 @@ func (c *ProjectCache) ProjectForPath(path string) (*Project, error) {
 	if err != nil {
 		return nil, err
 	}
+	if len(c.projects) >= maxCachedProjects {
+		clear(c.projects)
+	}
 	c.projects[root] = project
 	return project, nil
 }
@@ -227,6 +239,9 @@ func (c *ProjectCache) compositeFiles(dir string) ([]parsedCompositeFile, error)
 	if c != nil {
 		if c.compositeDirs == nil {
 			c.compositeDirs = map[string][]parsedCompositeFile{}
+		}
+		if len(c.compositeDirs) >= maxCachedCompositeDirs {
+			clear(c.compositeDirs)
 		}
 		c.compositeDirs[clean] = files
 	}
@@ -429,11 +444,57 @@ func schemaRootsForProject(
 }
 
 func defaultSchemaRoots() []goschema.ModuleRoot {
-	root, ok := currentUnobinModuleRoot()
-	if !ok {
-		return nil
+	return defaultSchemaRootsForVersion("")
+}
+
+func defaultSchemaRootsForVersion(version string) []goschema.ModuleRoot {
+	if root, ok := currentUnobinModuleRoot(); ok {
+		return []goschema.ModuleRoot{root}
 	}
-	return []goschema.ModuleRoot{root}
+	if root, ok := cachedUnobinModuleRoot(version); ok {
+		return []goschema.ModuleRoot{root}
+	}
+	return nil
+}
+
+func cachedUnobinModuleRoot(version string) (goschema.ModuleRoot, bool) {
+	version = strings.TrimSuffix(version, "+dirty")
+	if version == "" || version == "dev" {
+		return goschema.ModuleRoot{}, false
+	}
+	escapedPath, err := module.EscapePath(libraryapi.UnobinModulePath)
+	if err != nil {
+		return goschema.ModuleRoot{}, false
+	}
+	escapedVersion, err := module.EscapeVersion(version)
+	if err != nil {
+		return goschema.ModuleRoot{}, false
+	}
+	cache := lspGoModCacheDir()
+	if cache == "" {
+		return goschema.ModuleRoot{}, false
+	}
+	dir := filepath.Join(cache, filepath.FromSlash(escapedPath)+"@"+escapedVersion)
+	info, err := os.Stat(dir)
+	if err != nil || !info.IsDir() {
+		return goschema.ModuleRoot{}, false
+	}
+	return goschema.ModuleRoot{Path: libraryapi.UnobinModulePath, Dir: dir}, true
+}
+
+func lspGoModCacheDir() string {
+	if v := os.Getenv("GOMODCACHE"); v != "" {
+		return v
+	}
+	if v := os.Getenv("GOPATH"); v != "" {
+		first := strings.Split(v, string(os.PathListSeparator))[0]
+		return filepath.Join(first, "pkg", "mod")
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(home, "go", "pkg", "mod")
 }
 
 func currentUnobinModuleRoot() (goschema.ModuleRoot, bool) {
