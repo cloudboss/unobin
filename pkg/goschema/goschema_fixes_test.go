@@ -1,6 +1,8 @@
 package goschema
 
 import (
+	"go/parser"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -187,4 +189,24 @@ func Library() *runtime.Library {
 	require.Equal(t, 1,
 		strings.Count(err.Error(), "remainder field must be a string-keyed map of opaque values"),
 		"remainder error must be emitted once, got: %v", err)
+}
+
+func TestSourceIntAndNumberHandleMinInt64AndUnaryPlus(t *testing.T) {
+	expr, err := parser.ParseExpr("-9223372036854775808")
+	require.NoError(t, err)
+	got, ok := sourceInt(expr)
+	require.True(t, ok)
+	require.Equal(t, int64(math.MinInt64), got)
+
+	plusInt, err := parser.ParseExpr("+42")
+	require.NoError(t, err)
+	got, ok = sourceInt(plusInt)
+	require.True(t, ok)
+	require.Equal(t, int64(42), got)
+
+	plusNum, err := parser.ParseExpr("+1.5")
+	require.NoError(t, err)
+	gotNum, ok := sourceNumber(plusNum)
+	require.True(t, ok)
+	require.Equal(t, 1.5, gotNum)
 }

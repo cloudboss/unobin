@@ -121,7 +121,18 @@ func (w *walker) defaultField(
 	if !ok {
 		return "", false
 	}
-	root, hops, _ := flattenSelector(arg.(*ast.SelectorExpr))
+	for {
+		p, ok := arg.(*ast.ParenExpr)
+		if !ok {
+			break
+		}
+		arg = p.X
+	}
+	sel, isSel := arg.(*ast.SelectorExpr)
+	if !isSel {
+		return "", false
+	}
+	root, hops, _ := flattenSelector(sel)
 	for _, hop := range hops {
 		if len(hop.indexes) > 0 {
 			w.addErrf("a default cannot index a list element")
@@ -155,11 +166,8 @@ func fieldFinalType(entry scopeRoot, hops []selectorHop) (ast.Expr, bool) {
 	cw, typeName := entry.w, entry.typeName
 	for i, hop := range hops {
 		if i == len(hops)-1 {
-			spec := findTypeSpec(cw.files, typeName)
-			if spec == nil {
-				return nil, false
-			}
-			st, ok := spec.Type.(*ast.StructType)
+			_, underlying := cw.resolveUnderlying(ast.NewIdent(typeName), map[string]bool{})
+			st, ok := underlying.(*ast.StructType)
 			if !ok {
 				return nil, false
 			}
@@ -209,7 +217,7 @@ func (w *walker) defaultLiteralValue(arg ast.Expr) (any, bool) {
 			return b, true
 		}
 	case *ast.UnaryExpr:
-		if v.Op == token.SUB {
+		if v.Op == token.SUB || v.Op == token.ADD {
 			if n, ok := sourceInt(v); ok {
 				return n, true
 			}

@@ -427,27 +427,37 @@ func sourceString(expr ast.Expr) (string, bool) {
 }
 
 func sourceInt(expr ast.Expr) (int64, bool) {
-	sign := int64(1)
-	if u, ok := expr.(*ast.UnaryExpr); ok && u.Op == token.SUB {
-		sign = -1
-		expr = u.X
+	prefix := ""
+	if u, ok := expr.(*ast.UnaryExpr); ok {
+		switch u.Op {
+		case token.SUB:
+			prefix = "-"
+			expr = u.X
+		case token.ADD:
+			expr = u.X
+		}
 	}
 	lit, ok := expr.(*ast.BasicLit)
 	if !ok || lit.Kind != token.INT {
 		return 0, false
 	}
-	n, err := strconv.ParseInt(lit.Value, 0, 64)
+	n, err := strconv.ParseInt(prefix+lit.Value, 0, 64)
 	if err != nil {
 		return 0, false
 	}
-	return sign * n, true
+	return n, true
 }
 
 func sourceNumber(expr ast.Expr) (float64, bool) {
 	sign := 1.0
-	if u, ok := expr.(*ast.UnaryExpr); ok && u.Op == token.SUB {
-		sign = -1
-		expr = u.X
+	if u, ok := expr.(*ast.UnaryExpr); ok {
+		switch u.Op {
+		case token.SUB:
+			sign = -1
+			expr = u.X
+		case token.ADD:
+			expr = u.X
+		}
 	}
 	lit, ok := expr.(*ast.BasicLit)
 	if !ok || (lit.Kind != token.INT && lit.Kind != token.FLOAT) {
