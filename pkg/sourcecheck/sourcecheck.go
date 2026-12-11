@@ -1,9 +1,12 @@
 package sourcecheck
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
-	"testing/fstest"
+	"io"
+	"io/fs"
+	"time"
 
 	"github.com/cloudboss/unobin/pkg/diagnostic"
 	"github.com/cloudboss/unobin/pkg/lang/syntax"
@@ -179,7 +182,85 @@ func (r noFetchResolver) ResolveFrom(
 }
 
 func opaqueSource() *resolve.Source {
-	return &resolve.Source{FS: fstest.MapFS{
-		"library.go": &fstest.MapFile{Data: []byte("package opaque\n")},
-	}}
+	return &resolve.Source{FS: opaqueGoFS{}}
 }
+
+type opaqueGoFS struct{}
+
+var opaqueGoFileBody = []byte("package opaque\n")
+
+func (opaqueGoFS) Open(name string) (fs.File, error) {
+	switch name {
+	case ".":
+		return &opaqueDir{entries: []fs.DirEntry{opaqueFileInfo{}}}, nil
+	case "library.go":
+		return &opaqueFile{Reader: bytes.NewReader(opaqueGoFileBody)}, nil
+	default:
+		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrNotExist}
+	}
+}
+
+func (opaqueGoFS) ReadDir(name string) ([]fs.DirEntry, error) {
+	if name != "." {
+		return nil, &fs.PathError{Op: "readdir", Path: name, Err: fs.ErrNotExist}
+	}
+	return []fs.DirEntry{opaqueFileInfo{}}, nil
+}
+
+func (opaqueGoFS) ReadFile(name string) ([]byte, error) {
+	if name != "library.go" {
+		return nil, &fs.PathError{Op: "read", Path: name, Err: fs.ErrNotExist}
+	}
+	return append([]byte(nil), opaqueGoFileBody...), nil
+}
+
+type opaqueDir struct {
+	entries []fs.DirEntry
+	offset  int
+}
+
+func (d *opaqueDir) Stat() (fs.FileInfo, error) { return opaqueDirInfo{}, nil }
+func (d *opaqueDir) Read([]byte) (int, error)   { return 0, io.EOF }
+func (d *opaqueDir) Close() error               { return nil }
+
+func (d *opaqueDir) ReadDir(n int) ([]fs.DirEntry, error) {
+	if n <= 0 {
+		out := d.entries[d.offset:]
+		d.offset = len(d.entries)
+		return out, nil
+	}
+	if d.offset >= len(d.entries) {
+		return nil, io.EOF
+	}
+	end := min(d.offset+n, len(d.entries))
+	out := d.entries[d.offset:end]
+	d.offset = end
+	return out, nil
+}
+
+type opaqueFile struct {
+	*bytes.Reader
+}
+
+func (f *opaqueFile) Stat() (fs.FileInfo, error) { return opaqueFileInfo{}, nil }
+func (f *opaqueFile) Close() error               { return nil }
+
+type opaqueDirInfo struct{}
+
+func (opaqueDirInfo) Name() string       { return "." }
+func (opaqueDirInfo) Size() int64        { return 0 }
+func (opaqueDirInfo) Mode() fs.FileMode  { return fs.ModeDir | 0o555 }
+func (opaqueDirInfo) ModTime() time.Time { return time.Time{} }
+func (opaqueDirInfo) IsDir() bool        { return true }
+func (opaqueDirInfo) Sys() any           { return nil }
+
+type opaqueFileInfo struct{}
+
+func (opaqueFileInfo) Name() string               { return "library.go" }
+func (opaqueFileInfo) Size() int64                { return int64(len(opaqueGoFileBody)) }
+func (opaqueFileInfo) Mode() fs.FileMode          { return 0o444 }
+func (opaqueFileInfo) Type() fs.FileMode          { return 0 }
+func (opaqueFileInfo) ModTime() time.Time         { return time.Time{} }
+func (opaqueFileInfo) IsDir() bool                { return false }
+func (opaqueFileInfo) Sys() any                   { return nil }
+func (i opaqueFileInfo) Info() (fs.FileInfo, error) { return i, nil }

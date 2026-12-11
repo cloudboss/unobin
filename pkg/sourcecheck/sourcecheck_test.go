@@ -367,3 +367,9 @@ func largeFactoryBody(nodes int) syntax.FactoryBody {
 	}
 	return body
 }
+
+func TestOpaqueSourceFS(t *testing.T) {
+	src := opaqueSource()
+	require.NoError(t, fstest.TestFS(src.FS, "library.go"))
+	require.Equal(t, resolve.SourceGoLibrary, resolve.ClassifySource(src).Kind)
+}
