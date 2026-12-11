@@ -50,6 +50,9 @@ func indexStepInstances(addresses []string) *stepInstances {
 }
 
 func parseStepAddress(address string) (string, []keyPosition) {
+	if !strings.Contains(address, "['") && !strings.Contains(address, "/library-config.") {
+		return address, nil
+	}
 	if parent := DirectParent(address); parent != "" {
 		local := strings.TrimPrefix(address, parent+"/")
 		if strings.HasPrefix(local, "library-config.") {
