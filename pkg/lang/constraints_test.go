@@ -1267,3 +1267,47 @@ func TestParseSpecsRejectsUnknownKind(t *testing.T) {
 	require.Len(t, entries, 1)
 	require.Equal(t, "exactly-one-of", entries[0].Kind)
 }
+
+func TestConstraintFieldRejectsGuardedAndForEachTracksOuterBindingAndEscapesKeys(t *testing.T) {
+	guarded, err := ParseExpr("test.ub", []byte("input.tls?.cert"))
+	require.NoError(t, err)
+	_, ok := constraintFieldName(guarded)
+	require.False(t, ok, "guarded segment must be rejected in fields:")
+
+	// 3-level @for-each where level 2 reads level 0 (@org), not level 1 (@team).
+	binds := []EachBinding{
+		{Name: "@org"},
+		{Name: "@team"},
+	}
+	bindPaths := []string{
+		"input.orgs[0]",
+		"input.orgs[0].teams[1]",
+	}
+	got := levelElementText("@org.value.fallback", binds, bindPaths, DisplayRooted)
+	require.Equal(t, "input.orgs[0].fallback", got)
+
+	// Map key with apostrophe is escaped in diagnostic path.
+	entry := ConstraintEntry{
+		Kind:    "predicate",
+		When:    &BoolLit{Value: true},
+		Require: &BoolLit{Value: false},
+		Message: "bad entry",
+		Levels: []ForEachLevel{{
+			Name:   "@each",
+			In:     &Ident{Name: "m"},
+			InText: "input.items",
+		}},
+	}
+	eval := func(e Expr, _ []EachBinding) (any, error) {
+		switch v := e.(type) {
+		case *Ident:
+			return map[string]any{"it's": "x"}, nil
+		case *BoolLit:
+			return v.Value, nil
+		}
+		return nil, nil
+	}
+	errs := CheckConstraintEntries([]ConstraintEntry{entry}, nil, eval, DisplayRooted)
+	require.Equal(t, 1, errs.Len())
+	require.Contains(t, errs.Err().Error(), `input.items['it\'s']`)
+}

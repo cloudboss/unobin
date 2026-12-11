@@ -440,6 +440,9 @@ func constraintFieldName(e Expr) (string, bool) {
 	b.WriteString(v.Root.Name)
 	splats := 0
 	for i, seg := range v.Segments {
+		if seg.Guarded {
+			return "", false
+		}
 		switch {
 		case seg.Splat:
 			if splats > 0 || i == len(v.Segments)-1 {
@@ -689,7 +692,7 @@ func checkPredicate(
 			"constraints[%d] (predicate): cannot evaluate (no evaluator provided)", idx)
 		return
 	}
-	checkPredicateLevels(idx, c, c.Levels, nil, "", evalAgainstInputs, display, errs)
+	checkPredicateLevels(idx, c, c.Levels, nil, nil, evalAgainstInputs, display, errs)
 }
 
 // checkPredicateLevels iterates the remaining levels depth-first,
@@ -701,12 +704,16 @@ func checkPredicateLevels(
 	c ConstraintEntry,
 	levels []ForEachLevel,
 	binds []EachBinding,
-	at string,
+	bindPaths []string,
 	evalAgainstInputs ConstraintEvalFunc,
 	display FieldDisplay,
 	errs *ErrorList,
 ) {
 	if len(levels) == 0 {
+		at := ""
+		if len(bindPaths) > 0 {
+			at = bindPaths[len(bindPaths)-1]
+		}
 		checkPredicateOnce(idx, c, evalAgainstInputs, binds, at, errs)
 		return
 	}
@@ -720,14 +727,15 @@ func checkPredicateLevels(
 			"constraints[%d] (predicate): @for-each: %v", idx, err)
 		return
 	}
-	levelText := levelElementText(lv.InText, at, binds, display)
+	levelText := levelElementText(lv.InText, binds, bindPaths, display)
 	descend := func(key any, element any, elementAt string) {
 		child := append(slices.Clip(binds), EachBinding{
 			Name:  lv.Name,
 			Key:   key,
 			Value: element,
 		})
-		checkPredicateLevels(idx, c, levels[1:], child, elementAt,
+		childPaths := append(slices.Clip(bindPaths), elementAt)
+		checkPredicateLevels(idx, c, levels[1:], child, childPaths,
 			evalAgainstInputs, display, errs)
 	}
 	switch it := iterable.(type) {
@@ -742,7 +750,7 @@ func checkPredicateLevels(
 		}
 		slices.Sort(keys)
 		for _, k := range keys {
-			descend(k, it[k], fmt.Sprintf("%s['%s']", levelText, k))
+			descend(k, it[k], fmt.Sprintf("%s[%s]", levelText, renderString(k)))
 		}
 	default:
 		errs.Addf(ErrSchema, lv.In.Span().Start,
@@ -756,15 +764,15 @@ func checkPredicateLevels(
 // that binding's own indexed text, so the failing element reads as one
 // path from the input down: input.rules[1].transitions[0].
 func levelElementText(
-	inText, at string, binds []EachBinding, display FieldDisplay,
+	inText string, binds []EachBinding, bindPaths []string, display FieldDisplay,
 ) string {
 	for i := len(binds) - 1; i >= 0; i-- {
 		name := binds[i].Name
 		if rest, ok := cutBindingPrefix(inText, name+".value"); ok {
-			return at + rest
+			return bindPaths[i] + rest
 		}
 		if rest, ok := cutBindingPrefix(inText, name); ok {
-			return at + rest
+			return bindPaths[i] + rest
 		}
 	}
 	return display.name(inText)

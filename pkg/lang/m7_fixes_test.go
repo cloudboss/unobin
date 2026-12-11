@@ -24,13 +24,13 @@ func TestLevelElementTextRequiresBindingBoundary(t *testing.T) {
 	var display FieldDisplay
 	assert.Equal(t,
 		"input.rules[0].items",
-		levelElementText("@rules.value.items", "input.rules[0]", binds, display),
+		levelElementText("@rules.value.items", binds, []string{"input.r[0]", "input.rules[0]"}, display),
 	)
 	// @r must not prefix-match @rules.
 	onlyShort := []EachBinding{{Name: "@r"}}
 	assert.Equal(t,
 		"@rules.value.items",
-		levelElementText("@rules.value.items", "input.r[0]", onlyShort, display),
+		levelElementText("@rules.value.items", onlyShort, []string{"input.r[0]"}, display),
 	)
 }
 
