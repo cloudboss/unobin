@@ -37,11 +37,13 @@ func completeForText(
 	if projects == nil {
 		projects = NewProjectCache("")
 	}
-	if list, ok := completionForSourceContext(text, offset); ok {
-		return list, nil
-	}
-	if list, ok := inputDeclarationSourceCompletions(text, offset); ok {
-		return list, nil
+	if !offsetInCommentOrString(text, offset) {
+		if list, ok := completionForSourceContext(text, offset); ok {
+			return list, nil
+		}
+		if list, ok := inputDeclarationSourceCompletions(text, offset); ok {
+			return list, nil
+		}
 	}
 	var file *syntax.File
 	var err error
@@ -591,8 +593,9 @@ func completionAtOffset(
 			}
 		}
 	}
+	emptyToken := tokenAtOffset(text, offset).text == ""
 	for _, node := range allNodes(*body) {
-		if tokenAtOffset(text, offset).text == "" {
+		if emptyToken {
 			valuePath, ok := objectValuePathAtOffset(node.Body, offset)
 			if ok {
 				return nodeValueCompletions(path, body, node, valuePath, decls, projects)
@@ -943,8 +946,8 @@ func fileRoleCompletionItems() []protocol.CompletionItem {
 
 func factoryBlockCompletionItems() []protocol.CompletionItem {
 	return keywordCompletionItems(
-		"assets", "inputs", "imports", "library-configs", "resources", "data-sources",
-		"actions", "outputs", "constraints", "state-moves", "locals",
+		"description", "assets", "inputs", "imports", "library-configs", "resources",
+		"data-sources", "actions", "outputs", "constraints", "state-moves", "locals",
 	)
 }
 

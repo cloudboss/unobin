@@ -29,3 +29,16 @@ func TestTokenAtOffsetSkipsCommentsAndPlainStrings(t *testing.T) {
 		tokenAtOffset(interpStr, strings.Index(interpStr, "input")).text)
 	assert.Empty(t, tokenAtOffset(interpStr, strings.Index(interpStr, "suffix")).text)
 }
+
+func TestCompletionSkipsCommentsAndIncludesDescription(t *testing.T) {
+	items := factoryBlockCompletionItems()
+	labels := make([]string, 0, len(items))
+	for _, item := range items {
+		labels = append(labels, item.Label)
+	}
+	assert.Contains(t, labels, "description")
+
+	commentLine := "# type: "
+	assert.True(t, offsetInCommentOrString(commentLine, len(commentLine)-1))
+	assert.True(t, offsetInCommentOrString(commentLine, len(commentLine)))
+}

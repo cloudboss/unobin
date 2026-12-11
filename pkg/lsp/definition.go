@@ -1115,10 +1115,10 @@ func offsetInCommentOrString(text string, offset int) bool {
 			for end < len(text) && text[end] != '\n' {
 				end++
 			}
-			if offset < end {
+			if offset <= end {
 				return true
 			}
-			i = end
+			i = end + 1
 		case strings.HasPrefix(text[i:], "$'''"):
 			inText, next := scanTripleStringForOffset(text, i+4, offset, true)
 			if next < 0 {
