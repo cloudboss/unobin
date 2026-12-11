@@ -75,6 +75,7 @@ func TestExampleSourceRoots(t *testing.T) {
 		cfg, ok := exampleCompileCases[example.name]
 		require.True(t, ok, "%s needs an example compile config", example.name)
 		t.Run(example.name, func(t *testing.T) {
+			t.Parallel()
 			validateExampleSyntax(t, example.path)
 			if cfg.skip != "" {
 				t.Skip(cfg.skip)
