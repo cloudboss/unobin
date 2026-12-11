@@ -38,13 +38,10 @@ func AnalyzeProgram(
 	}
 	defer compatibility.EndAnalysis()
 	metadata := compatibility.Manifest()
-	prevCompatibility, prevErr := schemas.compatibility, schemas.compatibilityErr
-	schemas.compatibility = compatibility
-	schemas.compatibilityErr = nil
+	prevCompatibility, prevErr := schemas.setCompatibility(compatibility, nil)
 	defer func() {
 		if retErr != nil {
-			schemas.compatibility = prevCompatibility
-			schemas.compatibilityErr = prevErr
+			schemas.setCompatibility(prevCompatibility, prevErr)
 		}
 	}()
 	resolver = preflight
@@ -116,7 +113,7 @@ func AnalyzeProgram(
 		return nil, err
 	}
 	if err := compatibility.ValidateSources(); err != nil {
-		clear(schemas.entries)
+		schemas.clearEntries()
 		return nil, err
 	}
 	return analysis, nil

@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -222,4 +223,36 @@ func TestSchemaCacheRejectsChangedCompatibleSourceDuringRead(t *testing.T) {
 				require.NoError(t, err)
 			})
 	}
+}
+
+func TestSchemaCacheConcurrentAccess(t *testing.T) {
+	dirA := writeImportAnalysisGoLibrary(t)
+	dirB := writeImportAnalysisGoLibrary(t)
+	reader := func(string) (*runtime.LibrarySchema, []string, error) {
+		return importAnalysisSchema(), nil, nil
+	}
+	cache := NewSchemaCacheWithReaders(reader, reader)
+
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			dir := dirA
+			if id%2 == 1 {
+				dir = dirB
+			}
+			for range 10 {
+				if id%3 == 0 {
+					_, _, err := cache.ReadLibraryConfiguration(dir)
+					assert.NoError(t, err)
+				} else {
+					_, _, err := cache.Read(dir)
+					assert.NoError(t, err)
+				}
+				_ = cache.CompatibilityContext()
+			}
+		}(i)
+	}
+	wg.Wait()
 }

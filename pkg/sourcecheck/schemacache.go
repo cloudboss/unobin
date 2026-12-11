@@ -3,6 +3,7 @@ package sourcecheck
 import (
 	"fmt"
 	"path/filepath"
+	"sync"
 
 	"github.com/cloudboss/unobin/pkg/golibrary"
 	"github.com/cloudboss/unobin/pkg/goschema"
@@ -11,6 +12,7 @@ import (
 
 // SchemaCache memoizes Go library schema reads by source path.
 type SchemaCache struct {
+	mu                sync.Mutex
 	compatibility     *golibrary.CompatibilityContext
 	compatibilityErr  error
 	baseCompatibility *golibrary.CompatibilityContext
@@ -72,10 +74,29 @@ func NewSchemaCacheWithReadersAndCompatibility(
 }
 
 func (c *SchemaCache) CompatibilityContext() *golibrary.CompatibilityContext {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	return c.compatibility
 }
 
-func (c *SchemaCache) prepareSource(sourcePath string, linked bool) (string, error) {
+func (c *SchemaCache) setCompatibility(
+	compatibility *golibrary.CompatibilityContext,
+	err error,
+) (*golibrary.CompatibilityContext, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	prev, prevErr := c.compatibility, c.compatibilityErr
+	c.compatibility, c.compatibilityErr = compatibility, err
+	return prev, prevErr
+}
+
+func (c *SchemaCache) clearEntries() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	clear(c.entries)
+}
+
+func (c *SchemaCache) prepareSourceLocked(sourcePath string, linked bool) (string, error) {
 	if c.compatibilityErr != nil {
 		return "", c.compatibilityErr
 	}
@@ -125,25 +146,38 @@ func (c *SchemaCache) Read(sourcePath string) (*runtime.LibrarySchema, []string,
 	if sourcePath == "" {
 		return nil, nil, nil
 	}
-	key, err := c.prepareSource(sourcePath, true)
+	c.mu.Lock()
+	key, err := c.prepareSourceLocked(sourcePath, true)
 	if err != nil {
+		c.mu.Unlock()
 		return nil, nil, err
 	}
 	if e, ok := c.entries[key]; ok && e.schema != nil {
+		c.mu.Unlock()
 		return e.schema, e.warnings, nil
 	}
 	snapshot := c.entries[key].snapshot
+	readFn := c.read
+	var roots []goschema.ModuleRoot
+	if readFn == nil {
+		roots = c.moduleRoots()
+	}
+	c.mu.Unlock()
+
 	var schema *runtime.LibrarySchema
 	var warnings []string
-	if c.read != nil {
-		schema, warnings, err = c.read(sourcePath)
+	if readFn != nil {
+		schema, warnings, err = readFn(sourcePath)
 	} else {
-		schema, warnings, err = readGoSchema(sourcePath, c.moduleRoots()...)
+		schema, warnings, err = readGoSchema(sourcePath, roots...)
 	}
 	if err != nil {
 		return nil, nil, err
 	}
-	if _, err := c.prepareSource(sourcePath, true); err != nil {
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, err := c.prepareSourceLocked(sourcePath, true); err != nil {
 		return nil, nil, err
 	}
 	if c.entries[key].snapshot != snapshot {
@@ -164,30 +198,44 @@ func (c *SchemaCache) ReadLibraryConfiguration(
 	if sourcePath == "" {
 		return nil, nil, nil
 	}
-	key, err := c.prepareSource(sourcePath, false)
+	c.mu.Lock()
+	key, err := c.prepareSourceLocked(sourcePath, false)
 	if err != nil {
+		c.mu.Unlock()
 		return nil, nil, err
 	}
 	if e, ok := c.entries[key]; ok {
 		if readableLibraryConfigSchema(e.schema) {
+			c.mu.Unlock()
 			return e.schema, e.warnings, nil
 		}
 		if e.configurationSchema != nil {
+			c.mu.Unlock()
 			return e.configurationSchema, e.configurationWarnings, nil
 		}
 	}
 	snapshot := c.entries[key].snapshot
+	readFn := c.readConfiguration
+	var roots []goschema.ModuleRoot
+	if readFn == nil {
+		roots = c.moduleRoots()
+	}
+	c.mu.Unlock()
+
 	var schema *runtime.LibrarySchema
 	var warnings []string
-	if c.readConfiguration != nil {
-		schema, warnings, err = c.readConfiguration(sourcePath)
+	if readFn != nil {
+		schema, warnings, err = readFn(sourcePath)
 	} else {
-		schema, warnings, err = readGoConfigurationSchema(sourcePath, c.moduleRoots()...)
+		schema, warnings, err = readGoConfigurationSchema(sourcePath, roots...)
 	}
 	if err != nil {
 		return nil, nil, err
 	}
-	if _, err := c.prepareSource(sourcePath, false); err != nil {
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, err := c.prepareSourceLocked(sourcePath, false); err != nil {
 		return nil, nil, err
 	}
 	if c.entries[key].snapshot != snapshot {
