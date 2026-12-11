@@ -12,11 +12,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/cloudboss/unobin/internal/cmdout"
 	"github.com/cloudboss/unobin/pkg/runtime"
 	"github.com/cloudboss/unobin/pkg/sdk/state"
+	"github.com/cloudboss/unobin/pkg/ui"
 )
 
 type applyCoordinatorGolden struct {
@@ -373,7 +375,7 @@ func (v *applyCoordinatorView) Complete(ok bool, message string) {
 	v.message = message
 }
 
-func (v *applyCoordinatorView) WaitServed(time.Duration) bool {
+func (v *applyCoordinatorView) WaitServedContext(context.Context, time.Duration) bool {
 	return true
 }
 
@@ -383,4 +385,46 @@ func (v *applyCoordinatorView) snapshot() ([]string, bool, string) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	return append([]string{}, v.events...), v.ok, v.message
+}
+
+func TestWaitApplyRunViewCancelsOnDrainAndContext(t *testing.T) {
+	t.Run("drain signal", func(t *testing.T) {
+		srv, err := ui.Start(ui.Config{Factory: "demo", Stack: "dev"})
+		require.NoError(t, err)
+		defer srv.Close()
+		srv.Complete(true, "")
+
+		drain := make(chan struct{})
+		done := make(chan bool, 1)
+		go func() {
+			done <- waitApplyRunView(srv, context.Background(), drain, 10*time.Second)
+		}()
+		close(drain)
+		select {
+		case served := <-done:
+			assert.False(t, served)
+		case <-time.After(time.Second):
+			t.Fatal("waitApplyRunView did not exit when drain closed")
+		}
+	})
+
+	t.Run("parent context canceled", func(t *testing.T) {
+		srv, err := ui.Start(ui.Config{Factory: "demo", Stack: "dev"})
+		require.NoError(t, err)
+		defer srv.Close()
+		srv.Complete(true, "")
+
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan bool, 1)
+		go func() {
+			done <- waitApplyRunView(srv, ctx, nil, 10*time.Second)
+		}()
+		cancel()
+		select {
+		case served := <-done:
+			assert.False(t, served)
+		case <-time.After(time.Second):
+			t.Fatal("waitApplyRunView did not exit when context canceled")
+		}
+	})
 }

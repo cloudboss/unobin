@@ -32,7 +32,7 @@ type applyRunView interface {
 	URL() string
 	Observe(runtime.ApplyEvent)
 	Complete(bool, string)
-	WaitServed(time.Duration) bool
+	WaitServedContext(context.Context, time.Duration) bool
 	Close()
 }
 
@@ -281,7 +281,9 @@ func executeApplyText(
 		}
 		defer func() {
 			if controller.SignalCause() == nil {
-				view.WaitServed(uiLingerTimeout)
+				waitApplyRunView(
+					view, controller.Context(), controller.Drain(), uiLingerTimeout,
+				)
 			}
 			view.Close()
 		}()
@@ -399,7 +401,9 @@ func runApplyMachineCommand(
 		}
 		defer func() {
 			if controller.SignalCause() == nil {
-				view.WaitServed(uiLingerTimeout)
+				waitApplyRunView(
+					view, commandBaseContext(command), controller.Drain(), uiLingerTimeout,
+				)
 			}
 			view.Close()
 		}()
@@ -707,6 +711,29 @@ func startApplyRunView(
 		Stack:   plan.Stack,
 		Graph:   runtime.PlanGraph(plan, dag),
 	})
+}
+
+func waitApplyRunView(
+	view applyRunView,
+	parent context.Context,
+	drain <-chan struct{},
+	timeout time.Duration,
+) bool {
+	if parent == nil {
+		parent = context.Background()
+	}
+	ctx, cancel := context.WithCancel(parent)
+	defer cancel()
+	if drain != nil {
+		go func() {
+			select {
+			case <-drain:
+				cancel()
+			case <-ctx.Done():
+			}
+		}()
+	}
+	return view.WaitServedContext(ctx, timeout)
 }
 
 func startApplyBrowser(
