@@ -626,10 +626,13 @@ func (e *Executor) planNode(ctx context.Context, rs *runState, n *Node) (*PlanSt
 		}
 		return e.planOneInstance(ctx, rs, n, scope, n.Address)
 	case NodeOutput:
-		if val, err := evaluate(n.Body, rs.eval); err == nil {
-			if err := rejectTemporaryValue(n.Address, val); err != nil {
-				return nil, err
+		val, err := evaluate(n.Body, rs.eval)
+		if err != nil {
+			if !errors.Is(err, ErrEvalNotFound) {
+				return nil, diagnostic.Context(n.Address, err)
 			}
+		} else if err := rejectTemporaryValue(n.Address, val); err != nil {
+			return nil, err
 		}
 		return &PlanStep{Address: n.Address, Kind: n.Category(), Decision: DecisionEval}, nil
 	case NodeLibraryConfig:

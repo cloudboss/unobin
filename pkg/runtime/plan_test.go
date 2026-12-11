@@ -2177,3 +2177,16 @@ func TestPartialValueKeepsStringKeyedFields(t *testing.T) {
 		"id":       PendingValue{Refs: []string{"resource.one.id"}},
 	}, got)
 }
+
+func TestPlanOutputEvaluationErrorNotSwallowed(t *testing.T) {
+	store := newStateStore(t)
+	stack := state.FactoryInfo{Name: "test-stack", Version: "v0", ContentRevision: "c0"}
+	src := `
+  outputs: {
+    bad: { value: 1 / 0 }
+  }
+`
+	exec := applyPlanTestExecutor(t, src, map[string]*Library{}, store, stack)
+	_, err := exec.Plan(context.Background())
+	require.Error(t, err)
+}
