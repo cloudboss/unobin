@@ -97,3 +97,28 @@ func TestInferInterpolatedReportsEachBadSlot(t *testing.T) {
 	Infer(parseExpr(t, `$'{{input.ports}}-{{input.tags}}'`), TUnknown(), interpolatedScope(), errs)
 	require.Len(t, errs.Errors(), 2)
 }
+
+func TestInferInterpolatedScalarUnion(t *testing.T) {
+	scope := &Scope{
+		Inputs: []ObjectField{
+			{Name: "scalar-union", Type: TUnion([]Type{TString(), TInteger()})},
+			{Name: "nullable-union", Type: TUnion([]Type{TString(), TNull()})},
+			{Name: "mixed-union", Type: TUnion([]Type{TString(), TList(TString())})},
+		},
+	}
+
+	errs := lang.NewErrorList(0)
+	got := Infer(parseExpr(t, `$'{{input.scalar-union}}'`), TUnknown(), scope, errs)
+	assert.True(t, got.Equal(TString()))
+	assert.Empty(t, errs.Messages())
+
+	errs = lang.NewErrorList(0)
+	Infer(parseExpr(t, `$'{{input.nullable-union}}'`), TUnknown(), scope, errs)
+	require.Len(t, errs.Messages(), 1)
+	assert.Contains(t, errs.Messages()[0], "may be null")
+
+	errs = lang.NewErrorList(0)
+	Infer(parseExpr(t, `$'{{input.mixed-union}}'`), TUnknown(), scope, errs)
+	require.Len(t, errs.Messages(), 1)
+	assert.Contains(t, errs.Messages()[0], "must be a scalar")
+}

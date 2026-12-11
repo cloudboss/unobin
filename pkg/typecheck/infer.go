@@ -450,6 +450,18 @@ func checkInterpolatedSlot(t Type, pos lang.Position, errs *lang.ErrorList) {
 	switch t.Kind {
 	case Unknown, String, Integer, Number, Boolean:
 		return
+	case Union:
+		if unionAllScalar(t.Elems) {
+			return
+		}
+		if unionMayBeNull(t.Elems) {
+			errs.Addf(lang.ErrType, pos,
+				"interpolation slot may be null; supply a fallback, like "+
+					"{{ x ?? '-' }} (got %s)", t)
+			return
+		}
+		errs.Addf(lang.ErrType, pos,
+			"interpolation slot must be a scalar, got %s", t)
 	case Null, Optional:
 		errs.Addf(lang.ErrType, pos,
 			"interpolation slot may be null; supply a fallback, like "+
@@ -458,6 +470,29 @@ func checkInterpolatedSlot(t Type, pos lang.Position, errs *lang.ErrorList) {
 		errs.Addf(lang.ErrType, pos,
 			"interpolation slot must be a scalar, got %s", t)
 	}
+}
+
+func unionAllScalar(members []Type) bool {
+	if len(members) == 0 {
+		return false
+	}
+	for _, m := range members {
+		switch m.Kind {
+		case Unknown, String, Integer, Number, Boolean:
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func unionMayBeNull(members []Type) bool {
+	for _, m := range members {
+		if m.Kind == Null || m.Kind == Optional {
+			return true
+		}
+	}
+	return false
 }
 
 // inferComprehension types a list or map comprehension. It binds the
