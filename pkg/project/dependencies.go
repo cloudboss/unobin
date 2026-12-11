@@ -63,6 +63,7 @@ func SyncDependencies(options Options) (*DependencyWriteResult, error) {
 	resolver = deps.NewTrialResolver(resolver)
 	if err := reconcileProject(
 		projectName, project, imported, projectLock, resolver, options.listTags,
+		unobinReplace != "",
 	); err != nil {
 		return nil, err
 	}

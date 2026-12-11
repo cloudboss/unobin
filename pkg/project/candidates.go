@@ -32,7 +32,9 @@ func prepareDependencyCandidate(
 		project.SetRequire(dependency, version, false)
 	}
 	direct, err := directRequirementsForImports(
-		projectName, project, imported, lock, resolver, options.listTags)
+		projectName, project, imported, lock, resolver, options.listTags,
+		options.ReplaceUnobin != "",
+	)
 	if err != nil {
 		return nil, false, err
 	}

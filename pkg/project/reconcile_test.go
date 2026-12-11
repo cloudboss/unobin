@@ -9,6 +9,7 @@ import (
 
 	"github.com/cloudboss/unobin/pkg/deps"
 	"github.com/cloudboss/unobin/pkg/resolve"
+	"github.com/cloudboss/unobin/pkg/toolchain"
 )
 
 func TestDirectRequirementsMultiPackageImportKeepsVersion(t *testing.T) {
@@ -99,9 +100,28 @@ func TestDirectRequirementsMultiPackageImportKeepsVersion(t *testing.T) {
 				tc.projectLock,
 				resolver,
 				listTags,
+				false,
 			)
 			require.NoError(t, err)
 			assert.Equal(t, map[deps.Dependency]string{dep: tc.wantVersion}, direct)
 		})
 	}
+}
+
+func TestDirectRequirementsHonorsReplaceUnobinFlag(t *testing.T) {
+	imported := map[deps.RemotePackage]bool{
+		{URL: toolchain.UnobinModulePath, Subdir: "libraries/std"}: true,
+	}
+	manifest := &deps.Project{}
+	_, err := directRequirementsForImports(
+		"project.ub", manifest, imported, nil, nil, nil, false,
+	)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "toolchain-versioned")
+
+	direct, err := directRequirementsForImports(
+		"project.ub", manifest, imported, nil, nil, nil, true,
+	)
+	require.NoError(t, err)
+	require.Empty(t, direct)
 }

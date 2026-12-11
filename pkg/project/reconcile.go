@@ -17,9 +17,10 @@ func reconcileProject(
 	projectLock *deps.ProjectLock,
 	resolver resolve.Resolver,
 	listTags func(string) ([]string, error),
+	replaceUnobin bool,
 ) error {
 	direct, err := directRequirementsForImports(
-		projectName, m, imported, projectLock, resolver, listTags)
+		projectName, m, imported, projectLock, resolver, listTags, replaceUnobin)
 	if err != nil {
 		return err
 	}
@@ -50,6 +51,7 @@ func directRequirementsForImports(
 	projectLock *deps.ProjectLock,
 	resolver resolve.Resolver,
 	listTags func(string) ([]string, error),
+	replaceUnobin bool,
 ) (map[deps.Dependency]string, error) {
 	projects := deps.ProjectIDsFromDependencies(m.Requires)
 	projectLockProjects := projectLockProjectIDs(projectLock)
@@ -66,7 +68,7 @@ func directRequirementsForImports(
 	for _, pkg := range packages {
 		replacement, hasReplacement := deps.MostSpecificProject(replaced, pkg)
 		if pkg.URL == toolchain.UnobinModulePath {
-			if !hasReplacement {
+			if !hasReplacement && !replaceUnobin {
 				return nil, fmt.Errorf(
 					"%s is toolchain-versioned and cannot be imported at a dependency"+
 						" version; replace it locally:\n"+
