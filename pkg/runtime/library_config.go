@@ -178,6 +178,24 @@ func checkConfigValue(t typecheck.Type, value any) error {
 			return nil
 		}
 		return fmt.Errorf("expected string, got %s", lang.TypeMessage(value))
+	case typecheck.AssetPath:
+		switch value.(type) {
+		case string, asset.PathRef:
+			return nil
+		}
+		return fmt.Errorf("expected asset-path, got %s", lang.TypeMessage(value))
+	case typecheck.Bytes:
+		switch v := value.(type) {
+		case []byte, asset.ContentRef:
+			return nil
+		case string:
+			if ref, ok := asset.ParseReference(v); ok && ref.Kind == asset.ReferenceKindContent {
+				return nil
+			}
+		case []any:
+			return checkConfigValue(typecheck.TList(typecheck.TInteger()), v)
+		}
+		return fmt.Errorf("expected bytes, got %s", lang.TypeMessage(value))
 	case typecheck.Integer:
 		if _, ok := value.(int64); ok {
 			return nil

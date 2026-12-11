@@ -100,7 +100,7 @@ func (optional optionalInputPaths) checkContents(t typecheck.Type, value any, pa
 				return nil
 			}
 		}
-	case typecheck.Object:
+	case typecheck.Object, typecheck.LibraryConfig:
 		if object, ok := value.(map[string]any); ok {
 			if !t.Open {
 				for _, name := range slices.Sorted(maps.Keys(object)) {
@@ -161,6 +161,16 @@ func (optional optionalInputPaths) checkContents(t typecheck.Type, value any, pa
 			}
 		case []any:
 			return optional.checkContents(typecheck.TList(typecheck.TInteger()), value, path)
+		}
+	case typecheck.Null:
+		if value == nil {
+			return nil
+		}
+	case typecheck.Union:
+		for _, member := range t.Elems {
+			if err := optional.checkContents(member, value, path); err == nil {
+				return nil
+			}
 		}
 	case typecheck.Tuple:
 		if items, ok := value.([]any); ok && len(items) == len(t.Elems) {
