@@ -87,12 +87,29 @@ func DeriveStackName(factoryPath string) string {
 // GoMajorMinor returns the running Go toolchain's `<major>.<minor>` so
 // generated go.mod directives match the current toolchain.
 func GoMajorMinor() string {
-	v := strings.TrimPrefix(goruntime.Version(), "go")
+	return goMajorMinorFromVersion(goruntime.Version())
+}
+
+func goMajorMinorFromVersion(version string) string {
+	v := strings.TrimPrefix(version, "devel ")
+	v = strings.TrimPrefix(v, "go")
 	parts := strings.SplitN(v, ".", 3)
 	if len(parts) >= 2 {
-		return parts[0] + "." + parts[1]
+		major := leadingDigits(parts[0])
+		minor := leadingDigits(parts[1])
+		if major != "" && minor != "" {
+			return major + "." + minor
+		}
 	}
 	return v
+}
+
+func leadingDigits(s string) string {
+	i := 0
+	for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+		i++
+	}
+	return s[:i]
 }
 
 // ProjectLockVersions reads dependency project-lock from dir and returns each

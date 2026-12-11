@@ -47,3 +47,20 @@ func TestWrapGoModuleReplacesMatchesSubdirModule(t *testing.T) {
 	require.Equal(t, "sub", pkgSrc.ProjectSubdir)
 	require.Equal(t, "example.com/lib/sub/pkg", pkgSrc.GoImportPath)
 }
+
+func TestGoMajorMinorFromVersion(t *testing.T) {
+	cases := []struct {
+		in   string
+		want string
+	}{
+		{"go1.26.2", "1.26"},
+		{"go1.26", "1.26"},
+		{"go1.26rc1", "1.26"},
+		{"go1.26beta2", "1.26"},
+		{"go1.26.0-rc1", "1.26"},
+		{"devel go1.27-abc1234", "1.27"},
+	}
+	for _, tc := range cases {
+		require.Equal(t, tc.want, goMajorMinorFromVersion(tc.in), "input=%q", tc.in)
+	}
+}
