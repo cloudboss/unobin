@@ -1,6 +1,7 @@
 package document
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -26,4 +27,10 @@ func TestEncodeYAMLAllowsPrefixSubsliceAndEmptySlices(t *testing.T) {
 	_, err = EncodeYAML(cyclic)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "cycle")
+}
+
+func TestEncodeYAMLEnforcesStringByteBudget(t *testing.T) {
+	half := strings.Repeat("a", maxBytes/2+1)
+	_, err := EncodeYAML([]any{half, half})
+	require.ErrorContains(t, err, "exceeds limits")
 }

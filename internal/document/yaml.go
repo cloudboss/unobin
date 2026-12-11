@@ -46,6 +46,14 @@ func (b *yamlBudget) take(depth, size int) error {
 	return nil
 }
 
+func (b *yamlBudget) takeBytes(size int) error {
+	b.bytes += size
+	if b.bytes > maxBytes {
+		return errors.New("YAML document exceeds limits")
+	}
+	return nil
+}
+
 func decodeYAML(text string, single bool) ([]any, error) {
 	if err := checkText(text); err != nil {
 		return nil, err
@@ -262,7 +270,9 @@ func encodeYAMLNode(
 		if err := checkText(v); err != nil {
 			return nil, err
 		}
-		budget.bytes += len(v)
+		if err := budget.takeBytes(len(v)); err != nil {
+			return nil, err
+		}
 		node.Tag, node.Value = "!!str", v
 	case map[string]any, []any:
 		var key activeYAMLContainer
