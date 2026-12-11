@@ -20,6 +20,14 @@ func (e *StateUnlockError) Unwrap() error {
 	return e.Cause
 }
 
+func (e *StateUnlockError) Diagnostics() []diagnostic.Diagnostic {
+	return []diagnostic.Diagnostic{{
+		Code:     "unobin.state.unlock",
+		Severity: diagnostic.SeverityError,
+		Message:  e.Error(),
+	}}
+}
+
 func AcquireStateLock(
 	ctx context.Context,
 	store state.Backend,
