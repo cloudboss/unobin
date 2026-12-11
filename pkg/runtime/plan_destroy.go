@@ -44,7 +44,12 @@ func (e *Executor) readDestroySteps(
 	sem := make(chan struct{}, e.effectiveParallelism())
 	var wg sync.WaitGroup
 	for i, s := range jobs {
-		sem <- struct{}{}
+		select {
+		case sem <- struct{}{}:
+		case <-ctx.Done():
+			errs[i] = ctx.Err()
+			continue
+		}
 		wg.Go(func() {
 			defer func() { <-sem }()
 			gone[i], errs[i] = guard("reading this resource", true, func() (bool, error) {

@@ -53,7 +53,12 @@ func (e *Executor) reconcileChangedOutputs(ctx context.Context, rs *runState, pf
 	sem := make(chan struct{}, e.effectiveParallelism())
 	var wg sync.WaitGroup
 	for i, ent := range entries {
-		sem <- struct{}{}
+		select {
+		case sem <- struct{}{}:
+		case <-ctx.Done():
+			results[i] = reread{err: ctx.Err()}
+			continue
+		}
 		wg.Go(func() {
 			defer func() { <-sem }()
 			var gone bool

@@ -86,7 +86,12 @@ func (e *Executor) Refresh(ctx context.Context) (result *RefreshResult, err erro
 	sem := make(chan struct{}, e.effectiveParallelism())
 	var wg sync.WaitGroup
 	for i, ent := range leaves {
-		sem <- struct{}{}
+		select {
+		case sem <- struct{}{}:
+		case <-ctx.Done():
+			results[i] = leafResult{idx: i, err: ctx.Err()}
+			continue
+		}
 		wg.Go(func() {
 			defer func() { <-sem }()
 			var dropped bool

@@ -218,7 +218,12 @@ func (e *Executor) runPendingReads(ctx context.Context, rs *runState) error {
 	sem := make(chan struct{}, e.effectiveParallelism())
 	var wg sync.WaitGroup
 	for _, pr := range rs.pendingReads {
-		sem <- struct{}{}
+		select {
+		case sem <- struct{}{}:
+		case <-ctx.Done():
+			pr.err = ctx.Err()
+			continue
+		}
 		wg.Go(func() {
 			defer func() { <-sem }()
 			pr.observed, pr.err = guard("reading this resource", true, func() (map[string]any, error) {
