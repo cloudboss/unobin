@@ -64,6 +64,30 @@ func TestLSPCommandExists(t *testing.T) {
 	require.Contains(t, out, "--log")
 }
 
+func TestLSPOutputFilesUseOwnerOnlyModeAndRejectCollision(t *testing.T) {
+	dir := t.TempDir()
+	tracePath := filepath.Join(dir, "trace.jsonl")
+	logPath := filepath.Join(dir, "server.log")
+
+	_, err := runLSPCommandWithInput(
+		t, strings.NewReader(""), "lsp", "--trace", tracePath, "--log", logPath,
+	)
+	require.NoError(t, err)
+
+	for _, p := range []string{tracePath, logPath} {
+		info, statErr := os.Stat(p)
+		require.NoError(t, statErr)
+		require.Equal(t, os.FileMode(0o600), info.Mode().Perm(), "path %s", p)
+	}
+
+	same := filepath.Join(dir, "shared.log")
+	_, err = runLSPCommandWithInput(
+		t, strings.NewReader(""), "lsp", "--trace", same, "--log", same,
+	)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "--trace and --log")
+}
+
 func runLSPCommandWithInput(
 	t *testing.T,
 	input io.Reader,
