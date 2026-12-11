@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"sync"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -61,7 +60,7 @@ func NewKMS(client *kms.Client, keyID string, config map[string]any) (*KMS, erro
 	return &KMS{
 		client:    client,
 		keyID:     keyID,
-		config:    config,
+		config:    cloneConfigMap(config),
 		unwrapped: map[string]cipher.AEAD{},
 	}, nil
 }
@@ -70,12 +69,40 @@ func NewKMS(client *kms.Client, keyID string, config map[string]any) (*KMS, erro
 // that selects the key, with key-id replaced by the key ARN once the
 // first Encrypt has resolved it.
 func (k *KMS) Describe() sdkencrypt.Description {
-	config := maps.Clone(k.config)
+	config := cloneConfigMap(k.config)
 	if config == nil {
 		config = map[string]any{}
 	}
 	config[sdkencrypt.ConfigKeyID] = k.resolvedKeyID()
 	return sdkencrypt.Description{KeySource: KMSName, Config: config}
+}
+
+func cloneConfigMap(m map[string]any) map[string]any {
+	if m == nil {
+		return nil
+	}
+	out := make(map[string]any, len(m))
+	for k, v := range m {
+		out[k] = cloneConfigValue(v)
+	}
+	return out
+}
+
+func cloneConfigValue(v any) any {
+	switch x := v.(type) {
+	case map[string]any:
+		return cloneConfigMap(x)
+	case []any:
+		out := make([]any, len(x))
+		for i, item := range x {
+			out[i] = cloneConfigValue(item)
+		}
+		return out
+	case []byte:
+		return append([]byte(nil), x...)
+	default:
+		return v
+	}
 }
 
 // resolvedKeyID returns the key ARN KMS reported when generating the
@@ -178,6 +205,9 @@ func (k *KMS) Decrypt(ciphertext []byte) ([]byte, error) {
 		return nil, fmt.Errorf(
 			"kms encrypter: unsupported version %d (this build expects %d)",
 			blob.Version, sealedVersion)
+	}
+	if len(blob.EncryptedKey) == 0 {
+		return nil, errors.New("kms encrypter: encrypted-key is empty")
 	}
 	aead, err := k.openKey(blob.EncryptedKey)
 	if err != nil {

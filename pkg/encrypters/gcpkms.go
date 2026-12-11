@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"sync"
 
 	"github.com/cloudboss/unobin/pkg/gcpcfg"
@@ -61,13 +60,13 @@ func NewGCPKMS(client GCPKMSClient, keyID string, config map[string]any) (*GCPKM
 	return &GCPKMS{
 		client:    client,
 		keyID:     keyID,
-		config:    config,
+		config:    cloneConfigMap(config),
 		unwrapped: map[string]cipher.AEAD{},
 	}, nil
 }
 
 func (k *GCPKMS) Describe() sdkencrypt.Description {
-	config := maps.Clone(k.config)
+	config := cloneConfigMap(k.config)
 	if config == nil {
 		config = map[string]any{}
 	}
@@ -151,6 +150,9 @@ func (k *GCPKMS) Decrypt(ciphertext []byte) ([]byte, error) {
 		return nil, fmt.Errorf(
 			"gcp-kms encrypter: unsupported version %d (this build expects %d)",
 			blob.Version, gcpKMSSealedVersion)
+	}
+	if len(blob.EncryptedKey) == 0 {
+		return nil, errors.New("gcp-kms encrypter: encrypted-key is empty")
 	}
 	aead, err := k.openKey(blob.EncryptedKey)
 	if err != nil {
