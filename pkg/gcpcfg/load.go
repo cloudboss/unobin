@@ -140,7 +140,6 @@ func Load(ctx context.Context, c *Configuration) (ResolvedConfig, error) {
 
 	loaded.Credentials = auth.NewCredentials(&auth.CredentialsOptions{
 		TokenProvider:          tokenCredentials.TokenProvider,
-		JSON:                   baseCredentials.JSON(),
 		ProjectIDProvider:      credentialProperty(loaded.Project),
 		QuotaProjectIDProvider: credentialProperty(loaded.BillingProject),
 		UniverseDomainProvider: credentialProperty(loaded.UniverseDomain),
