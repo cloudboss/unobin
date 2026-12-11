@@ -19,10 +19,12 @@ type analysisPackageCheck struct {
 }
 
 type compatibilityAnalysis struct {
-	sources  map[string]analysisSourceRevision
-	checks   map[string]analysisPackageCheck
-	packages map[string]*parsedPackage
-	walker   *configurationWalker
+	sources     map[string]analysisSourceRevision
+	checks      map[string]analysisPackageCheck
+	packages    map[string]*parsedPackage
+	walker      *configurationWalker
+	coreChecked bool
+	coreErr     error
 }
 
 // ForAnalysis returns an independent context for one import analysis.
@@ -44,7 +46,7 @@ func (c *CompatibilityContext) ValidateSources() error {
 	if c.analysis == nil || len(c.analysis.sources) == 0 {
 		return nil
 	}
-	if err := c.checkCoreReplacement(); err != nil {
+	if err := c.checkCoreReplacementUncached(); err != nil {
 		return err
 	}
 	for _, dir := range slices.Sorted(maps.Keys(c.analysis.sources)) {

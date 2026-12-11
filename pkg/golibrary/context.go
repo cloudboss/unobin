@@ -266,6 +266,13 @@ func NewCompatibilityContext(options CompatibilityOptions) (*CompatibilityContex
 			Message: "invalid toolchain library API descriptor: " + err.Error(),
 		})
 	}
+	if options.CoreReplacement != "" {
+		abs, err := filepath.Abs(options.CoreReplacement)
+		if err != nil {
+			return nil, err
+		}
+		options.CoreReplacement = abs
+	}
 	options.Descriptor = nil
 	options.Modules = slices.Clone(options.Modules)
 	c := &CompatibilityContext{
@@ -467,6 +474,18 @@ func readModuleFile(dir string) (*modfile.File, error) {
 }
 
 func (c *CompatibilityContext) checkCoreReplacement() error {
+	if c.analysis != nil && c.analysis.coreChecked {
+		return c.analysis.coreErr
+	}
+	err := c.checkCoreReplacementUncached()
+	if c.analysis != nil {
+		c.analysis.coreChecked = true
+		c.analysis.coreErr = err
+	}
+	return err
+}
+
+func (c *CompatibilityContext) checkCoreReplacementUncached() error {
 	failure := func(path, message string, cause error) error {
 		err := &CoreDescriptorError{Path: path, Message: message, Cause: cause}
 		return diagnostic.WithDiagnostics(err, diagnostic.Diagnostic{
@@ -494,7 +513,6 @@ func (c *CompatibilityContext) checkCoreReplacement() error {
 	if err != nil {
 		return err
 	}
-	c.options.CoreReplacement = abs
 	path := filepath.Join(abs, "pkg", "libraryapi", "descriptor.json")
 	descriptor, err := libraryapi.ReadDescriptor(os.DirFS(abs))
 	if err != nil {
