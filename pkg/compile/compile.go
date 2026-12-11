@@ -274,7 +274,8 @@ func run(opts Options, resultOut **Result) error {
 	if err != nil {
 		return err
 	}
-	factorySource := rootFactorySourceSpec(absoluteFactoryPath, projectDir, opts.LibraryPath, src)
+	factorySource := rootFactorySourceSpec(factoryPath, projectDir, opts.LibraryPath, src)
+	factorySource.ProjectRelPath = projectRelativePath(projectDir, absoluteFactoryPath)
 	rootSource := rootResolveSource(projectDir, sourceDir)
 	rootSource.LocalPath = filepath.Dir(factoryPath)
 	project, err := readProject(projectDir)
