@@ -1,0 +1,14 @@
+imports: {
+  ext: 'example.com/ext'
+}
+inputs: {
+  count: {
+    type: integer
+  }
+}
+actions: {
+  deploy: ext.run {
+    @trigger: input.count + 'bad'
+    name:     'ok'
+  }
+}

@@ -691,7 +691,17 @@ func (c *referenceChecker) checkBodyTypes(
 		return
 	}
 	each := eachBindingFromBody(obj, scope, c.errs)
+	fieldScope := scope
+	if each != nil {
+		s := *scope
+		s.Each = each
+		fieldScope = &s
+	}
 	for _, fld := range obj.Fields {
+		if fld.Key.Kind == lang.FieldIdent && fld.Key.Name == "@trigger" {
+			typecheck.Infer(fld.Value, typecheck.TUnknown(), fieldScope, c.errs)
+			continue
+		}
 		key, ok := bodyFieldKey(fld.Key)
 		if !ok {
 			continue
@@ -709,12 +719,6 @@ func (c *referenceChecker) checkBodyTypes(
 					key, owner.Alias, owner.Type)
 				continue
 			}
-		}
-		fieldScope := scope
-		if each != nil {
-			s := *scope
-			s.Each = each
-			fieldScope = &s
 		}
 		typecheck.Check(fld.Value, target, fieldScope, c.errs)
 	}
@@ -925,6 +929,9 @@ func (c *referenceChecker) checkConstraintTypeExprs(values []lang.Expr, scope st
 						continue
 					}
 					t := typecheck.Infer(f.Value, typecheck.TUnknown(), &withBindings, c.errs)
+					if chainedConstraintIterable(f.Value, binds) {
+						checkConstraintIterable(t, f.Value.Span().Start, c.errs)
+					}
 					eb := eachBindingFor(t.Unwrap())
 					binds[f.Key.Name] = typecheck.TObject([]typecheck.ObjectField{
 						{Name: "key", Type: eb.Key},
@@ -980,6 +987,17 @@ func bareConstraintIterable(forEach lang.Expr) bool {
 		return false
 	case *lang.DotPath:
 		return fe.Root == nil || fe.Root.Name == "input"
+	}
+	return true
+}
+
+func chainedConstraintIterable(forEach lang.Expr, binds map[string]typecheck.Type) bool {
+	if dp, ok := forEach.(*lang.DotPath); ok && dp.Root != nil {
+		if dp.Root.Name == "input" {
+			return true
+		}
+		_, bound := binds[dp.Root.Name]
+		return bound
 	}
 	return true
 }
