@@ -149,10 +149,10 @@ func bootstrapS3BucketWithProgress(
 		_, err := client.PutPublicAccessBlock(ctx, &s3.PutPublicAccessBlockInput{
 			Bucket: new(bucket),
 			PublicAccessBlockConfiguration: &types.PublicAccessBlockConfiguration{
-				BlockPublicAcls:       new(aws.ToBool(access.BlockPublicAcls)),
-				BlockPublicPolicy:     new(aws.ToBool(access.BlockPublicPolicy)),
-				IgnorePublicAcls:      new(aws.ToBool(access.IgnorePublicAcls)),
-				RestrictPublicBuckets: new(aws.ToBool(access.RestrictPublicBuckets)),
+				BlockPublicAcls:       access.BlockPublicAcls,
+				BlockPublicPolicy:     access.BlockPublicPolicy,
+				IgnorePublicAcls:      access.IgnorePublicAcls,
+				RestrictPublicBuckets: access.RestrictPublicBuckets,
 			},
 		})
 		if err != nil {
