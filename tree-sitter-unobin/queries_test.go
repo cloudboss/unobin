@@ -60,8 +60,12 @@ func TestQueriesValidateWithTreeSitter(t *testing.T) {
 func TestHighlightsIncludeAssetSyntax(t *testing.T) {
 	body := readQueryFile(t, "queries/highlights.scm")
 
-	require.Contains(t, body, "actions|assets|configurations")
-	require.Contains(t, body, "@self|action|asset|data-source")
+	require.Contains(t, body, "actions|assets|constraints")
+	require.Contains(t, body, "@each|action|asset|data-source")
+	require.Contains(t, body, "|description|")
+	require.NotContains(t, body, "|configurations|")
+	require.NotContains(t, body, "|library|")
+	require.NotContains(t, body, "@self")
 }
 
 func TestHighlightsCaptureAssetSyntax(t *testing.T) {

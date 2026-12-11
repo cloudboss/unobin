@@ -220,6 +220,7 @@ module.exports = grammar({
       'number',
       'integer',
       'boolean',
+      'bytes',
       'null',
       'opaque',
       'object',
