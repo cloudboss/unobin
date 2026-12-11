@@ -147,6 +147,8 @@ func TestParseEnvValueJSON(t *testing.T) {
 		{"bareword falls through to the raw string", `web-prod`, "web-prod"},
 		{"path falls through to the raw string", `/etc/hosts`, "/etc/hosts"},
 		{"malformed json falls through to the raw string", `{not json`, "{not json"},
+		{"overflowing json float falls through to the raw string", `{"n": 1e500}`, `{"n": 1e500}`},
+		{"whole json float stays float", `{"f": 1.0}`, map[string]any{"f": float64(1)}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

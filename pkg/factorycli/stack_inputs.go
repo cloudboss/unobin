@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"strings"
 
@@ -374,27 +375,41 @@ func parseJSONValue(raw string) (any, bool) {
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return nil, false
 	}
-	return normalizeJSONNumbers(v), true
+	return normalizeJSONNumbers(v)
 }
 
-func normalizeJSONNumbers(v any) any {
+func normalizeJSONNumbers(v any) (any, bool) {
 	switch x := v.(type) {
 	case json.Number:
-		if i, err := x.Int64(); err == nil {
-			return i
+		text := x.String()
+		if text != "-0" && !strings.ContainsAny(text, ".eE") {
+			if i, err := x.Int64(); err == nil {
+				return i, true
+			}
 		}
-		f, _ := x.Float64()
-		return f
+		f, err := x.Float64()
+		if err != nil || math.IsInf(f, 0) || math.IsNaN(f) {
+			return nil, false
+		}
+		return f, true
 	case []any:
 		for i, e := range x {
-			x[i] = normalizeJSONNumbers(e)
+			normalized, ok := normalizeJSONNumbers(e)
+			if !ok {
+				return nil, false
+			}
+			x[i] = normalized
 		}
-		return x
+		return x, true
 	case map[string]any:
 		for k, e := range x {
-			x[k] = normalizeJSONNumbers(e)
+			normalized, ok := normalizeJSONNumbers(e)
+			if !ok {
+				return nil, false
+			}
+			x[k] = normalized
 		}
-		return x
+		return x, true
 	}
-	return v
+	return v, true
 }
