@@ -1,6 +1,6 @@
 # State and migrations
 
-Snapshots use format version 2. Each `state.Entry` has one `Category` (`resource`, `data-source`, or `action`) and a `Composite` boolean. The boolean marks a composite call even when it has no child entries.
+Snapshots use format version 3. Format version 2 snapshots are automatically upgraded in memory when decoded; versions earlier than 2 are rejected. Each `state.Entry` has one `Category` (`resource`, `data-source`, or `action`) and a `Composite` boolean. The boolean marks a composite call even when it has no child entries.
 
 | Earlier Go classification / JSON `entry-kind` | `Category` | `Composite` |
 | --- | --- | --- |
@@ -9,7 +9,7 @@ Snapshots use format version 2. Each `state.Entry` has one `Category` (`resource
 | `EntryAction` / `action` | `action` | `false` |
 | `EntryLibraryCall` / `library-call` | The call's category | `true` |
 
-`Entry.Type` and `EntryType` are removed. JSON always includes `category` and `composite`, including `false` for primitive entries. Older snapshot versions are rejected; recreate state before using a rebuilt factory. Resource schema migrations do not convert older snapshot formats.
+`Entry.Type` and `EntryType` are removed. JSON always includes `category` and `composite`, including `false` for primitive entries. Snapshots older than format version 2 are rejected; recreate state before using a rebuilt factory. Resource schema migrations do not convert older snapshot formats.
 
 Only primitive resources have an external deletion or refresh lifecycle. Data observations and completed actions remain available for inspection; removing their declarations prunes their entries. Composite moves include their descendants. `state.Binding.Export` still identifies the selected library export and retains the JSON name `kind`.
 

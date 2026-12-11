@@ -42,14 +42,15 @@ can use it to generate a stack file from the factory's input schema:
 ./appdeploy-compiled/appdeploy schema template -o dev.ub
 ```
 
-Edit the generated `dev.ub` if necessary.
-
-Then run plan and apply. A factory cannot apply without first planning.
+Edit the generated `dev.ub` if necessary, then pin the stack to the compiled factory and run plan and apply. A factory cannot apply without first planning.
 
 ```
-./appdeploy-compiled/appdeploy plan -o plan.json -c dev.ub
-./appdeploy-compiled/appdeploy apply plan.json
+./appdeploy-compiled/appdeploy pin -c dev.ub
+./appdeploy-compiled/appdeploy plan -o plan.ubp -c dev.ub
+./appdeploy-compiled/appdeploy apply --allow-unencrypted-plan plan.ubp
 ```
+
+The `--allow-unencrypted-plan` flag is required when the stack uses `encryption: noop {}`; omit it when using an encrypting key source such as `env-key`, `kms`, or `gcp-kms`.
 
 See the [examples](./examples) directory for various example stacks that you can compile and run.
 

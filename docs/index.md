@@ -15,8 +15,9 @@ cd appdeploy
 unobin compile -o ./build --build --library-path github.com/example/appdeploy
 ./build/appdeploy schema template -o dev.ub
 # Edit dev.ub
-./build/appdeploy plan -c dev.ub -o plan.json.enc
-./build/appdeploy apply --ui plan.json.enc
+./build/appdeploy pin -c dev.ub
+./build/appdeploy plan -c dev.ub -o plan.ubp
+./build/appdeploy apply --ui plan.ubp
 ```
 
 To learn how to build a factory, read the [getting started](./getting-started/installation.md) guide. Use the [language reference](./language/index.md) for `.ub` syntax. Read the [Go SDK](./go-sdk/index.md) guide if you want to write a Go library.

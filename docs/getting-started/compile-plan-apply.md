@@ -65,17 +65,20 @@ stack: {
 }
 ```
 
-Plan writes an encrypted plan file. Apply consumes that plan file:
+Pin `dev.ub` to the compiled factory binary, then plan and apply:
 
 ```
-./build/appdeploy plan -c dev.ub -o plan.json
-./build/appdeploy apply plan.json
+./build/appdeploy pin -c dev.ub
+./build/appdeploy plan -c dev.ub -o plan.ubp
+./build/appdeploy apply --allow-unencrypted-plan plan.ubp
 ```
+
+Pass `--allow-unencrypted-plan` when the stack uses `encryption: noop {}`. When you configure an encrypting key source (`env-key`, `kms`, or `gcp-kms`), `plan` writes an encrypted plan file and `apply` runs without that flag.
 
 Use `--ui` to watch apply in a browser:
 
 ```
-./build/appdeploy apply --ui plan.json
+./build/appdeploy apply --allow-unencrypted-plan --ui plan.ubp
 ```
 
 Apply consumes a plan file so the command runs exactly what was reviewed. If source, inputs, state backend, or encryption settings change, compute a new plan.
