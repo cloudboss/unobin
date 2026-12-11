@@ -1,6 +1,8 @@
 package filechange
 
 import (
+	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -69,4 +71,19 @@ func TestPublishFileActions(t *testing.T) {
 	got, err = os.ReadFile(dest)
 	require.NoError(t, err)
 	assert.Equal(t, []byte("longer-binary"), got)
+}
+
+type errReader struct{ err error }
+
+func (r errReader) Read([]byte) (int, error) { return 0, r.err }
+
+func TestReadersEqualPropagatesReadErrors(t *testing.T) {
+	boom := errors.New("disk read error")
+	equal, err := readersEqual(errReader{err: boom}, bytes.NewReader([]byte("hello")))
+	require.ErrorIs(t, err, boom)
+	assert.False(t, equal)
+
+	equal, err = readersEqual(bytes.NewReader([]byte("hello")), errReader{err: boom})
+	require.ErrorIs(t, err, boom)
+	assert.False(t, equal)
 }

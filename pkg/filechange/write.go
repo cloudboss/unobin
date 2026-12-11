@@ -33,17 +33,20 @@ func WriteFile(path string, content []byte, mode fs.FileMode) (Change, error) {
 		}
 	}
 	if writeErr := ufs.WriteFileAtomic(path, content, mode); writeErr != nil {
-		before, beforeErr := snapshotFile(path)
-		if beforeErr != nil {
-			return Change{}, errors.Join(writeErr, beforeErr)
+		after, afterErr := snapshotFile(path)
+		if afterErr != nil {
+			return Change{}, errors.Join(writeErr, afterErr)
 		}
-		action := ActionUnchanged
-		if !beforeExists && before.exists {
-			action = ActionCreated
-		} else if !beforeExists {
+		if !beforeExists {
+			if after.exists {
+				return Change{Path: path, Action: ActionCreated}, writeErr
+			}
 			return Change{}, writeErr
 		}
-		return Change{Path: path, Action: action}, writeErr
+		if !after.exists {
+			return Change{Path: path, Action: ActionRemoved}, writeErr
+		}
+		return Change{Path: path, Action: ActionUnchanged}, writeErr
 	}
 	if beforeExists {
 		return Change{Path: path, Action: ActionUpdated}, nil
@@ -96,26 +99,29 @@ func filesEqual(aPath, bPath string) (bool, error) {
 		return false, err
 	}
 	defer func() { _ = bFile.Close() }()
+	return readersEqual(aFile, bFile)
+}
 
+func readersEqual(aFile, bFile io.Reader) (bool, error) {
 	const chunkSize = 32 * 1024
 	aBuf := make([]byte, chunkSize)
 	bBuf := make([]byte, chunkSize)
 	for {
 		aN, aErr := io.ReadFull(aFile, aBuf)
 		bN, bErr := io.ReadFull(bFile, bBuf)
-		if aN != bN || !bytes.Equal(aBuf[:aN], bBuf[:bN]) {
-			return false, nil
-		}
 		aEOF := errors.Is(aErr, io.EOF) || errors.Is(aErr, io.ErrUnexpectedEOF)
 		bEOF := errors.Is(bErr, io.EOF) || errors.Is(bErr, io.ErrUnexpectedEOF)
-		if aEOF && bEOF {
-			return true, nil
-		}
 		if aErr != nil && !aEOF {
 			return false, aErr
 		}
 		if bErr != nil && !bEOF {
 			return false, bErr
+		}
+		if aN != bN || !bytes.Equal(aBuf[:aN], bBuf[:bN]) {
+			return false, nil
+		}
+		if aEOF && bEOF {
+			return true, nil
 		}
 		if aEOF != bEOF {
 			return false, nil
