@@ -69,7 +69,7 @@ type Store struct {
 	dir    string
 }
 
-// NewStore returns an Store for the given factory and stack in
+// NewStore returns a Store for the given factory and stack in
 // bucket, with all objects under prefix when it is not empty. The
 // encrypter is required, but a pass-through (encrypters.Noop) can be
 // passed for tests.
@@ -99,14 +99,18 @@ func NewStore(
 	if enc == nil {
 		return nil, errors.New("s3 store: encrypter is required")
 	}
+	cleanPrefix, err := sdkstate.NormalizePrefix(prefix)
+	if err != nil {
+		return nil, fmt.Errorf("s3 store: %w", err)
+	}
 	return &Store{
 		Bucket:   bucket,
-		Prefix:   prefix,
+		Prefix:   cleanPrefix,
 		KMSKeyID: kmsKeyID,
 		client:   client,
 		stack:    stack,
 		enc:      enc,
-		dir:      path.Join(prefix, factory, stack),
+		dir:      path.Join(cleanPrefix, factory, stack),
 	}, nil
 }
 
@@ -316,7 +320,10 @@ func (s *Store) ForceUnlock() error {
 		Bucket: aws.String(s.Bucket),
 		Key:    aws.String(s.key("lock")),
 	})
-	return err
+	if err != nil && !errCodeIs(err, "NoSuchKey", "NotFound") {
+		return err
+	}
+	return nil
 }
 
 type s3Lock struct {
@@ -326,12 +333,13 @@ type s3Lock struct {
 }
 
 func (l *s3Lock) Unlock() error {
-	in := &s3.DeleteObjectInput{
-		Bucket: aws.String(l.store.Bucket),
-		Key:    aws.String(l.key),
+	if l.etag == "" {
+		return errors.New("s3 store: unlock: missing lock ETag")
 	}
-	if l.etag != "" {
-		in.IfMatch = aws.String(l.etag)
+	in := &s3.DeleteObjectInput{
+		Bucket:  aws.String(l.store.Bucket),
+		Key:     aws.String(l.key),
+		IfMatch: aws.String(l.etag),
 	}
 	_, err := l.store.client.DeleteObject(context.Background(), in)
 	return err

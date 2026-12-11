@@ -96,14 +96,18 @@ func NewStore(
 	if enc == nil {
 		return nil, errors.New("gcs store: encrypter is required")
 	}
+	cleanPrefix, err := sdkstate.NormalizePrefix(prefix)
+	if err != nil {
+		return nil, fmt.Errorf("gcs store: %w", err)
+	}
 	return &Store{
 		Bucket:     bucket,
-		Prefix:     prefix,
+		Prefix:     cleanPrefix,
 		KMSKeyName: kmsKeyName,
 		client:     client,
 		stack:      stack,
 		enc:        enc,
-		dir:        path.Join(prefix, factory, stack),
+		dir:        path.Join(cleanPrefix, factory, stack),
 	}, nil
 }
 
@@ -265,6 +269,9 @@ type gcsLock struct {
 }
 
 func (l *gcsLock) Unlock() error {
+	if l.generation == 0 {
+		return errors.New("gcs store: unlock: missing lock generation")
+	}
 	return l.store.client.deleteObject(
 		context.Background(), l.key, deleteOptions{generation: l.generation})
 }

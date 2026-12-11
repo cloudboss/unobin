@@ -71,7 +71,7 @@ func NewStore(
 		return nil, errors.New("local store: encrypter is required")
 	}
 	dir := filepath.Join(root, factory, stack)
-	if err := os.MkdirAll(filepath.Join(dir, "snapshots"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "snapshots"), 0o700); err != nil {
 		return nil, err
 	}
 	return &Store{
