@@ -163,6 +163,16 @@ func TestServerPaths(t *testing.T) {
 			status: http.StatusNotFound,
 		},
 		{
+			name:   "index not served as asset",
+			url:    base + "assets/index.html",
+			status: http.StatusNotFound,
+		},
+		{
+			name:   "license not served as asset",
+			url:    base + "assets/LICENSE.dagre",
+			status: http.StatusNotFound,
+		},
+		{
 			name:   "wrong token",
 			url:    strings.Replace(base, s.token, strings.Repeat("0", 32), 1),
 			status: http.StatusNotFound,
@@ -181,6 +191,7 @@ func TestServerPaths(t *testing.T) {
 			assert.Equal(t, tt.status, resp.StatusCode)
 			if tt.contentType != "" {
 				assert.Equal(t, tt.contentType, resp.Header.Get("Content-Type"))
+				assert.Equal(t, "nosniff", resp.Header.Get("X-Content-Type-Options"))
 			}
 			if tt.contains != "" {
 				body := new(strings.Builder)
@@ -373,4 +384,21 @@ func TestSlowSubscriberEvicted(t *testing.T) {
 	}
 	assert.True(t, closed, "overflowing subscriber is closed")
 	assert.Equal(t, 4, buffered, "evicted subscriber keeps what fit in its buffer")
+}
+
+func TestServerHardeningAndTokenRedirect(t *testing.T) {
+	s := startTestServer(t)
+	assert.Greater(t, s.hsrv.ReadHeaderTimeout, time.Duration(0))
+
+	client := &http.Client{
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	noSlash := strings.TrimSuffix(s.URL(), "/")
+	resp, err := client.Get(noSlash)
+	require.NoError(t, err)
+	defer func() { _ = resp.Body.Close() }()
+	assert.Equal(t, http.StatusFound, resp.StatusCode)
+	assert.Equal(t, "/"+s.token+"/", resp.Header.Get("Location"))
 }

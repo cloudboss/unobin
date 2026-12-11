@@ -65,13 +65,14 @@ type frame struct {
 // table it streams from. Create one with Start, feed it with Observe,
 // end the stream with Complete, and shut it down with Close.
 type Server struct {
-	cfg    Config
-	now    func() time.Time
-	ln     net.Listener
-	hsrv   *http.Server
-	token  string
-	began  time.Time
-	subCap int
+	cfg          Config
+	now          func() time.Time
+	ln           net.Listener
+	hsrv         *http.Server
+	token        string
+	began        time.Time
+	subCap       int
+	graphPayload []byte
 
 	mu     sync.Mutex
 	steps  map[string]*stepState
@@ -106,6 +107,13 @@ func Start(cfg Config) (*Server, error) {
 		token:  hex.EncodeToString(tok),
 		began:  now(),
 		subCap: subscriberCap,
+		graphPayload: marshalFrame(graphFrame{
+			Kind:    "graph",
+			Seq:     0,
+			Factory: cfg.Factory,
+			Stack:   cfg.Stack,
+			Steps:   cfg.Graph,
+		}),
 		steps:  make(map[string]*stepState, len(cfg.Graph)),
 		subs:   map[chan frame]bool{},
 		served: make(chan struct{}),
@@ -116,7 +124,10 @@ func Start(cfg Config) (*Server, error) {
 			hidden:   n.Kind == runtime.NodeOutput,
 		}
 	}
-	s.hsrv = &http.Server{Handler: s.routes()}
+	s.hsrv = &http.Server{
+		Handler:           s.routes(),
+		ReadHeaderTimeout: 5 * time.Second,
+	}
 	go func() { _ = s.hsrv.Serve(ln) }()
 	return s, nil
 }
@@ -241,6 +252,9 @@ func (s *Server) Close() {
 func (s *Server) routes() http.Handler {
 	mux := http.NewServeMux()
 	prefix := "/" + s.token
+	mux.HandleFunc("GET "+prefix, func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, prefix+"/", http.StatusFound)
+	})
 	mux.HandleFunc("GET "+prefix+"/{$}", s.handleIndex)
 	mux.HandleFunc("GET "+prefix+"/assets/{name}", s.handleAsset)
 	mux.HandleFunc("GET "+prefix+"/events", s.handleEvents)
@@ -254,36 +268,38 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	_, _ = w.Write(data)
 }
 
 func (s *Server) handleAsset(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
-	data, err := assetsFS.ReadFile("assets/" + name)
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
 	var contentType string
 	switch path.Ext(name) {
 	case ".css":
 		contentType = "text/css; charset=utf-8"
 	case ".js":
 		contentType = "text/javascript; charset=utf-8"
-	case ".html":
-		contentType = "text/html; charset=utf-8"
 	case ".svg":
 		contentType = "image/svg+xml"
 	default:
-		contentType = "application/octet-stream"
+		http.NotFound(w, r)
+		return
+	}
+	data, err := assetsFS.ReadFile("assets/" + name)
+	if err != nil {
+		http.NotFound(w, r)
+		return
 	}
 	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	_, _ = w.Write(data)
 }
 
 func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	ch := s.subscribe()
 	defer s.unsubscribe(ch)
 	rc := http.NewResponseController(w)
@@ -316,13 +332,7 @@ func (s *Server) subscribe() chan frame {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ch := make(chan frame, s.subCap)
-	ch <- frame{data: marshalFrame(graphFrame{
-		Kind:    "graph",
-		Seq:     s.seq,
-		Factory: s.cfg.Factory,
-		Stack:   s.cfg.Stack,
-		Steps:   s.cfg.Graph,
-	})}
+	ch <- frame{data: s.graphPayload}
 	ch <- frame{data: marshalFrame(s.snapshotLocked())}
 	if s.result != nil {
 		ch <- frame{data: marshalFrame(*s.result), complete: true}
