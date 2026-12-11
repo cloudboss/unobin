@@ -85,3 +85,28 @@ func TestCheckCompiledDeterminism(t *testing.T) {
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "stdout is not deterministic")
 }
+
+func TestStackPathFromArgsHandlesShortEqualsForm(t *testing.T) {
+	got, ok := stackPathFromArgs([]string{"validate", "-c=stacks/dev.ub"})
+	require.True(t, ok)
+	require.Equal(t, "stacks/dev.ub", got)
+}
+
+func TestReplaceCaseFileWithRestoreRestoresOriginal(t *testing.T) {
+	dir := t.TempDir()
+	origPath := filepath.Join(dir, "target.txt")
+	replPath := filepath.Join(dir, "replacement.txt")
+	require.NoError(t, os.WriteFile(origPath, []byte("original\n"), 0o640))
+	require.NoError(t, os.WriteFile(replPath, []byte("changed\n"), 0o644))
+
+	restore, err := replaceCaseFileWithRestore(dir, "target.txt", "replacement.txt")
+	require.NoError(t, err)
+	got, err := os.ReadFile(origPath)
+	require.NoError(t, err)
+	require.Equal(t, "changed\n", string(got))
+
+	require.NoError(t, restore())
+	got, err = os.ReadFile(origPath)
+	require.NoError(t, err)
+	require.Equal(t, "original\n", string(got))
+}

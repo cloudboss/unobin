@@ -211,6 +211,8 @@ func stackPathFromArgs(args []string) (string, bool) {
 			if i+1 < len(args) {
 				return args[i+1], true
 			}
+		case strings.HasPrefix(arg, "-c="):
+			return strings.TrimPrefix(arg, "-c="), true
 		case strings.HasPrefix(arg, "--config="):
 			return strings.TrimPrefix(arg, "--config="), true
 		}

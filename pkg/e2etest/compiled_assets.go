@@ -163,9 +163,11 @@ func checkAssetIdentity(
 		return fmt.Errorf("open initial asset bundle: %w", err)
 	}
 
-	if err := replaceCaseFile(workspace, check.ChangePath, check.ReplacementPath); err != nil {
+	restore, err := replaceCaseFileWithRestore(workspace, check.ChangePath, check.ReplacementPath)
+	if err != nil {
 		return err
 	}
+	defer func() { _ = restore() }()
 	rebuildDir := filepath.Join(workspace, ".e2e", "rebuild")
 	if _, err := compileCaseTo(
 		cfg,
@@ -194,6 +196,21 @@ func readAssetBundle(workspace, buildDir string) ([]byte, error) {
 		return nil, fmt.Errorf("read asset bundle: %w", err)
 	}
 	return body, nil
+}
+
+func replaceCaseFileWithRestore(workspace, targetRel, sourceRel string) (func() error, error) {
+	target := filepath.Join(workspace, filepath.FromSlash(targetRel))
+	origInfo, origStatErr := os.Stat(target)
+	origBody, origReadErr := os.ReadFile(target)
+	if err := replaceCaseFile(workspace, targetRel, sourceRel); err != nil {
+		return nil, err
+	}
+	return func() error {
+		if origStatErr != nil || origReadErr != nil {
+			return os.Remove(target)
+		}
+		return os.WriteFile(target, origBody, origInfo.Mode().Perm())
+	}, nil
 }
 
 func replaceCaseFile(workspace, targetRel, sourceRel string) error {
