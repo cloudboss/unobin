@@ -1,6 +1,7 @@
 package deps
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	pathpkg "path"
@@ -10,6 +11,10 @@ import (
 	"github.com/cloudboss/unobin/pkg/projectmarker"
 	"github.com/cloudboss/unobin/pkg/resolve"
 )
+
+// ErrNestedProjectBoundary reports that a package lies inside a nested project
+// not owned by the containing project.
+var ErrNestedProjectBoundary = errors.New("package is inside nested project")
 
 func fsHasProjectFile(fsys fs.FS, dir string) (bool, error) {
 	marker, err := projectmarker.Classify(fsys, dir)
@@ -95,6 +100,7 @@ func nestedProjectOwnershipError(
 				"the package is inside nested project %s; "+
 				"add that project to project.requires or replace it directly",
 			owner, pkg, nested),
+		Err: ErrNestedProjectBoundary,
 	}
 }
 

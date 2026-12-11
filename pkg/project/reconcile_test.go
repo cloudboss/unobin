@@ -125,3 +125,27 @@ func TestDirectRequirementsHonorsReplaceUnobinFlag(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, direct)
 }
+
+func TestBlockedByNestedProjectUsesTypedError(t *testing.T) {
+	rootFS := fstest.MapFS{
+		"go.mod":        &fstest.MapFile{Data: []byte("module example.com/repo\n")},
+		"nested/go.mod": &fstest.MapFile{Data: []byte("module example.com/repo/nested\n")},
+		"nested/a.go":   &fstest.MapFile{Data: []byte("package nested\n")},
+	}
+	pkg := deps.RemotePackage{URL: "example.com/repo", Subdir: "nested"}
+	owner := deps.PackageOwner{
+		Project:       deps.ProjectID{URL: "example.com/repo"},
+		PackageSubdir: "nested",
+	}
+	resolver := &fakeResolver{
+		remotes: map[string]*resolve.Source{
+			remoteSourceKey(pkg.URL, "nested", "v1.0.0"): {
+				FS: rootFS, ProjectFS: rootFS,
+			},
+		},
+	}
+
+	blocked, err := blockedByNestedProject(owner, pkg, resolver, "v1.0.0")
+	require.NoError(t, err)
+	require.True(t, blocked)
+}

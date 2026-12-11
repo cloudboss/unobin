@@ -1,6 +1,10 @@
 package deps
 
-import "github.com/cloudboss/unobin/pkg/diagnostic"
+import (
+	"errors"
+
+	"github.com/cloudboss/unobin/pkg/diagnostic"
+)
 
 type SourceSelectionError struct {
 	Dependency string
@@ -8,10 +12,15 @@ type SourceSelectionError struct {
 	Version    string
 	Commit     string
 	Message    string
+	Err        error
 }
 
 func (e *SourceSelectionError) Error() string {
 	return e.Message
+}
+
+func (e *SourceSelectionError) Is(target error) bool {
+	return e.Err != nil && errors.Is(e.Err, target)
 }
 
 func (e *SourceSelectionError) Diagnostics() []diagnostic.Diagnostic {

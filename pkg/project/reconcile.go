@@ -1,6 +1,7 @@
 package project
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -264,7 +265,7 @@ func blockedByNestedProject(
 		return false, err
 	}
 	if err := deps.CheckPackageBoundary(src, owner, pkg); err != nil {
-		if strings.Contains(err.Error(), "does not own package") {
+		if errors.Is(err, deps.ErrNestedProjectBoundary) {
 			return true, nil
 		}
 		return false, err
