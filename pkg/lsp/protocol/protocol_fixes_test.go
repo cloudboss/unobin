@@ -1,6 +1,8 @@
 package protocol
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -27,4 +29,26 @@ func TestIDUnmarshalNullStaysUnset(t *testing.T) {
 	encoded, err := json.Marshal(id)
 	require.NoError(t, err)
 	assert.Equal(t, "null", string(encoded))
+}
+
+func TestReadMessageRejectsOversizedHeaderLine(t *testing.T) {
+	raw := "X-Huge: " + strings.Repeat("a", maxHeaderLineSize+16) + "\r\n\r\n"
+	_, err := ReadMessage(strings.NewReader(raw))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "header line exceeds maximum")
+}
+
+func TestServerLogsNotificationErrors(t *testing.T) {
+	var in bytes.Buffer
+	require.NoError(t, WriteMessage(&in, []byte(
+		`{"jsonrpc":"2.0","method":"textDocument/didChange","params":{}}`,
+	)))
+	var out, logBuf bytes.Buffer
+	handler := HandlerFunc(func(context.Context, *RequestMessage) (any, *ResponseError) {
+		return nil, InvalidParams("bad change")
+	})
+	srv := NewServerWithOptions(&in, &out, handler, ServerOptions{Log: &logBuf})
+	require.NoError(t, srv.Serve(t.Context()))
+	assert.Empty(t, out.Bytes())
+	assert.Contains(t, logBuf.String(), "textDocument/didChange failed: bad change")
 }

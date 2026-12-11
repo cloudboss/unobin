@@ -21,6 +21,7 @@ type pendingRequest struct {
 	cancel context.CancelFunc
 	id     *ID
 	body   []byte
+	req    *RequestMessage
 }
 
 func newRequestQueue(ctx context.Context) *requestQueue {
@@ -29,14 +30,18 @@ func newRequestQueue(ctx context.Context) *requestQueue {
 	return q
 }
 
-func (q *requestQueue) push(body []byte, id *ID) {
+func (q *requestQueue) push(body []byte, req *RequestMessage) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if q.finished || q.stopped {
 		return
 	}
 	ctx, cancel := context.WithCancel(q.ctx)
-	work := &pendingRequest{ctx: ctx, cancel: cancel, id: id, body: body}
+	var id *ID
+	if req != nil {
+		id = req.ID
+	}
+	work := &pendingRequest{ctx: ctx, cancel: cancel, id: id, body: body, req: req}
 	if id != nil {
 		if q.active[*id] == nil {
 			q.active[*id] = make(map[*pendingRequest]struct{})

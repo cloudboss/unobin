@@ -10,7 +10,10 @@ import (
 
 // maxMessageSize bounds a single Content-Length payload so malformed or
 // hostile headers cannot allocate unbounded memory.
-const maxMessageSize = 64 << 20
+const (
+	maxMessageSize    = 64 << 20
+	maxHeaderLineSize = 64 << 10
+)
 
 // ReadMessage reads one Content-Length-framed JSON-RPC message body.
 func ReadMessage(r io.Reader) ([]byte, error) {
@@ -21,7 +24,7 @@ func ReadMessage(r io.Reader) ([]byte, error) {
 
 	length := -1
 	for {
-		line, err := reader.ReadString('\n')
+		line, err := readBoundedHeaderLine(reader, maxHeaderLineSize)
 		if err != nil {
 			return nil, err
 		}
@@ -61,4 +64,22 @@ func WriteMessage(w io.Writer, body []byte) error {
 	}
 	_, err := w.Write(body)
 	return err
+}
+
+func readBoundedHeaderLine(reader *bufio.Reader, limit int) (string, error) {
+	var buf []byte
+	for {
+		frag, err := reader.ReadSlice('\n')
+		if len(buf)+len(frag) > limit {
+			return "", fmt.Errorf("LSP header line exceeds maximum %d bytes", limit)
+		}
+		buf = append(buf, frag...)
+		if err == nil {
+			return string(buf), nil
+		}
+		if err == bufio.ErrBufferFull {
+			continue
+		}
+		return "", err
+	}
 }

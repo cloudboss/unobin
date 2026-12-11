@@ -107,7 +107,7 @@ func (s *Server) Serve(ctx context.Context) error {
 	done := make(chan error, 1)
 	go func() {
 		for work := queue.next(); work != nil; work = queue.next() {
-			err := s.handleMessage(work.ctx, work.body)
+			err := s.handleMessage(work.ctx, work.body, work.req)
 			queue.complete(work)
 			if err != nil || s.stopRequested() {
 				cancel()
@@ -157,7 +157,8 @@ func (s *Server) readRequests(queue *requestQueue) error {
 			}
 			continue
 		}
-		queue.push(body, request.ID)
+		parsed := request
+		queue.push(body, &parsed)
 	}
 }
 
@@ -166,9 +167,13 @@ func (s *Server) stopRequested() bool {
 	return ok && stopper.StopRequested()
 }
 
-func (s *Server) handleMessage(ctx context.Context, body []byte) error {
+func (s *Server) handleMessage(
+	ctx context.Context, body []byte, parsed *RequestMessage,
+) error {
 	var req RequestMessage
-	if err := json.Unmarshal(body, &req); err != nil {
+	if parsed != nil {
+		req = *parsed
+	} else if err := json.Unmarshal(body, &req); err != nil {
 		s.logf("parse JSON-RPC message: %v", err)
 		return s.writeResponse(ResponseMessage{
 			JSONRPC: "2.0",
@@ -199,6 +204,9 @@ func (s *Server) handleMessage(ctx context.Context, body []byte) error {
 		rpcErr = &ResponseError{Code: ErrorCodeRequestCancel, Message: "request canceled"}
 	}
 	if req.ID == nil {
+		if rpcErr != nil {
+			s.logf("%s failed: %s", req.Method, rpcErr.Message)
+		}
 		return nil
 	}
 	response := ResponseMessage{JSONRPC: "2.0", ID: req.ID}
