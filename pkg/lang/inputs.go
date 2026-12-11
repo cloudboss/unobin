@@ -2,6 +2,7 @@ package lang
 
 import (
 	"fmt"
+	"math"
 	"regexp"
 	"strings"
 	"unicode/utf8"
@@ -637,14 +638,20 @@ func checkFormat(expr Expr, v any) error {
 	if !ok {
 		return fmt.Errorf("format: only applies to string values, got %s", typeName(v))
 	}
-	switch id.Name {
-	case "date-time":
+	if id.Name == "date-time" {
 		if err := validateDateTime(s); err != nil {
 			return fmt.Errorf("value %q is not a valid date-time: %w", s, err)
 		}
 		return nil
 	}
-	return fmt.Errorf("format: unknown format %q", id.Name)
+	validate, ok := StringFormat(id.Name)
+	if !ok {
+		return fmt.Errorf("format: unknown format %q", id.Name)
+	}
+	if !validate(s) {
+		return fmt.Errorf("value %q is not a valid %s", s, id.Name)
+	}
+	return nil
 }
 
 func numberLiteral(e Expr) (float64, error) {
@@ -696,12 +703,33 @@ func literalsEqual(a, b any) bool {
 	if a == nil || b == nil {
 		return a == b
 	}
-	if af, aok := numberValue(a); aok {
-		if bf, bok := numberValue(b); bok {
-			return af == bf
+	switch x := a.(type) {
+	case int64:
+		switch y := b.(type) {
+		case int64:
+			return x == y
+		case float64:
+			return int64EqualsFloat64(x, y)
+		}
+	case float64:
+		switch y := b.(type) {
+		case int64:
+			return int64EqualsFloat64(y, x)
+		case float64:
+			return x == y
 		}
 	}
 	return a == b
+}
+
+func int64EqualsFloat64(i int64, f float64) bool {
+	if math.IsNaN(f) || math.IsInf(f, 0) || math.Trunc(f) != f {
+		return false
+	}
+	if f < -9223372036854775808.0 || f >= 9223372036854775808.0 {
+		return false
+	}
+	return int64(f) == i
 }
 
 func typeName(v any) string {

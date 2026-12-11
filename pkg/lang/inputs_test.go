@@ -414,6 +414,34 @@ func TestValidateInputsModifiers(t *testing.T) {
 			value:   "a@b.c",
 			wantErr: `unknown format "email"`,
 		},
+		{
+			name: "format ip valid",
+			decl: inputsObject(inputDecl("x",
+				identField("type", atomicType("string")),
+				identField("format", &Ident{Name: "ip"}),
+			)),
+			value: "192.0.2.1",
+		},
+		{
+			name: "format ip invalid",
+			decl: inputsObject(inputDecl("x",
+				identField("type", atomicType("string")),
+				identField("format", &Ident{Name: "ip"}),
+			)),
+			value:   "not-an-ip",
+			wantErr: "is not a valid ip",
+		},
+		{
+			name: "enum distinguishes adjacent large int64 values",
+			decl: inputsObject(inputDecl("x",
+				identField("type", atomicType("integer")),
+				identField("enum", &ArrayLit{Elements: []Expr{
+					&NumberLit{Value: "9007199254740992", ParsedInt: 9007199254740992},
+				}}),
+			)),
+			value:   int64(9007199254740993),
+			wantErr: "not one of the allowed enum values",
+		},
 	}
 
 	for _, tt := range tests {
