@@ -83,6 +83,9 @@ func ensureGzipDependency(cache *cachedeps.Cache, dep cachedeps.Dependency) (str
 		if err := target.Chmod(0o755); err != nil {
 			return "", err
 		}
+		if err := target.Sync(); err != nil {
+			return "", err
+		}
 		if err := target.Close(); err != nil {
 			return "", err
 		}
