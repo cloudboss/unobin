@@ -54,6 +54,7 @@ function initGraph(f) {
   state.steps = new Map();
   state.complete = null;
   state.selected = null;
+  $('detail').hidden = true;
   if (!state.runStartedAt) state.runStartedAt = Date.now();
 
   const hidden = new Set();
@@ -402,6 +403,10 @@ function updateStatus() {
   const c = counts();
   const f = state.complete;
   if (!f) {
+    if (!c.total) {
+      setStatus('nothing to do', 'complete');
+      return;
+    }
     const clock = fmtDur(Date.now() - state.runStartedAt);
     setStatus('applying — ' + c.done + '/' + c.total + ' — ' + clock, 'running');
     return;

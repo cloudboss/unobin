@@ -201,6 +201,14 @@ func TestAppUsesStepNodeKindKey(t *testing.T) {
 	assert.NotContains(t, text, "st.node.kind")
 }
 
+func TestAppResetsDetailAndPreservesEmptyStatus(t *testing.T) {
+	script, err := assetsFS.ReadFile("assets/app.js")
+	require.NoError(t, err)
+	text := string(script)
+	assert.Contains(t, text, "state.selected = null;\n  $('detail').hidden = true;")
+	assert.Contains(t, text, "if (!c.total) {\n      setStatus('nothing to do', 'complete');")
+}
+
 func TestEventStream(t *testing.T) {
 	s := startTestServer(t)
 	br := connectSSE(t, s)
