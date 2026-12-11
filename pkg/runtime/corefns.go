@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"unicode/utf8"
 
 	"github.com/cloudboss/unobin/internal/document"
@@ -177,7 +178,12 @@ func formatString(name string, value any, test func(string) bool) (bool, error) 
 	return test(s), nil
 }
 
-var compiledRegexCache sync.Map
+const maxCompiledRegexes = 1024
+
+var (
+	compiledRegexCache      sync.Map
+	compiledRegexCacheCount atomic.Int64
+)
 
 type compiledRegexEntry struct {
 	re  *regexp.Regexp
@@ -190,7 +196,13 @@ func compileCachedRegexp(pattern string) (*regexp.Regexp, error) {
 		return entry.re, entry.err
 	}
 	re, err := regexp.Compile(pattern)
-	compiledRegexCache.Store(pattern, compiledRegexEntry{re: re, err: err})
+	if compiledRegexCacheCount.Load() < maxCompiledRegexes {
+		if _, loaded := compiledRegexCache.LoadOrStore(
+			pattern, compiledRegexEntry{re: re, err: err},
+		); !loaded {
+			compiledRegexCacheCount.Add(1)
+		}
+	}
 	return re, err
 }
 
