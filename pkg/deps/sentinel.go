@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"golang.org/x/mod/module"
 )
 
 const ReplacementSentinel = "v0.0.0-unobin-replaced"
@@ -57,21 +59,16 @@ func GoReplacementSentinel(modulePath string) (string, error) {
 }
 
 func moduleMajor(modulePath string) (int, bool, error) {
-	last := modulePath
-	if i := strings.LastIndex(modulePath, "/"); i >= 0 {
-		last = modulePath[i+1:]
-	}
-	if len(last) < 2 || last[0] != 'v' {
+	_, pathMajor, ok := module.SplitPathVersion(modulePath)
+	if !ok || pathMajor == "" {
 		return 0, false, nil
 	}
-	for _, r := range last[1:] {
-		if r < '0' || r > '9' {
-			return 0, false, nil
-		}
-	}
-	major, err := strconv.Atoi(last[1:])
+	suffix := strings.TrimLeft(pathMajor, "/.")
+	suffix = strings.TrimPrefix(suffix, "v")
+	suffix, _, _ = strings.Cut(suffix, "-")
+	major, err := strconv.Atoi(suffix)
 	if err != nil {
-		return 0, false, fmt.Errorf("module path %q: invalid major suffix %q", modulePath, last)
+		return 0, false, fmt.Errorf("module path %q: invalid major suffix %q", modulePath, pathMajor)
 	}
 	return major, true, nil
 }

@@ -72,6 +72,14 @@ func TestReplacementSentinelHelpers(t *testing.T) {
 	got, err = GoReplacementSentinel("example.com/lib/v2")
 	require.NoError(t, err)
 	assert.Equal(t, "v2.0.0-unobin-replaced", got)
+
+	got, err = GoReplacementSentinel("gopkg.in/yaml.v3")
+	require.NoError(t, err)
+	assert.Equal(t, "v3.0.0-unobin-replaced", got)
+
+	got, err = GoReplacementSentinel("example.com/lib/v02")
+	require.NoError(t, err)
+	assert.Equal(t, "v0.0.0-unobin-replaced", got)
 }
 
 func TestEncodeProjectLockRejectsReplacementSentinel(t *testing.T) {
