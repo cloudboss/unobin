@@ -370,3 +370,27 @@ func TestImportAnalysisResolvesSelectedConfigurationModule(t *testing.T) {
 		})
 	}
 }
+
+func TestImportPreflightDeferredMatchesRelativeSourcePath(t *testing.T) {
+	dir := t.TempDir()
+	pkgDir := filepath.Join(dir, "pkg")
+	require.NoError(t, os.MkdirAll(pkgDir, 0o755))
+	orig, err := os.Getwd()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = os.Chdir(orig) })
+	require.NoError(t, os.Chdir(dir))
+
+	absPkg, err := filepath.Abs("pkg")
+	require.NoError(t, err)
+	ref := &resolve.RemoteImport{URL: "example.com/pkg", Version: "v1.0.0"}
+	p := &importPreflight{
+		sources: map[resolve.RemoteImport]*resolve.Source{
+			*ref: {Path: "pkg", FS: os.DirFS("pkg")},
+		},
+		deferred: map[string]bool{absPkg: true},
+	}
+
+	got, err := p.ResolveFrom(ref, nil)
+	require.NoError(t, err)
+	require.Empty(t, got.Path, "deferred relative source path should resolve to opaque source")
+}

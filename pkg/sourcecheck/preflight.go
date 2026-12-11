@@ -182,13 +182,24 @@ func (p *importPreflight) Resolve(ref resolve.ImportRef) (*resolve.Source, error
 	return p.ResolveFrom(ref, nil)
 }
 
+func (p *importPreflight) isDeferred(path string) bool {
+	if path == "" || len(p.deferred) == 0 {
+		return false
+	}
+	if p.deferred[path] {
+		return true
+	}
+	abs, err := filepath.Abs(path)
+	return err == nil && p.deferred[abs]
+}
+
 func (p *importPreflight) ResolveFrom(
 	ref resolve.ImportRef, parent *resolve.Source,
 ) (*resolve.Source, error) {
 	remote, isRemote := ref.(*resolve.RemoteImport)
 	if isRemote {
 		if source, found := p.sources[*remote]; found {
-			if source != nil && p.deferred[source.Path] {
+			if source != nil && p.isDeferred(source.Path) {
 				return opaqueSource(), nil
 			}
 			return source, nil
@@ -209,7 +220,7 @@ func (p *importPreflight) ResolveFrom(
 		}
 		p.imports[importPath] = preflightSource{ref: remote, source: source}
 	}
-	if source != nil && p.deferred[source.Path] {
+	if source != nil && p.isDeferred(source.Path) {
 		return opaqueSource(), nil
 	}
 	return source, nil
