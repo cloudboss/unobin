@@ -160,13 +160,15 @@ func (e *Executor) compositeEntryMovePrefixes(
 		if !ent.Composite {
 			continue
 		}
-		if declarationAddress(ent.Address) != n.Address || !sameBinding(ent.Binding, binding) {
+		if declarationAddress(ent.Address) != n.Address ||
+			!sameBindingTarget(ent.Binding, binding) {
 			continue
 		}
 		add(compositeEntryMovePrefix{from: ent.Address, to: ent.Address})
 	}
 	for _, sc := range prior.Scopes {
-		if declarationAddress(sc.Address) != n.Address || !sameBinding(sc.Binding, binding) {
+		if declarationAddress(sc.Address) != n.Address ||
+			!sameBindingTarget(sc.Binding, binding) {
 			continue
 		}
 		add(compositeEntryMovePrefix{from: sc.Address, to: sc.Address})
@@ -213,16 +215,26 @@ func priorCompositeEntryHasBinding(
 		if !ent.Composite {
 			continue
 		}
-		if ent.Address == address && sameBinding(ent.Binding, binding) {
+		if ent.Address == address && sameBindingTarget(ent.Binding, binding) {
 			return true
 		}
 	}
 	for _, sc := range prior.Scopes {
-		if sc.Address == address && sameBinding(sc.Binding, binding) {
+		if sc.Address == address && sameBindingTarget(sc.Binding, binding) {
 			return true
 		}
 	}
 	return false
+}
+
+func sameBindingTarget(a, b *state.Binding) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	if a.LibraryPath != "" && b.LibraryPath != "" {
+		return a.LibraryPath == b.LibraryPath && a.Export == b.Export
+	}
+	return sameBinding(a, b)
 }
 
 func prefixedEntryRef(prefix string, ref EntryRef) EntryRef {

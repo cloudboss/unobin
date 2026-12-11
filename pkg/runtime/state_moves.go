@@ -90,9 +90,7 @@ func ApplyEntryMoves(
 		if !move.Prefix {
 			continue
 		}
-		if stateRefs[move.From.String()] != nil || hasMatchingScope(snap, move.From.Address) {
-			prefixMoves[move.From.Address] = move.To.Address
-		}
+		prefixMoves[move.From.Address] = move.To.Address
 	}
 	scopeChanges := scopeMoveChanges(snap, prefixMoves)
 	if len(changes) == 0 && len(scopeChanges) == 0 {
@@ -463,21 +461,26 @@ func rewriteMovedAddress(
 	if exact, ok := exactMoves[address]; ok {
 		return exact
 	}
-	bestFrom := ""
-	bestTo := ""
-	for from, to := range prefixMoves {
-		if !entryMoveHasAddressPrefix(address, from) {
-			continue
+	cur := address
+	used := map[string]bool{}
+	for {
+		bestFrom := ""
+		bestTo := ""
+		for from, to := range prefixMoves {
+			if used[from] || !entryMoveHasAddressPrefix(cur, from) {
+				continue
+			}
+			if len(from) > len(bestFrom) {
+				bestFrom = from
+				bestTo = to
+			}
 		}
-		if len(from) > len(bestFrom) {
-			bestFrom = from
-			bestTo = to
+		if bestFrom == "" {
+			return cur
 		}
+		used[bestFrom] = true
+		cur = bestTo + cur[len(bestFrom):]
 	}
-	if bestFrom == "" {
-		return address
-	}
-	return bestTo + address[len(bestFrom):]
 }
 
 func checkEntryMoveConflicts(snap *state.Snapshot, changes map[int]EntryRef) error {
