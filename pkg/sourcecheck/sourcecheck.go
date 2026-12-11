@@ -158,9 +158,9 @@ func (r noFetchResolver) Resolve(ref resolve.ImportRef) (*resolve.Source, error)
 		if found {
 			return source, nil
 		}
-		if _, remote := ref.(*resolve.RemoteImport); remote {
-			return opaqueSource(), nil
-		}
+	}
+	if _, remote := ref.(*resolve.RemoteImport); remote {
+		return opaqueSource(), nil
 	}
 	return r.wrapped.Resolve(ref)
 }

@@ -373,3 +373,21 @@ func TestOpaqueSourceFS(t *testing.T) {
 	require.NoError(t, fstest.TestFS(src.FS, "library.go"))
 	require.Equal(t, resolve.SourceGoLibrary, resolve.ClassifySource(src).Kind)
 }
+
+type fetchOnlyResolver struct {
+	called bool
+}
+
+func (r *fetchOnlyResolver) Resolve(resolve.ImportRef) (*resolve.Source, error) {
+	r.called = true
+	return nil, errors.New("unexpected network fetch")
+}
+
+func TestNoFetchResolverSkipsPlainResolverForRemotes(t *testing.T) {
+	plain := &fetchOnlyResolver{}
+	r := noFetchResolver{wrapped: plain}
+	src, err := r.Resolve(&resolve.RemoteImport{URL: "example.com/lib", Version: "v1.0.0"})
+	require.NoError(t, err)
+	require.False(t, plain.called)
+	require.Equal(t, resolve.SourceGoLibrary, resolve.ClassifySource(src).Kind)
+}
