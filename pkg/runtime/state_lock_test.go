@@ -86,3 +86,9 @@ func runtimeErrorString(err error) string {
 	}
 	return err.Error()
 }
+
+func TestStateUnlockErrorUnwrap(t *testing.T) {
+	cause := errors.New("lock gone")
+	err := &StateUnlockError{Cause: cause}
+	require.ErrorIs(t, err, cause)
+}

@@ -16,6 +16,10 @@ func (e *StateUnlockError) Error() string {
 	return "release lock: " + e.Cause.Error()
 }
 
+func (e *StateUnlockError) Unwrap() error {
+	return e.Cause
+}
+
 func AcquireStateLock(
 	ctx context.Context,
 	store state.Backend,
