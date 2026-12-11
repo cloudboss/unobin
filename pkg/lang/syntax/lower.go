@@ -702,8 +702,20 @@ func trimTypeSource(src []byte) []byte {
 func stripTrailingComments(src []byte) []byte {
 	var out []byte
 	inStr := false
+	inTriple := false
 	for i := 0; i < len(src); i++ {
 		c := src[i]
+		if inTriple {
+			if c == '\'' && i+2 < len(src) && src[i+1] == '\'' && src[i+2] == '\'' &&
+				(i+3 >= len(src) || src[i+3] != '\'') {
+				out = append(out, '\'', '\'', '\'')
+				inTriple = false
+				i += 2
+				continue
+			}
+			out = append(out, c)
+			continue
+		}
 		if inStr {
 			out = append(out, c)
 			if c == '\\' && i+1 < len(src) {
@@ -715,6 +727,12 @@ func stripTrailingComments(src []byte) []byte {
 			continue
 		}
 		if c == '\'' {
+			if i+2 < len(src) && src[i+1] == '\'' && src[i+2] == '\'' {
+				out = append(out, '\'', '\'', '\'')
+				inTriple = true
+				i += 2
+				continue
+			}
 			inStr = true
 			out = append(out, c)
 			continue

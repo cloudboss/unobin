@@ -24,4 +24,7 @@ func TestTrimTypeSourceHandlesTrailingCommaAndComment(t *testing.T) {
 	libTyp, err := parse.ParseTypeAt("test.ub", gotHashInStr, start)
 	require.NoError(t, err)
 	assert.NotNil(t, libTyp)
+
+	gotTriple := stripTrailingComments([]byte("'''it's # kept''' # stripped\n"))
+	assert.Equal(t, "'''it's # kept''' \n", string(gotTriple))
 }
