@@ -190,9 +190,9 @@ func (e *Executor) applyStep(
 		defer cancel()
 	}
 	if step.Decision == DecisionDestroy {
-		// Resources need their Delete called; action and library-call
-		// records have no external lifecycle, so they are just removed.
-		if step.Kind == NodeResource && !step.Composite {
+		// Resources need their Delete called unless already absent; action
+		// and composite entries have no external lifecycle.
+		if step.Kind == NodeResource && !step.Composite && !step.AlreadyGone {
 			return e.applyDestroy(ctx, rs, step)
 		}
 		return e.removeRecord(rs, step)

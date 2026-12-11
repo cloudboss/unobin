@@ -997,8 +997,11 @@ func TestDestroySkipsDeleteForAlreadyGoneResource(t *testing.T) {
 	require.NoError(t, err)
 	pf, err := DecodePlan(encoded)
 	require.NoError(t, err)
+	atomic.StoreInt64(&c.reads, 0)
 	_, err = destroyer.ApplyPlan(context.Background(), pf)
 	require.NoError(t, err)
+	require.Equal(t, int64(0), atomic.LoadInt64(&c.reads),
+		"an already-gone resource is dropped from state without a read")
 	require.Equal(t, int64(0), atomic.LoadInt64(&c.deletes),
 		"an already-gone resource is dropped from state without a delete")
 	requireEmptyState(t, store)
