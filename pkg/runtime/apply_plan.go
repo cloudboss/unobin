@@ -500,13 +500,6 @@ func (e *Executor) applyResource(
 		}
 	case DecisionReplace:
 		deleteRT := rt
-		deleteReceiver, err := newReceiverGuarded(rt)
-		if err != nil {
-			return diagnostic.Context("replace: construct prior", err)
-		}
-		if err := e.decodeInputs(deleteReceiver, step.PriorInputs); err != nil {
-			return diagnostic.Context("replace: decode prior", err)
-		}
 		deleteCfg := cfg
 		deleteAlias := prep.node.Alias
 		if step.PriorBinding != nil && !sameBinding(step.PriorBinding, bindingForNode(prep.node)) {
@@ -516,20 +509,20 @@ func (e *Executor) applyResource(
 			if err != nil {
 				return err
 			}
-			deleteRT = priorRT
-			deleteReceiver, err = newReceiverGuarded(priorRT)
-			if err != nil {
-				return diagnostic.Context("replace: construct prior", err)
-			}
-			if err := e.decodeInputs(deleteReceiver, step.PriorInputs); err != nil {
-				return diagnostic.Context("replace: decode prior", err)
-			}
 			priorCfg, err := e.configForStateAddress(rs, step.Address, priorAlias)
 			if err != nil {
 				return err
 			}
+			deleteRT = priorRT
 			deleteCfg = priorCfg
 			deleteAlias = priorAlias
+		}
+		deleteReceiver, err := newReceiverGuarded(deleteRT)
+		if err != nil {
+			return diagnostic.Context("replace: construct prior", err)
+		}
+		if err := e.decodeInputs(deleteReceiver, step.PriorInputs); err != nil {
+			return diagnostic.Context("replace: decode prior", err)
 		}
 		prior := resourcePrior{
 			Inputs:        step.PriorInputs,
