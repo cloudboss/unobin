@@ -86,6 +86,9 @@ func apply(
 		if err := os.WriteFile(update.staged, update.content, update.mode); err != nil {
 			return nil, err
 		}
+		if err := os.Chmod(update.staged, update.mode); err != nil {
+			return nil, err
+		}
 	}
 	for _, path := range slices.Sorted(maps.Keys(batch.before)) {
 		before := batch.before[path]
@@ -422,7 +425,28 @@ func publishBatch(dir, stage string, updates []update, rename func(string, strin
 			change.installed = true
 		}
 	}
+	for _, change := range updates {
+		if !change.remove {
+			continue
+		}
+		pruneEmptyParents(dir, filepath.Dir(filepath.Join(dir, filepath.FromSlash(change.path))))
+	}
 	return nil
+}
+
+func pruneEmptyParents(root, dir string) {
+	cleanRoot := filepath.Clean(root)
+	cur := filepath.Clean(dir)
+	for cur != cleanRoot && cur != "." && cur != string(filepath.Separator) {
+		rel, err := filepath.Rel(cleanRoot, cur)
+		if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return
+		}
+		if err := os.Remove(cur); err != nil {
+			return
+		}
+		cur = filepath.Dir(cur)
+	}
 }
 
 type recoveryError struct {
