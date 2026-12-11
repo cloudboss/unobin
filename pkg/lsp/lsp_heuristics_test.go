@@ -42,3 +42,16 @@ func TestCompletionSkipsCommentsAndIncludesDescription(t *testing.T) {
 	assert.True(t, offsetInCommentOrString(commentLine, len(commentLine)-1))
 	assert.True(t, offsetInCommentOrString(commentLine, len(commentLine)))
 }
+
+func TestTokenAtOffsetHandlesNestedBracesAndStringsInInterpolation(t *testing.T) {
+	nested := "$'{{ {a: {b: 1}} }} {{ input.name }}'"
+	assert.Equal(t, "input.name",
+		tokenAtOffset(nested, strings.Index(nested, "input")).text)
+
+	tripleWithBraces := "$'''{{ '}}' }} {{ input.name }}'''"
+	assert.Equal(t, "input.name",
+		tokenAtOffset(tripleWithBraces, strings.Index(tripleWithBraces, "input")).text)
+
+	innerString := "$'''{{ 'input.fake' }}'''"
+	assert.Empty(t, tokenAtOffset(innerString, strings.Index(innerString, "input")).text)
+}

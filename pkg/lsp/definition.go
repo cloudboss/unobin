@@ -60,7 +60,7 @@ func definitionForText(
 	if tok.text == "" {
 		return []protocol.Location{}, nil
 	}
-	locations, err := definitionForToken(path, text, tok.text, decls, projects)
+	locations, err := definitionForToken(path, text, offset, tok.text, decls, projects)
 	if err != nil {
 		return nil, protocol.InternalError(err)
 	}
@@ -365,6 +365,7 @@ func libraryConfigInputDefinition(
 func definitionForToken(
 	path string,
 	text string,
+	offset int,
 	token string,
 	decls definitionDecls,
 	projects *ProjectCache,
@@ -398,7 +399,7 @@ func definitionForToken(
 		return nodeReferenceDefinition(path, text, parts, syntax.NodeAction, decls, projects)
 	default:
 		if len(parts) == 2 {
-			locations, err := selectorDefinition(path, parts[0], parts[1], decls, projects)
+			locations, err := selectorDefinition(path, offset, parts[0], parts[1], decls, projects)
 			if err != nil || len(locations) > 0 {
 				return locations, err
 			}
@@ -444,6 +445,7 @@ func nodeReferenceDefinition(
 
 func selectorDefinition(
 	path string,
+	offset int,
 	alias string,
 	export string,
 	decls definitionDecls,
@@ -454,6 +456,21 @@ func selectorDefinition(
 		syntax.NodeDataSource,
 		syntax.NodeAction,
 	}
+	resolveNode := func(node syntax.NodeDecl) ([]protocol.Location, bool, error) {
+		if locations, found, err := goNodeSelectorDefinition(
+			path, node, decls, projects,
+		); found || err != nil {
+			return locations, found, err
+		}
+		target, ok, err := compositeTarget(path, node, "", decls, projects)
+		if err != nil {
+			return nil, false, err
+		}
+		if ok {
+			return locationsForTargets(target), true, nil
+		}
+		return nil, false, nil
+	}
 	for _, kind := range kinds {
 		byName := decls.nodes[kind]
 		for _, name := range slices.Sorted(maps.Keys(byName)) {
@@ -461,17 +478,27 @@ func selectorDefinition(
 			if node.Selector.Alias.Name != alias || node.Selector.Export.Name != export {
 				continue
 			}
-			if locations, found, err := goNodeSelectorDefinition(
-				path, node, decls, projects,
-			); found || err != nil {
+			if !spanContainsOffset(node.Selector.S, offset) &&
+				!spanContainsOffset(node.Selector.Alias.S, offset) &&
+				!spanContainsOffset(node.Selector.Export.S, offset) {
+				continue
+			}
+			locations, found, err := resolveNode(node)
+			if found || err != nil {
 				return locations, err
 			}
-			target, ok, err := compositeTarget(path, node, "", decls, projects)
-			if err != nil {
-				return nil, err
+		}
+	}
+	for _, kind := range kinds {
+		byName := decls.nodes[kind]
+		for _, name := range slices.Sorted(maps.Keys(byName)) {
+			node := byName[name]
+			if node.Selector.Alias.Name != alias || node.Selector.Export.Name != export {
+				continue
 			}
-			if ok {
-				return locationsForTargets(target), nil
+			locations, found, err := resolveNode(node)
+			if found || err != nil {
+				return locations, err
 			}
 		}
 	}
@@ -1164,13 +1191,18 @@ func scanSingleStringForOffset(text string, i, offset int, interp bool) (bool, i
 			continue
 		}
 		if interp && i+1 < len(text) && text[i] == '{' && text[i+1] == '{' {
-			slotEnd := strings.Index(text[i+2:], "}}")
-			if slotEnd < 0 {
-				return offset < i+2, -1
+			closePos := findInterpolationSlotEnd(text, i+2)
+			if closePos < 0 {
+				if offset < i+2 {
+					return true, -1
+				}
+				return offsetInCommentOrString(text[i+2:], offset-(i+2)), -1
 			}
-			closePos := i + 2 + slotEnd
 			if offset < closePos {
-				return offset < i+2, -1
+				if offset < i+2 {
+					return true, -1
+				}
+				return offsetInCommentOrString(text[i+2:closePos], offset-(i+2)), -1
 			}
 			i = closePos + 2
 			continue
@@ -1203,13 +1235,18 @@ func scanTripleStringForOffset(text string, i, offset int, interp bool) (bool, i
 			continue
 		}
 		if interp && i+1 < len(text) && text[i] == '{' && text[i+1] == '{' {
-			slotEnd := strings.Index(text[i+2:], "}}")
-			if slotEnd < 0 {
-				return offset < i+2, -1
+			closePos := findInterpolationSlotEnd(text, i+2)
+			if closePos < 0 {
+				if offset < i+2 {
+					return true, -1
+				}
+				return offsetInCommentOrString(text[i+2:], offset-(i+2)), -1
 			}
-			closePos := i + 2 + slotEnd
 			if offset < closePos {
-				return offset < i+2, -1
+				if offset < i+2 {
+					return true, -1
+				}
+				return offsetInCommentOrString(text[i+2:closePos], offset-(i+2)), -1
 			}
 			i = closePos + 2
 			continue
@@ -1223,4 +1260,49 @@ func scanTripleStringForOffset(text string, i, offset int, interp bool) (bool, i
 		i++
 	}
 	return true, -1
+}
+
+func findInterpolationSlotEnd(text string, start int) int {
+	braceDepth := 0
+	for i := start; i < len(text); {
+		switch {
+		case text[i] == '#':
+			for i < len(text) && text[i] != '\n' {
+				i++
+			}
+		case strings.HasPrefix(text[i:], "'''"):
+			end := strings.Index(text[i+3:], "'''")
+			if end < 0 {
+				return -1
+			}
+			i = i + 3 + end + 3
+		case text[i] == '\'':
+			i++
+			for i < len(text) {
+				if text[i] == '\\' {
+					i += 2
+					continue
+				}
+				if text[i] == '\'' || text[i] == '\n' {
+					i++
+					break
+				}
+				i++
+			}
+		case text[i] == '{':
+			braceDepth++
+			i++
+		case text[i] == '}':
+			if braceDepth == 0 && i+1 < len(text) && text[i+1] == '}' {
+				return i
+			}
+			if braceDepth > 0 {
+				braceDepth--
+			}
+			i++
+		default:
+			i++
+		}
+	}
+	return -1
 }
