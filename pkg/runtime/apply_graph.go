@@ -65,12 +65,8 @@ func buildStepGraph(pf *PlanFile, dag *DAG) *stepGraph {
 	return g
 }
 
-// addDestroyEdges reverses the dependency edges between destroy steps
-// so a resource is deleted before the resources it depended on. A
-// step's recorded DependsOn names the entries it was created after; for
-// destroy that order flips, so each dependency that is also being
-// destroyed waits for the dependent to finish. Dependencies that are
-// not being destroyed in this plan add no edge.
+// The current DAG omits references that updates are about to remove.
+// Reverse the old edges so each deletion waits for those updates too.
 func addDestroyEdges(g *stepGraph, steps []PlanStep) {
 	destroying := make(map[string]bool, len(steps))
 	for i := range steps {
@@ -80,9 +76,6 @@ func addDestroyEdges(g *stepGraph, steps []PlanStep) {
 	}
 	for i := range steps {
 		s := &steps[i]
-		if s.Decision != DecisionDestroy {
-			continue
-		}
 		for _, dep := range s.DependsOn {
 			if !destroying[dep] {
 				continue
@@ -141,7 +134,7 @@ func buildIndexedStepGraph(
 			narrow := stepPairs[depDeclaration] && len(instance.keys) == 1
 			candidates := instances.candidates(depDeclaration, instance.keys, narrow)
 			for dep := candidates.next(); dep != nil; dep = candidates.next() {
-				if dep.Address == instance.Address {
+				if dep.Address == instance.Address || destroying[dep.Address] {
 					continue
 				}
 				if !keyPathsAgree(instance.keys, dep.keys) {

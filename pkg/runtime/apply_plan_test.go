@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -92,8 +93,9 @@ func applyPlanFixture(t testing.TB, name string) string {
 // deleteOrder records the order resources were deleted in, so a test
 // can confirm destroys ran in reverse dependency order.
 type deleteOrder struct {
-	mu    sync.Mutex
-	order []string
+	mu     sync.Mutex
+	order  []string
+	update func(string) error
 }
 
 type orderResource struct {
@@ -121,6 +123,11 @@ func (r *orderResource) Read(
 func (r *orderResource) Update(
 	_ context.Context, _ any, prior Prior[orderResource, *orderResourceOutput, any],
 ) (*orderResourceOutput, error) {
+	if r.rec != nil && r.rec.update != nil {
+		if err := r.rec.update(r.Name); err != nil {
+			return nil, err
+		}
+	}
 	return prior.Outputs, nil
 }
 
@@ -477,6 +484,97 @@ func TestResourceAliasChangeMissingPriorBindingExplainsRecovery(t *testing.T) {
 	_, err := exec.Plan(context.Background())
 	require.Error(t, err)
 	require.ErrorContains(t, err, `library "old" is not imported`)
+}
+
+func TestDeleteWaitsForSuccessfulDetach(t *testing.T) {
+	start := applyPlanFixture(t, "destroy-deletes-dependents-first")
+	ubtest.Run(t, "testdata/ub/detach", func(_ string, src []byte) (string, []string) {
+		var got strings.Builder
+		for _, workers := range []int{1, 2} {
+			rec := &deleteOrder{}
+			libs := orderModules(rec)
+			store := newStateStore(t)
+			info := state.FactoryInfo{Name: "test-stack"}
+			applyOnce(t, planTestExecutor(t, start, libs, store, info))
+			before, err := store.Current()
+			require.NoError(t, err)
+			require.Equal(t, []string{"resource.a"}, before.Find("resource.b").DependsOn)
+			exec := planTestExecutor(t, string(src), libs, store, info)
+			exec.Parallelism = workers
+			for _, fail := range []bool{true, false} {
+				rec.order = nil
+				rec.update = func(name string) error {
+					rec.mu.Lock()
+					defer rec.mu.Unlock()
+					rec.order = append(rec.order, "update "+name)
+					if fail {
+						return errors.New("still attached")
+					}
+					return nil
+				}
+				plan, err := exec.Plan(t.Context())
+				require.NoError(t, err)
+				bStep := findStep(t, plan, "resource.b")
+				encoded, err := EncodePlan(plan)
+				require.NoError(t, err)
+				saved, err := DecodePlan(encoded)
+				require.NoError(t, err)
+				for _, node := range PlanGraph(saved, exec.DAG) {
+					if node.Address == "resource.a" {
+						fmt.Fprintln(&got, "waits for", node.DependsOn)
+					}
+				}
+				if fail {
+					bStep.DependsOn = nil
+					_, err = planAndApplyExisting(exec, plan)
+					fmt.Fprintln(&got, "incomplete", err, rec.order)
+					bStep.DependsOn = []string{"resource.a"}
+				}
+				slices.Reverse(plan.Steps)
+				_, applyErr := planAndApplyExisting(exec, plan)
+				after, err := store.Current()
+				require.NoError(t, err)
+				b := after.Find("resource.b")
+				require.NotNil(t, b)
+				fmt.Fprintln(&got, workers, rec.order, applyErr)
+				fmt.Fprintln(&got, "retained a", after.Find("resource.a") != nil,
+					"b", b.Inputs, b.DependsOn)
+			}
+		}
+		return got.String(), nil
+	})
+}
+
+func TestDetachThroughPriorDependencies(t *testing.T) {
+	const old = "resource.item['old']"
+	const keep = "resource.item['keep']"
+	const use = "resource.use"
+	steps := []PlanStep{
+		destroyStep(old),
+		{Address: keep, Kind: NodeResource, Decision: DecisionNoOp},
+		{Address: use, Kind: NodeResource, Decision: DecisionReplace},
+	}
+	dag := newDAG(map[string][]string{"resource.item": nil, use: {"resource.item"}})
+	prior := &state.Snapshot{Entries: []*state.Entry{
+		{Address: old, Category: "resource"},
+		{Address: keep, Category: "resource"},
+		{Address: "action.link", Category: "action", DependsOn: []string{old}},
+		{Address: use, Category: "resource", DependsOn: []string{"action.link", keep}},
+	}}
+	steps[2].DependsOn = deletionOrder(prior, map[string]bool{old: true})[use]
+	g := buildStepGraph(&PlanFile{Steps: steps}, dag)
+	persisted := persistedDependsOn(g, steps)
+	var got strings.Builder
+	fmt.Fprintln(&got, g.indegree)
+	fmt.Fprintln(&got, g.dependents)
+	fmt.Fprintln(&got, persisted)
+
+	prior.Entries[2].DependsOn = []string{keep, old}
+	prior.Entries[1].DependsOn = []string{old}
+	prior.Entries[3].DependsOn = []string{"action.link", keep, old}
+	both := map[string]bool{old: true, keep: true}
+	fmt.Fprintln(&got, deletionOrder(prior, both))
+	require.Equal(t, ubtest.ReadFixture(t, "testdata/detach-order.txt"), got.String())
 }
 
 func TestDestroyDeletesDependentsFirst(t *testing.T) {

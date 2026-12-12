@@ -1,0 +1,14 @@
+waits for [resource.b]
+incomplete resource.b has incomplete deletion order; plan again []
+1 [update b] resource.b: still attached
+retained a true b map[dep:id-a name:b] [resource.a]
+waits for [resource.b]
+1 [update b a] <nil>
+retained a false b map[dep: name:b] []
+waits for [resource.b]
+incomplete resource.b has incomplete deletion order; plan again []
+2 [update b] resource.b: still attached
+retained a true b map[dep:id-a name:b] [resource.a]
+waits for [resource.b]
+2 [update b a] <nil>
+retained a false b map[dep: name:b] []

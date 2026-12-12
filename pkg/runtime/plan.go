@@ -209,9 +209,8 @@ type PlanStep struct {
 	// ExpectedStableID identifies the provider object observed during planning.
 	ExpectedStableID *string `json:"expected-stable-id,omitempty"`
 
-	// DependsOn carries a destroy step's recorded dependencies from
-	// prior state. Apply reverses these edges so a resource is deleted
-	// before the resources it depended on.
+	// A deletion must wait for prior dependents to finish updating
+	// or deleting, even when the source no longer has the reference.
 	DependsOn []string `json:"depends-on,omitempty"`
 
 	// AlreadyGone marks a destroy step whose resource was already
@@ -443,7 +442,6 @@ func (e *Executor) Plan(ctx context.Context) (*Plan, error) {
 				PriorInputs:        prior.Inputs,
 				PriorOutputs:       prior.Outputs,
 				PriorConfiguration: prior.Configuration.Clone(),
-				DependsOn:          prior.DependsOn,
 				SensitiveInputs:    prior.SensitiveInputs,
 				SensitiveOutputs:   prior.SensitiveOutputs,
 			}
@@ -451,11 +449,11 @@ func (e *Executor) Plan(ctx context.Context) (*Plan, error) {
 			destroySet[step.Address] = true
 		}
 		if len(destroySteps) > 0 {
-			priorDeps := buildPriorDependencyMap(rs.prior)
-			for _, step := range destroySteps {
-				step.DependsOn = collapseDependsOn(step.Address, priorDeps, destroySet)
-			}
+			order := deletionOrder(rs.prior, destroySet)
 			plan.Steps = append(plan.Steps, destroySteps...)
+			for _, step := range plan.Steps {
+				step.DependsOn = order[step.Address]
+			}
 		}
 	}
 	if !e.Destroy {

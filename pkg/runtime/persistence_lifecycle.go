@@ -29,6 +29,49 @@ func buildPriorDependencyMap(snap *state.Snapshot) map[string][]string {
 	return deps
 }
 
+func deletionOrder(prior *state.Snapshot, destroying map[string]bool) map[string][]string {
+	if prior == nil || len(destroying) == 0 {
+		return nil
+	}
+	consumers := make(map[string][]string, len(prior.Entries))
+	for addr, deps := range buildPriorDependencyMap(prior) {
+		for _, dep := range deps {
+			consumers[dep] = append(consumers[dep], addr)
+		}
+	}
+	resources := make(map[string]bool, len(prior.Entries))
+	for _, entry := range prior.Entries {
+		if !entry.Composite && entry.Category == string(NodeResource) {
+			resources[entry.Address] = true
+		}
+	}
+
+	// Start from each removal so a long chain of retained resources
+	// needs only one walk per removed dependency.
+	order := map[string][]string{}
+	seen := map[string]string{}
+	var stack []string
+	for _, target := range slices.Sorted(maps.Keys(destroying)) {
+		seen[target] = target
+		stack = append(stack, consumers[target]...)
+		for len(stack) > 0 {
+			addr := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			if seen[addr] == target {
+				continue
+			}
+			seen[addr] = target
+			if destroying[addr] || resources[addr] {
+				order[addr] = append(order[addr], target)
+			}
+			if !destroying[addr] {
+				stack = append(stack, consumers[addr]...)
+			}
+		}
+	}
+	return order
+}
+
 func collapseDependsOn(
 	addr string, priorDeps map[string][]string, kept map[string]bool,
 ) []string {

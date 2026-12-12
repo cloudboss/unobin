@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/cloudboss/unobin/internal/jsonvalue"
@@ -50,6 +51,7 @@ type FactoryRef struct {
 
 func (pf *PlanFile) validateResourceSteps(prior *state.Snapshot) error {
 	steps := make(map[string]*PlanStep, len(pf.Steps))
+	destroying := map[string]bool{}
 	for i := range pf.Steps {
 		step := &pf.Steps[i]
 		if err := validatePlanStepProjections(step); err != nil {
@@ -59,10 +61,14 @@ func (pf *PlanFile) validateResourceSteps(prior *state.Snapshot) error {
 			return fmt.Errorf("duplicate plan step for %q", step.Address)
 		}
 		steps[step.Address] = step
+		if step.Decision == DecisionDestroy {
+			destroying[step.Address] = true
+		}
 	}
 	if prior == nil {
 		return nil
 	}
+	order := deletionOrder(prior, destroying)
 	for _, entry := range prior.Entries {
 		if entry.Composite || entry.Category != string(NodeResource) {
 			continue
@@ -70,6 +76,9 @@ func (pf *PlanFile) validateResourceSteps(prior *state.Snapshot) error {
 		step := steps[entry.Address]
 		if step == nil || step.Kind != NodeResource || step.Composite || step.Nonpersistent {
 			return fmt.Errorf("missing resource step for %q", entry.Address)
+		}
+		if !slices.Equal(step.DependsOn, order[step.Address]) {
+			return fmt.Errorf("%s has incomplete deletion order; plan again", entry.Address)
 		}
 		binding := entry.Binding
 		if step.PriorBinding != nil && !sameBinding(step.PriorBinding, binding) {

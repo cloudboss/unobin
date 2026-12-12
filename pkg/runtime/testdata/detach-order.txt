@@ -1,0 +1,4 @@
+map[resource.item['keep']:0 resource.item['old']:1 resource.use:1]
+map[resource.item['keep']:[resource.use] resource.use:[resource.item['old']]]
+map[resource.use:[resource.item['keep']]]
+map[resource.item['keep']:[resource.item['old']] resource.use:[resource.item['keep'] resource.item['old']]]

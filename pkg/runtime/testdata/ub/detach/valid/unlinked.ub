@@ -1,0 +1,3 @@
+resources: {
+  b: core.thing { name: 'b', dep: '' }
+}
