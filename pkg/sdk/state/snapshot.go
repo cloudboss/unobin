@@ -61,7 +61,7 @@ type Entry struct {
 	TriggerHash string `json:"trigger-hash,omitempty"`
 
 	Inputs  map[string]any `json:"inputs,omitempty"`
-	Outputs map[string]any `json:"outputs,omitempty"`
+	Outputs map[string]any `json:"outputs,omitzero"`
 
 	// Configuration contains the durable projection of library settings reviewed
 	// for this resource. Public fields identify the managed target; temporary
@@ -80,7 +80,7 @@ type entryJSON struct {
 	SensitiveOutputs []string       `json:"sensitive-outputs,omitempty"`
 	TriggerHash      string         `json:"trigger-hash,omitempty"`
 	Inputs           map[string]any `json:"inputs,omitempty"`
-	Outputs          map[string]any `json:"outputs,omitempty"`
+	Outputs          map[string]any `json:"outputs,omitzero"`
 	Configuration    *Projection    `json:"configuration,omitempty"`
 	DependsOn        []string       `json:"depends-on,omitempty"`
 }

@@ -155,11 +155,9 @@ const (
 )
 
 // PlanStep records one node's planned action. For resources, Inputs is
-// the evaluated body. PriorOutputs is what state holds (nil for create
-// or destroy of a resource that is not found). ObservedOutputs is what
-// Resource.Read returned at plan time; it differs from PriorOutputs
-// when the resource has drifted out of band. For actions, TriggerHash
-// is the hash that determines whether to rerun or skip.
+// the evaluated body. PriorOutputs and ObservedOutputs distinguish a
+// missing observation (nil) from an observed object with no fields.
+// For actions, TriggerHash determines whether to rerun or skip.
 //
 // UnresolvedInputs names fields that depend on outputs unavailable until apply.
 // Each entry maps the field name to the source-side paths the body reads.
@@ -197,7 +195,7 @@ type PlanStep struct {
 	PriorTargetConfiguration *state.Projection `json:"prior-target-configuration,omitempty"`
 
 	PriorBinding    *state.Binding `json:"prior-binding,omitempty"`
-	PriorOutputs    map[string]any `json:"prior-outputs,omitempty"`
+	PriorOutputs    map[string]any `json:"prior-outputs,omitzero"`
 	ObservedOutputs map[string]any `json:"observed-outputs,omitzero"`
 	TriggerHash     string         `json:"trigger-hash,omitempty"`
 
@@ -259,7 +257,7 @@ type PlanStep struct {
 // the outputs in prior state. False for steps with no prior or no
 // observation (Create, Destroy, Gone).
 func (s *PlanStep) Drift() bool {
-	if len(s.PriorOutputs) == 0 || len(s.ObservedOutputs) == 0 {
+	if s.PriorOutputs == nil || s.ObservedOutputs == nil {
 		return false
 	}
 	return !sameInputs(s.PriorOutputs, s.ObservedOutputs)
@@ -270,7 +268,7 @@ func (s *PlanStep) Drift() bool {
 func (s *PlanStep) Gone() bool {
 	return s.Kind == NodeResource &&
 		s.Decision == DecisionCreate &&
-		len(s.PriorOutputs) > 0
+		s.PriorOutputs != nil
 }
 
 type PlannedEntryMove struct {

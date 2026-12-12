@@ -19,6 +19,7 @@ This changelog starts with v0.11.1. Earlier releases are listed in the [reposito
 
 ### Fixed
 
+- Detect resource drift when a successful read adds or removes every output field. Retain empty output objects in saved plans and snapshots.
 - Mask previous sensitive inputs and outputs in text plans when a field changes, disappears, or becomes public.
 - Check the old alias when a resource lookup through a new alias misses, even when its configuration becomes available only during apply.
 - Stop a deletion if the public library configuration differs from the destroy plan. Temporary credentials can still rotate.

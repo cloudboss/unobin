@@ -1,0 +1,7 @@
+lost update true false 1 1 [{"status":"active"},{"status":"active"},{},{"status":"active"}]
+gained update true false 1 1 [{},{},{"status":"active"},{}]
+unchanged no-op false false 1 0 [{},{},{},{}]
+missing create false true 2 0 [{},{},null,{}]
+omitted update true false 1 1 [null,{},{"status":"active"},{}]
+refresh map[status:active]
+deletes 1 []

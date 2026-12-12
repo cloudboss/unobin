@@ -109,6 +109,11 @@ func (e *Executor) planOneResource(
 			return nil, err
 		}
 	}
+	// Older snapshots omit empty output objects. The entry itself
+	// establishes that the resource had an observation.
+	if migrated.Outputs == nil {
+		migrated.Outputs = map[string]any{}
+	}
 	step.PriorOutputs = migrated.Outputs
 	step.PriorInputs = priorInputs
 	probe, err := newReceiverGuarded(rt)

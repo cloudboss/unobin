@@ -996,6 +996,136 @@ func TestPlanReplaceForReplaceFieldChange(t *testing.T) {
 	require.Equal(t, "alpha", one.PriorInputs["name"])
 }
 
+type observationOutput struct {
+	Fields map[string]any `ub:",remain"`
+}
+
+type observationResource struct {
+	Name  string
+	Size  int64
+	want  map[string]any
+	live  map[string]any
+	calls *resourceCounters
+}
+
+func (r *observationResource) Create(context.Context, any) (*observationOutput, error) {
+	r.calls.creates++
+	return &observationOutput{Fields: maps.Clone(r.want)}, nil
+}
+
+func (r *observationResource) Read(
+	_ context.Context, _ any, prior Prior[observationResource, *observationOutput, any],
+) (*observationOutput, error) {
+	if prior.Outputs == nil {
+		return nil, errors.New("missing prior outputs")
+	}
+	if r.live == nil {
+		return nil, ErrNotFound
+	}
+	return &observationOutput{Fields: maps.Clone(r.live)}, nil
+}
+
+func (r *observationResource) Update(
+	context.Context, any, Prior[observationResource, *observationOutput, any],
+) (*observationOutput, error) {
+	r.calls.updates++
+	return &observationOutput{Fields: maps.Clone(r.want)}, nil
+}
+
+func (r *observationResource) Delete(
+	_ context.Context, _ any, prior Prior[observationResource, *observationOutput, any],
+) error {
+	if prior.Outputs == nil {
+		return errors.New("missing prior outputs")
+	}
+	r.calls.deletes++
+	return nil
+}
+
+func TestResourceObservationTransitions(t *testing.T) {
+	active := map[string]any{"status": "active"}
+	empty := map[string]any{}
+	src := planFixture(t, "plan-update-reverts-drift")
+	var got strings.Builder
+	for _, tc := range []struct {
+		name string
+		want map[string]any
+		live map[string]any
+	}{
+		{"lost", active, empty},
+		{"gained", empty, active},
+		{"unchanged", empty, empty},
+		{"missing", empty, nil},
+		{"omitted", empty, active},
+	} {
+		var calls resourceCounters
+		libs := dataPlanModules(nil, nil)
+		libs["core"].Compatibility.RequiredAPI = "1.2"
+		libs["core"].Resources["thing"] = MakeResourceWith[
+			observationResource, *observationOutput, any,
+		](
+			testResourceDefinition[observationResource, *observationOutput, any](),
+			func() *observationResource {
+				return &observationResource{want: tc.want, live: tc.live, calls: &calls}
+			},
+		)
+		store := newStateStore(t)
+		info := state.FactoryInfo{Name: "test-stack"}
+		exec := planTestExecutor(t, src, libs, store, info)
+		applyOnce(t, exec)
+		before, err := store.Current()
+		require.NoError(t, err)
+		entry := before.Find("resource.one")
+		require.NotNil(t, entry)
+		var omitted string
+		if tc.name == "omitted" {
+			entry.Outputs = nil
+			omitted, err = store.Write(before)
+			require.NoError(t, err)
+			require.NoError(t, store.SetCurrent(omitted))
+		}
+
+		plan, err := exec.Plan(t.Context())
+		require.NoError(t, err)
+		step := findStep(t, plan, "resource.one")
+		encoded, err := EncodePlan(plan)
+		require.NoError(t, err)
+		saved, err := DecodePlan(encoded)
+		require.NoError(t, err)
+		restored := &saved.Steps[0]
+		require.Equal(t, step.PriorOutputs, restored.PriorOutputs)
+		require.Equal(t, step.ObservedOutputs, restored.ObservedOutputs)
+		require.Equal(t, step.Decision, restored.Decision)
+		require.Equal(t, step.Drift(), restored.Drift())
+		require.Equal(t, step.Gone(), restored.Gone())
+		_, err = exec.ApplyPlan(t.Context(), saved)
+		require.NoError(t, err)
+		after, err := store.Current()
+		require.NoError(t, err)
+		fields, err := json.Marshal([]map[string]any{
+			entry.Outputs, step.PriorOutputs, step.ObservedOutputs, after.Find("resource.one").Outputs,
+		})
+		require.NoError(t, err)
+		fmt.Fprintln(&got, tc.name, step.Decision, step.Drift(), step.Gone(),
+			calls.creates, calls.updates, string(fields))
+		if omitted != "" {
+			require.NoError(t, store.SetCurrent(omitted))
+			_, err = exec.Refresh(t.Context())
+			require.NoError(t, err)
+			refreshed, err := store.Current()
+			require.NoError(t, err)
+			fmt.Fprintln(&got, "refresh", refreshed.Find("resource.one").Outputs)
+			require.NoError(t, store.SetCurrent(omitted))
+			exec.Destroy = true
+			applyOnce(t, exec)
+			destroyed, err := store.Current()
+			require.NoError(t, err)
+			fmt.Fprintln(&got, "deletes", calls.deletes, destroyed.Entries)
+		}
+	}
+	require.Equal(t, ubtest.ReadFixture(t, "testdata/resource-observations.txt"), got.String())
+}
+
 func TestPlanUpdateRevertsDrift(t *testing.T) {
 	src := planFixture(t, "plan-update-reverts-drift")
 	var c resourceCounters
