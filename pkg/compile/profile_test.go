@@ -15,6 +15,7 @@ import (
 	"github.com/cloudboss/unobin/pkg/program"
 	"github.com/cloudboss/unobin/pkg/resolve"
 	"github.com/cloudboss/unobin/pkg/sdk/state"
+	"github.com/cloudboss/unobin/pkg/toolchain"
 )
 
 func TestUnknownBuildProfileDoesNotWriteOutput(t *testing.T) {
@@ -39,7 +40,7 @@ func TestBuildProfilesUseSelectedRegistries(t *testing.T) {
 	require.NoError(t, err)
 	options := Options{
 		FactoryPath: filepath.Join(root, "factory.ub"), StackName: "profile-check",
-		GoVersion: "1.26.2", Version: "v0.0.0", CLIVersion: "dev", Build: true,
+		GoVersion: toolchain.GoVersion, Version: "v0.0.0", CLIVersion: "dev", Build: true,
 		ReplaceUnobin: core, Stdout: io.Discard, Stderr: io.Discard,
 		NewResolver: func(project string) (resolve.Resolver, error) {
 			return resolve.NewLocalResolver(project), nil

@@ -32,7 +32,7 @@ unobin compile [flags]
 | --- | --- | --- |
 | `--build` | `false` | After writing the source, run `go build` in the output directory. |
 | `--format string` | `text` | Output format: text, json, unobin. |
-| `--go-version string` | `1.26` | Go toolchain version to declare in the generated go.mod. |
+| `--go-version string` | `1.27` | Go toolchain version to declare in the generated go.mod. |
 | `--library-path string` |  | Library path identity to embed in the binary. The operator's stack file asserts the same value under factory.pin.library-path and plan, refresh, and validate refuse on mismatch. |
 | `--name string` |  | Stack name. Defaults to the parent directory's basename. |
 | `-o, --out string` |  | Directory to write main.go and go.mod into, or `-` to print main.go to stdout. |

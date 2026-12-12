@@ -15,6 +15,7 @@ import (
 	"github.com/cloudboss/unobin/pkg/filechange"
 	"github.com/cloudboss/unobin/pkg/golibrary"
 	"github.com/cloudboss/unobin/pkg/libraryapi"
+	"github.com/cloudboss/unobin/pkg/toolchain"
 )
 
 func TestCheckSelectedLibraryModules(t *testing.T) {
@@ -148,7 +149,7 @@ func TestVerifySelectedLibrariesReadsActualGoModules(t *testing.T) {
 	main := t.TempDir()
 	library := t.TempDir()
 	require.NoError(t, os.CopyFS(library, os.DirFS("../deps/testdata/go/compatibility")))
-	mod := "module example.com/factory\n\ngo 1.26.2\n\n" +
+	mod := "module example.com/factory\n\ngo " + toolchain.GoVersion + "\n\n" +
 		"require example.com/lib v0.1.0\nreplace example.com/lib => " + library + "\n"
 	require.NoError(t, os.WriteFile(filepath.Join(main, "go.mod"), []byte(mod), 0o644))
 	modules, err := readSelectedLibraryModules(goBin, main)
@@ -191,7 +192,7 @@ func TestGoBuildRejectsChangedMetadataAfterTidy(t *testing.T) {
 			Dir: library, Version: "v0.1.0", Replacement: library,
 		},
 	}))
-	mod := "module example.com/factory\n\ngo 1.26.2\n\nrequire (\n" +
+	mod := "module example.com/factory\n\ngo " + toolchain.GoVersion + "\n\nrequire (\n" +
 		" example.com/lib v0.1.0\n github.com/cloudboss/unobin " + replacedVersion + "\n)\n" +
 		"replace example.com/lib => " + library + "\n" +
 		"replace github.com/cloudboss/unobin => " + core + "\n"

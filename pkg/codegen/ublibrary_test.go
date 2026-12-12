@@ -20,6 +20,7 @@ import (
 	"github.com/cloudboss/unobin/pkg/libraryapi"
 	"github.com/cloudboss/unobin/pkg/runtime"
 	"github.com/cloudboss/unobin/pkg/sdk/cfg"
+	"github.com/cloudboss/unobin/pkg/toolchain"
 	"github.com/cloudboss/unobin/pkg/typecheck"
 )
 
@@ -653,12 +654,12 @@ func main() {
 
 	goMod := fmt.Sprintf(`module example.test/check
 
-go 1.26
+go %s
 
 require github.com/cloudboss/unobin v0.0.0
 
 replace github.com/cloudboss/unobin => %s
-`, rootDir)
+`, toolchain.GoVersion, rootDir)
 	require.NoError(t, os.WriteFile(filepath.Join(tmp, "go.mod"), []byte(goMod), 0o644))
 
 	tidy := exec.Command("go", "mod", "tidy")

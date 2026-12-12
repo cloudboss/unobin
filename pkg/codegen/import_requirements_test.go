@@ -12,6 +12,7 @@ import (
 	"github.com/cloudboss/unobin/pkg/lang/syntax"
 	"github.com/cloudboss/unobin/pkg/program"
 	"github.com/cloudboss/unobin/pkg/runtime"
+	"github.com/cloudboss/unobin/pkg/toolchain"
 )
 
 func TestGenerateImportsFollowExpressions(t *testing.T) {
@@ -46,9 +47,9 @@ func TestGenerateImportsFollowExpressions(t *testing.T) {
 				return
 			}
 			dir := t.TempDir()
-			module := fmt.Sprintf("module example.test/check\n\ngo 1.26.2\n"+
+			module := fmt.Sprintf("module example.test/check\n\ngo %s\n"+
 				"require github.com/cloudboss/unobin v0.0.0\n"+
-				"replace github.com/cloudboss/unobin => %s\n", findUnobinRoot(t))
+				"replace github.com/cloudboss/unobin => %s\n", toolchain.GoVersion, findUnobinRoot(t))
 			require.NoError(t, os.WriteFile(filepath.Join(dir, "go.mod"), []byte(module), 0o644))
 			require.NoError(t, os.WriteFile(filepath.Join(dir, "generated.go"), source, 0o644))
 			build := exec.Command("go", "build", "-mod=mod", "-buildvcs=false", "-o",

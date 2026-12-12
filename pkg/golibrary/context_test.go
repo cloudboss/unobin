@@ -12,6 +12,7 @@ import (
 
 	"github.com/cloudboss/unobin/pkg/diagnostic"
 	"github.com/cloudboss/unobin/pkg/libraryapi"
+	"github.com/cloudboss/unobin/pkg/toolchain"
 )
 
 func TestCompatibilityContextChecksCurrentDeclaration(t *testing.T) {
@@ -275,5 +276,5 @@ func writeCoreDescriptor(t *testing.T, dir string, descriptor libraryapi.Descrip
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "pkg", "libraryapi", "descriptor.json"),
 		[]byte(source), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "go.mod"),
-		[]byte("module github.com/cloudboss/unobin\n\ngo 1.26.2\n"), 0o644))
+		[]byte("module "+toolchain.UnobinModulePath+"\n\ngo "+toolchain.GoVersion+"\n"), 0o644))
 }

@@ -307,7 +307,7 @@ func TestCompileRunUsesCachedLockedSourceOffline(t *testing.T) {
 		OutDir:      filepath.Join(root, "build"),
 		StackName:   "demo",
 		LibraryPath: "example.com/demo",
-		GoVersion:   "1.26",
+		GoVersion:   toolchain.GoVersion,
 		Version:     "v1.2.3",
 		CLIVersion:  "v0.1.0",
 		NewResolver: func(string) (resolve.Resolver, error) { return backend, nil },

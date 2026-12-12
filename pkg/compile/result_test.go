@@ -49,7 +49,6 @@ func TestBuildPreservesAuthoredFileAtBinaryPath(t *testing.T) {
 	require.NoError(t, err)
 	opts.ReplaceUnobin = root
 	opts.CLIVersion = "dev"
-	opts.GoVersion = toolchain.Go.Version
 	opts.BuildProfile = "local"
 	_, err = RunResult(opts)
 	require.NoError(t, err)
@@ -181,7 +180,7 @@ func compileResultOptions(root string) Options {
 	return Options{
 		FactoryPath: filepath.Join(root, "factory.ub"),
 		OutDir:      filepath.Join(root, "build"), StackName: "demo",
-		LibraryPath: "example.com/demo", GoVersion: "1.26",
+		LibraryPath: "example.com/demo", GoVersion: toolchain.GoVersion,
 		Version: "v1.2.3", CLIVersion: "v0.1.0",
 		NewResolver: func(string) (resolve.Resolver, error) { return failingResolver{}, nil },
 	}

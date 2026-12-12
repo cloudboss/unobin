@@ -77,7 +77,7 @@ Use a task-owned checkout/worktree when the main workspace has unrelated changes
 
 For Go microbenchmarks:
 
-- Use the same machine, exact Go toolchain, target, benchmark fixtures, and selected dependencies. Start with the repository's Go 1.26.2 baseline; if the toolchain changes, remeasure both revisions using the new toolchain.
+- Use the same machine, exact Go toolchain, target, benchmark fixtures, and selected dependencies. Use the Go version in the repository's `go.mod`. If the toolchain changes, remeasure both revisions with the new toolchain.
 - Use `-run '^$'`, `-benchmem`, a fixed benchmark expression, `-p=1`, and fixed CPU settings. Collect at least ten samples per case per side with a target duration of at least two seconds per sample. Benchmark assertions must confirm the graph, output, or feature data being measured.
 - Predeclare workload sizes and variants. Include representative small inputs and a scaling series for large or nested inputs. Fix random seeds and traversal data.
 - Warm one-time setup symmetrically and state which setup steps are timed. Avoid unrelated CPU-intensive work during collection. If host contention compromises a run, recollect both sides or report the affected pair without claiming an improvement.

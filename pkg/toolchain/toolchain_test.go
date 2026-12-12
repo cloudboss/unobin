@@ -18,6 +18,7 @@ import (
 	"github.com/cloudboss/cachedeps"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/mod/modfile"
 )
 
 func TestEnsureGzipDependencyRefreshesExpiredRedirect(t *testing.T) {
@@ -180,6 +181,27 @@ func TestEnsureGzipDependencyRejectsInvalidArchive(t *testing.T) {
 			require.NoError(t, err)
 			assert.Empty(t, partial)
 		})
+	}
+}
+
+func TestGoToolchainMatchesProject(t *testing.T) {
+	root := filepath.Join("..", "..")
+	readVersion := func(path string) string {
+		t.Helper()
+		data, err := os.ReadFile(path)
+		require.NoError(t, err)
+		mod, err := modfile.ParseLax(path, data, nil)
+		require.NoError(t, err)
+		require.NotNil(t, mod.Go)
+		return mod.Go.Version
+	}
+	want := readVersion(filepath.Join(root, "go.mod"))
+	assert.Equal(t, want, GoVersion)
+	assert.Equal(t, GoVersion, Go.Version)
+	assert.Equal(t, want, readVersion(filepath.Join(root, "benchmarks", "go.mod")))
+	for platform, url := range Go.URLs {
+		archive := fmt.Sprintf("go%s.%s-%s.tar.gz", want, platform.OS, platform.Arch)
+		assert.Equal(t, "https://go.dev/dl/"+archive, url)
 	}
 }
 

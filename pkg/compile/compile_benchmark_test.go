@@ -109,7 +109,7 @@ func compileBenchmarkOptions(b *testing.B, count int) Options {
 	require.NoError(b, err)
 	return Options{
 		FactoryPath: filepath.Join(root, fmt.Sprintf("nodes-%d", count), "factory.ub"),
-		StackName:   "analysis-workload", GoVersion: "1.26.2", CLIVersion: "dev",
+		StackName:   "analysis-workload", GoVersion: toolchain.GoVersion, CLIVersion: "dev",
 		ReplaceUnobin: core, Stdout: io.Discard, Stderr: io.Discard,
 		NewResolver: func(project string) (resolve.Resolver, error) {
 			return resolve.NewLocalResolver(project), nil

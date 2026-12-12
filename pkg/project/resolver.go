@@ -84,7 +84,7 @@ func DeriveStackName(factoryPath string) string {
 }
 
 func GoMajorMinor() string {
-	return goMajorMinorFromVersion(toolchain.Go.Version)
+	return goMajorMinorFromVersion(toolchain.GoVersion)
 }
 
 func goMajorMinorFromVersion(version string) string {

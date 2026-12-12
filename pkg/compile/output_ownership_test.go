@@ -15,6 +15,7 @@ import (
 
 	"github.com/cloudboss/unobin/pkg/filechange"
 	"github.com/cloudboss/unobin/pkg/resolve"
+	"github.com/cloudboss/unobin/pkg/toolchain"
 )
 
 func TestCompileReusedOutputMatchesCleanOutput(t *testing.T) {
@@ -45,7 +46,7 @@ func TestCompileReusedOutputMatchesCleanOutput(t *testing.T) {
 				options := Options{
 					FactoryPath: filepath.Join(root, "factory.ub"),
 					OutDir:      filepath.Join(root, "reused"), StackName: "cleanup",
-					GoVersion: "1.26.2", CLIVersion: "dev", ReplaceUnobin: core,
+					GoVersion: toolchain.GoVersion, CLIVersion: "dev", ReplaceUnobin: core,
 					ReplaceGoModules: map[string]string{"example.com/cleanup/provider": provider},
 					Build:            build, Stdout: io.Discard, Stderr: io.Discard,
 					NewResolver: func(project string) (resolve.Resolver, error) {

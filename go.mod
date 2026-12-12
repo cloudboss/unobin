@@ -1,6 +1,6 @@
 module github.com/cloudboss/unobin
 
-go 1.26.2
+go 1.27.5
 
 require (
 	cloud.google.com/go/auth v0.20.0

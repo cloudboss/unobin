@@ -111,7 +111,7 @@ func TestCompileUsesEffectiveCoreReplacementInGeneratedModule(t *testing.T) {
 		os.DirFS("../deps/testdata/go/compatibility")))
 	require.NoError(t, os.Remove(filepath.Join(core, "pkg", "lib", "go.mod")))
 	require.NoError(t, os.WriteFile(filepath.Join(core, "go.mod"),
-		[]byte("module github.com/cloudboss/unobin\n\ngo 1.26.2\n"), 0o644))
+		[]byte("module "+toolchain.UnobinModulePath+"\n\ngo "+toolchain.GoVersion+"\n"), 0o644))
 	require.NoError(t, os.MkdirAll(filepath.Join(core, "pkg", "libraryapi"), 0o755))
 	descriptor, err := os.ReadFile("../libraryapi/descriptor.json")
 	require.NoError(t, err)
