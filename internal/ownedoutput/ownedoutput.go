@@ -81,6 +81,13 @@ func apply(
 	if err != nil {
 		return nil, err
 	}
+	return batch.publish(dir, rename)
+}
+
+func (b batch) publish(
+	dir string,
+	rename func(string, string) error,
+) ([]filechange.Change, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
@@ -94,8 +101,8 @@ func apply(
 			_ = os.RemoveAll(stage)
 		}
 	}()
-	for i := range batch.updates {
-		update := &batch.updates[i]
+	for i := range b.updates {
+		update := &b.updates[i]
 		if update.remove {
 			continue
 		}
@@ -107,8 +114,8 @@ func apply(
 			return nil, err
 		}
 	}
-	for _, path := range slices.Sorted(maps.Keys(batch.before)) {
-		before := batch.before[path]
+	for _, path := range slices.Sorted(maps.Keys(b.before)) {
+		before := b.before[path]
 		if err := checkPath(dir, path); err != nil {
 			return nil, err
 		}
@@ -120,23 +127,24 @@ func apply(
 			return nil, fmt.Errorf("output %s changed before publication", path)
 		}
 	}
-	paths := make([]string, 0, len(batch.before))
-	for path := range batch.before {
+	paths := make([]string, 0, len(b.before))
+	for path := range b.before {
 		paths = append(paths, filepath.Join(dir, filepath.FromSlash(path)))
 	}
 	slices.Sort(paths)
 	changes, err := filechange.Observe(paths, func() error {
-		return publishBatch(dir, stage, batch.updates, rename)
+		return publishBatch(dir, stage, b.updates, rename, b.finish)
 	})
 	_, retainStage = errors.AsType[*recoveryError](err)
 	return changes, err
 }
 
 type manifest struct {
-	FormatVersion int      `json:"format-version"`
-	Generator     string   `json:"generator"`
-	Version       string   `json:"version"`
-	Files         []record `json:"files"`
+	FormatVersion int               `json:"format-version"`
+	Generator     string            `json:"generator"`
+	Version       string            `json:"version"`
+	Files         []record          `json:"files"`
+	Binaries      map[string]string `json:"binaries,omitempty"`
 }
 
 type record struct {
@@ -165,6 +173,7 @@ type update struct {
 type batch struct {
 	before  map[string]output
 	updates []update
+	finish  func() error
 }
 
 func validatePath(path string) error {
@@ -306,6 +315,13 @@ func readManifest(dir string, generator Generator) (manifest, error) {
 		}
 		seen[file.Path] = true
 	}
+	for name, digest := range manifest.Binaries {
+		sum, err := hex.DecodeString(digest)
+		if err != nil || len(sum) != sha256.Size || seen[name] ||
+			validatePath(name) != nil || strings.Contains(name, "/") {
+			return manifest, fmt.Errorf("invalid binary ownership record for %q", name)
+		}
+	}
 	return manifest, nil
 }
 
@@ -343,6 +359,7 @@ func prepareBatch(dir string, generator Generator, old manifest, files []File) (
 	}
 	next := manifest{
 		FormatVersion: 1, Generator: generator.Name, Version: generator.Version, Files: []record{},
+		Binaries: maps.Clone(old.Binaries),
 	}
 	desired := map[string]bool{}
 	for _, file := range files {
@@ -352,6 +369,7 @@ func prepareBatch(dir string, generator Generator, old manifest, files []File) (
 		if before.exists && !owned {
 			return batch, fmt.Errorf("owned output %s conflicts with an unknown file", file.Path)
 		}
+		delete(next.Binaries, file.Path)
 		if owned && (file.Preserve != previous.Preserve ||
 			file.RemoveIfUnchanged != previous.RemoveIfUnchanged || file.Managed != previous.Managed) {
 			return batch, fmt.Errorf("ownership policy changed for %s", file.Path)
@@ -404,7 +422,12 @@ func prepareBatch(dir string, generator Generator, old manifest, files []File) (
 	return batch, nil
 }
 
-func publishBatch(dir, stage string, updates []update, rename func(string, string) error) error {
+func publishBatch(
+	dir, stage string,
+	updates []update,
+	rename func(string, string) error,
+	finish func() error,
+) error {
 	var created []string
 	completed := 0
 	fail := func(err error) error {
@@ -440,6 +463,11 @@ func publishBatch(dir, stage string, updates []update, rename func(string, strin
 				return fail(err)
 			}
 			change.installed = true
+		}
+	}
+	if finish != nil {
+		if err := finish(); err != nil {
+			return fail(err)
 		}
 	}
 	for _, change := range updates {

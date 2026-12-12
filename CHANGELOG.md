@@ -23,6 +23,7 @@ This changelog starts with v0.11.1. Earlier releases are listed in the [reposito
 
 ### Fixed
 
+- Protect handwritten executables during `compile --build`. Replacing a binary requires a matching digest in `.unobin-generated.json`. Use a fresh output directory for older builds without a recorded digest.
 - Include the exact bytes of an embedded `go.mod` file in the factory revision.
 - Apply `gcp.request-timeout` to Cloud Storage and Cloud KMS requests, including bucket setup and response downloads.
 - Encode large finite floats with a decimal point so `ub.Unmarshal` can read them back.

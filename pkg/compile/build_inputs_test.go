@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/cloudboss/unobin/internal/ownedoutput"
 	"github.com/cloudboss/unobin/internal/ubtest"
 	"github.com/cloudboss/unobin/pkg/filechange"
 )
@@ -171,7 +172,12 @@ func TestPublishCheckedBinaryPreservesPreviousBinary(t *testing.T) {
 		t.Run(failure, func(t *testing.T) {
 			dir := t.TempDir()
 			path := filepath.Join(dir, "factory")
-			require.NoError(t, os.WriteFile(path, []byte("previous binary"), 0o755))
+			_, err := ownedoutput.Apply(dir, ownedoutput.Factory, nil)
+			require.NoError(t, err)
+			previous := filepath.Join(dir, "staged")
+			require.NoError(t, os.WriteFile(previous, []byte("previous binary"), 0o755))
+			_, err = ownedoutput.Factory.PublishBinary(dir, "factory", previous)
+			require.NoError(t, err)
 			cause := errors.New("inputs changed during compilation")
 			changes, err := publishCheckedBinary(dir, "factory", func(staged string) error {
 				require.NotEqual(t, path, staged)
@@ -191,7 +197,10 @@ func TestPublishCheckedBinaryPreservesPreviousBinary(t *testing.T) {
 			if failure == "" {
 				require.NoError(t, err)
 				require.Equal(t, "new binary", string(body))
-				require.Equal(t, []filechange.Change{{Path: path, Action: filechange.ActionUpdated}}, changes)
+				require.Equal(t, []filechange.Change{
+					{Path: filepath.Join(dir, ownedoutput.ManifestName), Action: filechange.ActionUpdated},
+					{Path: path, Action: filechange.ActionUpdated},
+				}, changes)
 			} else {
 				require.ErrorIs(t, err, cause)
 				require.Empty(t, changes)
@@ -203,7 +212,7 @@ func TestPublishCheckedBinaryPreservesPreviousBinary(t *testing.T) {
 			for _, entry := range entries {
 				names = append(names, entry.Name())
 			}
-			require.Equal(t, []string{"factory"}, names)
+			require.Equal(t, []string{ownedoutput.ManifestName, "factory"}, names)
 		})
 	}
 }
@@ -410,4 +419,22 @@ func TestBuildRevisionUsesOwnedOutputsAndSelectedSources(t *testing.T) {
 	slices.Sort(keys)
 	want := ubtest.ReadFixture(t, "testdata/build-inventory.txt")
 	assert.Equal(t, want, strings.Join(keys, "\n")+"\n")
+}
+
+func TestPublishCheckedBinaryPreservesConcurrentEdits(t *testing.T) {
+	dir := t.TempDir()
+	_, err := ownedoutput.Apply(dir, ownedoutput.Factory, nil)
+	require.NoError(t, err)
+	path := filepath.Join(dir, "factory")
+	manifest := filepath.Join(dir, ownedoutput.ManifestName)
+	before := ubtest.ReadFixture(t, manifest)
+	script := ubtest.ReadFixture(t, "testdata/deploy.sh")
+	_, err = publishCheckedBinary(dir, "factory", func(staged string) error {
+		return os.WriteFile(staged, []byte("built"), 0o755)
+	}, func() error {
+		return os.WriteFile(path, []byte(script), 0o755)
+	})
+	require.ErrorContains(t, err, "refuse to replace")
+	require.Equal(t, script, ubtest.ReadFixture(t, path))
+	require.Equal(t, before, ubtest.ReadFixture(t, manifest))
 }

@@ -2,12 +2,15 @@ package compile
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/cloudboss/unobin/internal/ubtest"
@@ -229,4 +232,52 @@ func compileResultPath(root string, path string) string {
 		return filepath.ToSlash(rel)
 	}
 	return filepath.ToSlash(path)
+}
+
+func TestCompileRejectsUnownedGoCommand(t *testing.T) {
+	opts := compileResultOptions(compileResultRoot(t))
+	core, err := filepath.Abs("../..")
+	require.NoError(t, err)
+	opts.ReplaceUnobin = core
+	opts.CLIVersion = "dev"
+	opts.BuildProfile = "local"
+	_, err = RunResult(opts)
+	require.NoError(t, err)
+
+	dir := t.TempDir()
+	source := ubtest.ReadFixture(t, "testdata/go/authored/main.go")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "main.go"), []byte(source), 0o644))
+	mod := "module demo\n\ngo " + toolchain.GoVersion + "\n\n" +
+		"require github.com/cloudboss/unobin v0.0.0\n" +
+		"replace github.com/cloudboss/unobin => " + core + "\n"
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "go.mod"), []byte(mod), 0o644))
+	path := filepath.Join(opts.OutDir, opts.StackName)
+	build := exec.Command("go", "build", "-trimpath", "-buildvcs=false", "-o", path, ".")
+	build.Dir = dir
+	output, err := build.CombinedOutput()
+	require.NoError(t, err, string(output))
+	before, err := os.ReadFile(path)
+	require.NoError(t, err)
+	opts.Build = true
+	_, err = RunResult(opts)
+	assert.ErrorContains(t, err, "refuse to replace")
+	after, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.Equal(t, sha256.Sum256(before), sha256.Sum256(after))
+	got, err := exec.Command(path).Output()
+	require.NoError(t, err)
+	want := ubtest.ReadFixture(t, "testdata/go/authored/output.txt")
+	assert.Equal(t, want, string(got))
+
+	require.NoError(t, os.Remove(path))
+	t.Setenv("GOFLAGS", strings.TrimSpace(os.Getenv("GOFLAGS")+" -trimpath"))
+	first, err := RunResult(opts)
+	require.NoError(t, err)
+	require.Contains(t, first.Files, filechange.Change{Path: path, Action: filechange.ActionCreated})
+	second, err := RunResult(opts)
+	require.NoError(t, err)
+	require.Equal(t, first.ContentRevision, second.ContentRevision)
+	require.Contains(t, second.Files, filechange.Change{
+		Path: path, Action: filechange.ActionUnchanged,
+	})
 }

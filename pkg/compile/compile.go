@@ -20,6 +20,7 @@ import (
 
 	"golang.org/x/mod/modfile"
 
+	"github.com/cloudboss/unobin/internal/ownedoutput"
 	"github.com/cloudboss/unobin/pkg/check"
 	"github.com/cloudboss/unobin/pkg/codegen"
 	"github.com/cloudboss/unobin/pkg/deps"
@@ -479,6 +480,11 @@ func run(opts Options, resultOut **Result) error {
 		replaces[toolchain.UnobinModulePath] = replaceUnobinAbs
 	}
 
+	if opts.Build {
+		if err := ownedoutput.Factory.CheckBinary(opts.OutDir, name); err != nil {
+			return err
+		}
+	}
 	changes, err := codegen.WriteSource(opts.OutDir, in,
 		opts.GoVersion, unobinVersion, analysis.GoModules, replaces)
 	result.Files = append(result.Files, changes...)
@@ -546,9 +552,6 @@ func runGoBuild(
 	manifest []golibrary.PackageMetadata,
 ) (goBuildResult, error) {
 	result := goBuildResult{Files: []filechange.Change{}}
-	if err := checkFactoryBinary(dir, binaryName); err != nil {
-		return result, err
-	}
 	goBin, err := toolchain.Ensure(stderr)
 	if err != nil {
 		return result, err
@@ -592,10 +595,7 @@ func runGoBuild(
 		}
 		return nil
 	}, func() error {
-		if err := inputs.verify(goBin, dir); err != nil {
-			return err
-		}
-		return checkFactoryBinary(dir, binaryName)
+		return inputs.verify(goBin, dir)
 	})
 	result.Files = append(result.Files, changes...)
 	if err != nil {

@@ -3,7 +3,6 @@ package compile
 import (
 	"bytes"
 	"crypto/sha256"
-	"debug/buildinfo"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -14,7 +13,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
@@ -24,7 +22,6 @@ import (
 	"github.com/cloudboss/unobin/internal/ownedoutput"
 	"github.com/cloudboss/unobin/pkg/filechange"
 	"github.com/cloudboss/unobin/pkg/gopackage"
-	"github.com/cloudboss/unobin/pkg/toolchain"
 )
 
 type buildInputs struct {
@@ -172,48 +169,7 @@ func publishCheckedBinary(
 	if err := verify(); err != nil {
 		return nil, err
 	}
-	path := filepath.Join(dir, name)
-	change, err := filechange.PublishFile(staged.Name(), path)
-	if err != nil {
-		return nil, err
-	}
-	return []filechange.Change{change}, nil
-}
-
-func checkFactoryBinary(dir, name string) error {
-	path := filepath.Join(dir, name)
-	info, err := os.Lstat(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("inspect factory binary: %w", err)
-	}
-	conflict := fmt.Errorf("refuse to replace %q: expected a generated factory binary", path)
-	if !info.Mode().IsRegular() {
-		return conflict
-	}
-	build, err := buildinfo.ReadFile(path)
-	if err != nil || build.Path != name || build.Main.Path != name {
-		return conflict
-	}
-	if !slices.ContainsFunc(build.Deps, func(dep *debug.Module) bool {
-		return dep.Path == toolchain.UnobinModulePath
-	}) {
-		return conflict
-	}
-	for _, setting := range build.Settings {
-		// Go omits linker flags from the build information with -trimpath.
-		if setting.Key == "-trimpath" && setting.Value == "true" {
-			return nil
-		}
-		if setting.Key == "-ldflags" && strings.Contains(setting.Value, "main.factoryVersion=") &&
-			strings.Contains(setting.Value, "main.contentRevision=") &&
-			strings.Contains(setting.Value, "main.unobinVersion=") {
-			return nil
-		}
-	}
-	return conflict
+	return ownedoutput.Factory.PublishBinary(dir, name, staged.Name())
 }
 
 func validateBinaryName(name string) error {

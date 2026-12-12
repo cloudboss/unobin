@@ -4,9 +4,20 @@ Compile writes a generated Go program. With `--build`, it also builds the factor
 
 The compiler records generated source and captured assets in `.unobin-generated.json`. Recompilation validates that ownership, removes obsolete generated UB packages and assets, and preserves unrelated files. Edits to owned source or collisions with authored files stop compilation before publication.
 
-The compiler replaces `go.mod` and resets `go.sum` for the current imports. A build then runs `go mod tidy`, verifies the selected dependencies, and computes factory identity before publishing the executable. Generation without `--build` reports no verified revision. Module files and built executables have separate update rules from source; keep authored code in the source project.
+The compiler replaces `go.mod` and resets `go.sum` for the current imports.
+A build then runs `go mod tidy`, verifies the selected dependencies, and computes
+factory identity before publishing the executable. Generation without `--build`
+reports no verified revision. Keep authored code in the source project.
 
-For output from older compilers without a manifest, choose a fresh `-o` directory.
+A successful build records the executable name and its SHA-256 digest in
+`.unobin-generated.json`. The compiler replaces an existing executable only
+when its bytes match the record. It checks the file before generation and again
+when publishing the build. A symlink, a modified executable, or a file with no
+record stops the build.
+
+For output from older compilers without a manifest or a recorded binary digest,
+choose a fresh `-o` directory. If the source manifest exists, you can also move
+the old executable aside before building.
 
 From the factory source directory:
 

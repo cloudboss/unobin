@@ -350,3 +350,150 @@ func TestPathsRejectsLinksAndUnknownManifests(t *testing.T) {
 	_, err = testGenerator.Paths(dir)
 	require.ErrorContains(t, err, "symlink")
 }
+
+func TestBinaryDigest(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "demo")
+	require.NoError(t, os.WriteFile(path, []byte("old binary"), 0o755))
+	var record struct{ Binaries map[string]string }
+	golden := ubtest.ReadFixture(t, "testdata/binary-manifest.json")
+	require.NoError(t, json.Unmarshal([]byte(golden), &record))
+	digest, err := binaryDigest(path)
+	require.NoError(t, err)
+	require.Equal(t, record.Binaries["demo"], digest)
+	_, err = binaryDigest(t.TempDir())
+	require.Error(t, err)
+}
+
+func TestBinaryRequiresRecordedDigest(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "demo")
+	var record struct{ Binaries map[string]string }
+	golden := ubtest.ReadFixture(t, "testdata/binary-manifest.json")
+	require.NoError(t, json.Unmarshal([]byte(golden), &record))
+	require.NoError(t, checkBinary(path, ""))
+	require.NoError(t, os.WriteFile(path, []byte("old binary"), 0o755))
+	require.NoError(t, checkBinary(path, record.Binaries["demo"]))
+	require.ErrorContains(t, checkBinary(path, ""), "refuse to replace")
+	require.NoError(t, os.WriteFile(path, []byte("new binary"), 0o755))
+	require.ErrorContains(t, checkBinary(path, record.Binaries["demo"]), "refuse to replace")
+}
+
+func TestCheckBinaryReadsOwnership(t *testing.T) {
+	dir := t.TempDir()
+	golden := ubtest.ReadFixture(t, "testdata/binary-manifest.json")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, ManifestName), []byte(golden), 0o644))
+	require.NoError(t, testGenerator.CheckBinary(dir, "demo"))
+	for _, name := range []string{"demo", "other"} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte("old binary"), 0o755))
+	}
+	require.NoError(t, testGenerator.CheckBinary(dir, "demo"))
+	require.ErrorContains(t, testGenerator.CheckBinary(dir, "other"), "refuse to replace")
+	require.NoError(t, os.Remove(filepath.Join(dir, "demo")))
+	require.NoError(t, os.Symlink("other", filepath.Join(dir, "demo")))
+	require.ErrorContains(t, testGenerator.CheckBinary(dir, "demo"), "refuse to replace")
+}
+
+func TestPublishBinaryPreservesOtherOutputs(t *testing.T) {
+	dir := t.TempDir()
+	_, err := Apply(dir, testGenerator, nil)
+	require.NoError(t, err)
+	path := filepath.Join(dir, "demo")
+	manifest := filepath.Join(dir, ManifestName)
+	staged := filepath.Join(dir, "staged")
+	require.NoError(t, os.WriteFile(staged, []byte("old binary"), 0o755))
+	changes, err := testGenerator.PublishBinary(dir, "demo", staged)
+	require.NoError(t, err)
+	require.Equal(t, []filechange.Change{
+		{Path: manifest, Action: filechange.ActionUpdated},
+		{Path: path, Action: filechange.ActionCreated},
+	}, changes)
+	golden := ubtest.ReadFixture(t, "testdata/binary-manifest.json")
+	require.Equal(t, golden, ubtest.ReadFixture(t, manifest))
+
+	require.NoError(t, os.WriteFile(staged, []byte("old binary"), 0o755))
+	again, err := testGenerator.PublishBinary(dir, "demo", staged)
+	require.NoError(t, err)
+	require.Equal(t, []filechange.Change{
+		{Path: manifest, Action: filechange.ActionUnchanged},
+		{Path: path, Action: filechange.ActionUnchanged},
+	}, again)
+	_, err = Apply(dir, testGenerator, []File{generatedFile("main.go", "source")})
+	require.NoError(t, err)
+	require.NoError(t, testGenerator.CheckBinary(dir, "demo"))
+	for _, name := range []string{"other", "demo"} {
+		require.NoError(t, os.WriteFile(staged, []byte("new binary"), 0o755))
+		_, err := testGenerator.PublishBinary(dir, name, staged)
+		require.NoError(t, err)
+	}
+	require.NoError(t, testGenerator.CheckBinary(dir, "other"))
+	require.NoError(t, testGenerator.CheckBinary(dir, "demo"))
+
+	require.NoError(t, os.WriteFile(path, []byte("authored"), 0o755))
+	require.NoError(t, os.WriteFile(staged, []byte("old binary"), 0o755))
+	before := outputFiles(t, dir)
+	_, err = testGenerator.PublishBinary(dir, "demo", staged)
+	require.ErrorContains(t, err, "refuse to replace")
+	require.Equal(t, before, outputFiles(t, dir))
+}
+
+func TestBatchRestoresManifestOnBinaryFailure(t *testing.T) {
+	dir := t.TempDir()
+	_, err := Apply(dir, testGenerator, nil)
+	require.NoError(t, err)
+	before := outputFiles(t, dir)
+	path := filepath.Join(dir, ManifestName)
+	original, err := readOutput(path)
+	require.NoError(t, err)
+	golden := ubtest.ReadFixture(t, "testdata/binary-manifest.json")
+	cause := errors.New("failed to install binary")
+	b := batch{
+		before:  map[string]output{ManifestName: original},
+		updates: []update{{path: ManifestName, content: []byte(golden), mode: 0o644}},
+		finish: func() error {
+			require.Equal(t, golden, ubtest.ReadFixture(t, path))
+			return cause
+		},
+	}
+	changes, err := b.publish(dir, os.Rename)
+	require.ErrorIs(t, err, cause)
+	require.Equal(t, []filechange.Change{{Path: path, Action: filechange.ActionUnchanged}}, changes)
+	require.Equal(t, before, outputFiles(t, dir))
+}
+
+func TestCheckBinaryRejectsInvalidRecords(t *testing.T) {
+	golden := ubtest.ReadFixture(t, "testdata/binary-manifest.json")
+	for _, tc := range []struct {
+		name string
+		body string
+	}{
+		{"nested", strings.Replace(golden, "demo", "nested/demo", 1)},
+		{"outside", strings.Replace(golden, "demo", "../demo", 1)},
+		{"manifest", strings.Replace(golden, "demo", ManifestName, 1)},
+		{"digest", strings.Replace(golden, "9f14", "zzz", 1)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, ManifestName)
+			require.NoError(t, os.WriteFile(path, []byte(tc.body), 0o644))
+			_, err := testGenerator.Paths(dir)
+			require.ErrorContains(t, err, "invalid binary ownership")
+		})
+	}
+}
+
+func TestPublishBinaryRequiresAValidOutputDirectory(t *testing.T) {
+	dir := t.TempDir()
+	staged := filepath.Join(t.TempDir(), "staged")
+	golden := ubtest.ReadFixture(t, "testdata/binary-manifest.json")
+	require.NoError(t, os.WriteFile(staged, []byte(golden), 0o755))
+	_, err := testGenerator.PublishBinary(dir, "demo", staged)
+	require.ErrorContains(t, err, "ownership manifest")
+	require.Empty(t, outputFiles(t, dir))
+	_, err = Apply(dir, testGenerator, []File{generatedFile("main.go", "source")})
+	require.NoError(t, err)
+	for _, name := range []string{"../outside", "nested/demo", ManifestName, "main.go"} {
+		before := outputFiles(t, dir)
+		_, err := testGenerator.PublishBinary(dir, name, staged)
+		require.Error(t, err)
+		require.Equal(t, before, outputFiles(t, dir))
+	}
+}
