@@ -66,7 +66,7 @@ func (pf *PlanFile) validateResourceSteps(prior *state.Snapshot) error {
 		}
 	}
 	if prior == nil {
-		return nil
+		prior = &state.Snapshot{}
 	}
 	order := deletionOrder(prior, destroying)
 	for _, entry := range prior.Entries {
@@ -81,6 +81,12 @@ func (pf *PlanFile) validateResourceSteps(prior *state.Snapshot) error {
 			return fmt.Errorf("%s has incomplete deletion order; plan again", entry.Address)
 		}
 		binding := entry.Binding
+		if step.Decision == DecisionDestroy {
+			if !sameBinding(step.Binding, binding) {
+				return fmt.Errorf("%s destroy binding differs from state; plan again", entry.Address)
+			}
+			delete(destroying, step.Address)
+		}
 		if step.PriorBinding != nil && !sameBinding(step.PriorBinding, binding) {
 			return fmt.Errorf("%s prior binding differs from state; plan again", entry.Address)
 		}
@@ -90,6 +96,15 @@ func (pf *PlanFile) validateResourceSteps(prior *state.Snapshot) error {
 			}
 			if !sameBinding(step.Binding, binding) && step.PriorBinding == nil {
 				return fmt.Errorf("%s missing prior binding; plan again", entry.Address)
+			}
+		}
+	}
+	if len(destroying) != 0 {
+		for i := range pf.Steps {
+			step := &pf.Steps[i]
+			if destroying[step.Address] && step.Kind == NodeResource && !step.Composite {
+				return fmt.Errorf("cannot destroy %s without a matching state entry; plan again",
+					step.Address)
 			}
 		}
 	}

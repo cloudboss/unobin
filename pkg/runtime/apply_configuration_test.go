@@ -635,7 +635,9 @@ func TestDestroyComparesPlannedConfiguration(t *testing.T) {
 	start := ubtest.ReadValidFixture(t, root, "direct-config")
 	ubtest.Run(t, "testdata/ub/destroy-config", func(name string, src []byte) (string, []string) {
 		var got strings.Builder
-		for _, next := range []string{"east", "west", "missing", "pending", "direct"} {
+		for _, next := range []string{
+			"east", "west", "missing", "pending", "direct", "export", "unrecorded", "empty",
+		} {
 			var reads, deletes []string
 			libs := configuredLibrariesRecording(&reads, &deletes)
 			var calls int64
@@ -660,6 +662,17 @@ func TestDestroyComparesPlannedConfiguration(t *testing.T) {
 			require.NoError(t, err)
 			var pending *state.Projection
 			switch next {
+			case "export":
+				lib := libs["fix"]
+				lib.Resources["other"] = lib.Resources["config-echo"]
+				step.Binding.Export = "other"
+			case "unrecorded":
+				extra := *step
+				extra.Address = "resource.extra"
+				plan.Steps = append(plan.Steps, &extra)
+			case "empty":
+				exec.Store = newStateStore(t)
+				plan.StateRev = ""
 			case "missing":
 				step.Configuration = nil
 			case "pending", "direct":
@@ -691,6 +704,13 @@ func TestDestroyComparesPlannedConfiguration(t *testing.T) {
 				}
 				_, applyErr = planAndApplyExisting(exec, plan)
 			}
+			fmt.Fprintln(&got, next, historical, planned, reads, deletes)
+			if next == "empty" {
+				_, err := exec.Store.CurrentRev()
+				require.ErrorIs(t, err, state.ErrNoCurrent)
+				fmt.Fprintln(&got, applyErr)
+				continue
+			}
 			snap, err := store.Current()
 			require.NoError(t, err)
 			if applyErr != nil {
@@ -698,7 +718,6 @@ func TestDestroyComparesPlannedConfiguration(t *testing.T) {
 				require.NoError(t, err)
 				require.Equal(t, before.WrittenRev, rev)
 			}
-			fmt.Fprintln(&got, next, historical, planned, reads, deletes)
 			fmt.Fprintln(&got, "retained", snap.Find("resource.app") != nil, applyErr)
 		}
 		return got.String(), nil

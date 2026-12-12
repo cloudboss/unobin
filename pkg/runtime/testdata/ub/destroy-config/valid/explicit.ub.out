@@ -10,3 +10,9 @@ pending map[endpoint:origin] map[endpoint:east:port] [east:port] []
 retained true plan: resource.app destroy configuration cannot contain pending values
 direct map[endpoint:origin] map[endpoint:east:port] [east:port] []
 retained true resource.app destroy configuration cannot contain pending values
+export map[endpoint:origin] map[endpoint:east:port] [east:port] []
+retained true resource.app destroy binding differs from state; plan again
+unrecorded map[endpoint:origin] map[endpoint:east:port] [east:port] []
+retained true cannot destroy resource.extra without a matching state entry; plan again
+empty map[endpoint:origin] map[endpoint:east:port] [east:port] []
+cannot destroy resource.app without a matching state entry; plan again

@@ -97,3 +97,9 @@ Use `--ui` to watch apply in a browser:
 ```
 
 Apply consumes a plan file so the command runs exactly what was reviewed. If source, inputs, state backend, or encryption settings change, compute a new plan.
+
+For each destroy step, apply checks the resource address, library alias, library
+path and resource type against the locked state. It also checks the public
+configuration against the destroy plan before calling the provider for that
+resource. If an endpoint changes, review a new plan. Temporary credentials
+can rotate between plan and apply.
