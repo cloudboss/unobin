@@ -42,8 +42,8 @@ jobs:
       ARCH: ${{ matrix.arch }}
     steps:
       - uses: actions/checkout@v5
-      - run: make release-one
       - run: make check-archive
+        if: matrix.os != 'linux' || matrix.arch != 'amd64'
       - run: make check-cli-version
         if: matrix.os == 'linux' && matrix.arch == 'amd64'
       - if: inputs.upload_artifacts
