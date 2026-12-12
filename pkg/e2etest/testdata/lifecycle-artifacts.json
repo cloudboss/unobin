@@ -1,0 +1,1384 @@
+{
+  "create.ubp": {
+    "format-version": 3,
+    "factory": {
+      "name": "lifecycle",
+      "version": "v0.0.0",
+      "content-revision": "<revision>"
+    },
+    "stack": "dev",
+    "state-rev": "",
+    "generated-at": "<timestamp>",
+    "inputs": {
+      "e2e-config": {
+        "base-dir": ".",
+        "event-log-path": "events.ndjson",
+        "nested": {
+          "enabled": true,
+          "label": "nested"
+        },
+        "prefix": ""
+      },
+      "file-content": "one",
+      "file-path": "files/item.txt"
+    },
+    "backend": {
+      "name": "local",
+      "body": {
+        "path": ".unobin/state"
+      }
+    },
+    "steps": [
+      {
+        "address": "library-config.e2e",
+        "node-kind": "library-config",
+        "decision": "eval",
+        "inputs": {
+          "base-dir": ".",
+          "event-log-path": "events.ndjson",
+          "nested": {
+            "enabled": true,
+            "label": "nested"
+          },
+          "prefix": ""
+        },
+        "configuration": {
+          "kind": "object",
+          "members": {
+            "base-dir": {
+              "kind": "known",
+              "type": "string",
+              "value": "."
+            },
+            "event-log-path": {
+              "kind": "known",
+              "type": "string",
+              "value": "events.ndjson"
+            },
+            "nested": {
+              "kind": "object",
+              "members": {
+                "enabled": {
+                  "kind": "known",
+                  "type": "boolean",
+                  "value": true
+                },
+                "label": {
+                  "kind": "known",
+                  "type": "string",
+                  "value": "nested"
+                }
+              }
+            },
+            "prefix": {
+              "kind": "known",
+              "type": "string",
+              "value": ""
+            }
+          }
+        }
+      },
+      {
+        "address": "resource.doc",
+        "node-kind": "resource",
+        "binding": {
+          "alias": "e2e",
+          "library-path": "example.com/unobin/e2elib",
+          "kind": "file"
+        },
+        "decision": "create",
+        "inputs": {
+          "content": "one",
+          "create-parents": true,
+          "mode": 420,
+          "path": "files/item.txt"
+        },
+        "configuration": {
+          "kind": "object",
+          "members": {
+            "base-dir": {
+              "kind": "known",
+              "type": "string",
+              "value": "."
+            },
+            "event-log-path": {
+              "kind": "known",
+              "type": "string",
+              "value": "events.ndjson"
+            },
+            "nested": {
+              "kind": "object",
+              "members": {
+                "enabled": {
+                  "kind": "known",
+                  "type": "boolean",
+                  "value": true
+                },
+                "label": {
+                  "kind": "known",
+                  "type": "string",
+                  "value": "nested"
+                }
+              }
+            },
+            "prefix": {
+              "kind": "known",
+              "type": "string",
+              "value": ""
+            }
+          }
+        }
+      },
+      {
+        "address": "output.content",
+        "node-kind": "output",
+        "decision": "eval"
+      },
+      {
+        "address": "output.path",
+        "node-kind": "output",
+        "decision": "eval"
+      },
+      {
+        "address": "output.sha256",
+        "node-kind": "output",
+        "decision": "eval"
+      }
+    ]
+  },
+  "destroy.ubp": {
+    "format-version": 3,
+    "factory": {
+      "name": "lifecycle",
+      "version": "v0.0.0",
+      "content-revision": "<revision>"
+    },
+    "stack": "dev",
+    "state-rev": "<revision>",
+    "generated-at": "<timestamp>",
+    "inputs": {
+      "e2e-config": {
+        "base-dir": ".",
+        "event-log-path": "events.ndjson",
+        "nested": {
+          "enabled": true,
+          "label": "nested"
+        },
+        "prefix": ""
+      },
+      "file-content": "two",
+      "file-path": "files/renamed.txt"
+    },
+    "backend": {
+      "name": "local",
+      "body": {
+        "path": ".unobin/state"
+      }
+    },
+    "destroy": true,
+    "steps": [
+      {
+        "address": "resource.doc",
+        "node-kind": "resource",
+        "binding": {
+          "alias": "e2e",
+          "library-path": "example.com/unobin/e2elib",
+          "kind": "file"
+        },
+        "decision": "destroy",
+        "inputs": {
+          "content": "two",
+          "create-parents": true,
+          "mode": 420,
+          "path": "files/renamed.txt"
+        },
+        "configuration": {
+          "kind": "object",
+          "members": {
+            "base-dir": {
+              "kind": "known",
+              "type": "string",
+              "value": "."
+            },
+            "event-log-path": {
+              "kind": "known",
+              "type": "string",
+              "value": "events.ndjson"
+            },
+            "nested": {
+              "kind": "object",
+              "members": {
+                "enabled": {
+                  "kind": "known",
+                  "type": "boolean",
+                  "value": true
+                },
+                "label": {
+                  "kind": "known",
+                  "type": "string",
+                  "value": "nested"
+                }
+              }
+            },
+            "prefix": {
+              "kind": "known",
+              "type": "string",
+              "value": ""
+            }
+          }
+        },
+        "prior-inputs": {
+          "content": "two",
+          "create-parents": true,
+          "mode": 420,
+          "path": "files/renamed.txt"
+        },
+        "prior-configuration": {
+          "kind": "object",
+          "members": {
+            "base-dir": {
+              "kind": "known",
+              "type": "string",
+              "value": "."
+            },
+            "event-log-path": {
+              "kind": "known",
+              "type": "string",
+              "value": "events.ndjson"
+            },
+            "nested": {
+              "kind": "object",
+              "members": {
+                "enabled": {
+                  "kind": "known",
+                  "type": "boolean",
+                  "value": true
+                },
+                "label": {
+                  "kind": "known",
+                  "type": "string",
+                  "value": "nested"
+                }
+              }
+            },
+            "prefix": {
+              "kind": "known",
+              "type": "string",
+              "value": ""
+            }
+          }
+        },
+        "prior-outputs": {
+          "content": "two",
+          "exists": true,
+          "path": "files/renamed.txt",
+          "sha256": "3fc4ccfe745870e2c0d99f71f30ff0656c8dedd41cc1d7d3d376b0dbe685e2f3",
+          "size": 3
+        }
+      }
+    ]
+  },
+  "noop.ubp": {
+    "format-version": 3,
+    "factory": {
+      "name": "lifecycle",
+      "version": "v0.0.0",
+      "content-revision": "<revision>"
+    },
+    "stack": "dev",
+    "state-rev": "<revision>",
+    "generated-at": "<timestamp>",
+    "inputs": {
+      "e2e-config": {
+        "base-dir": ".",
+        "event-log-path": "events.ndjson",
+        "nested": {
+          "enabled": true,
+          "label": "nested"
+        },
+        "prefix": ""
+      },
+      "file-content": "one",
+      "file-path": "files/item.txt"
+    },
+    "backend": {
+      "name": "local",
+      "body": {
+        "path": ".unobin/state"
+      }
+    },
+    "steps": [
+      {
+        "address": "library-config.e2e",
+        "node-kind": "library-config",
+        "decision": "eval",
+        "inputs": {
+          "base-dir": ".",
+          "event-log-path": "events.ndjson",
+          "nested": {
+            "enabled": true,
+            "label": "nested"
+          },
+          "prefix": ""
+        },
+        "configuration": {
+          "kind": "object",
+          "members": {
+            "base-dir": {
+              "kind": "known",
+              "type": "string",
+              "value": "."
+            },
+            "event-log-path": {
+              "kind": "known",
+              "type": "string",
+              "value": "events.ndjson"
+            },
+            "nested": {
+              "kind": "object",
+              "members": {
+                "enabled": {
+                  "kind": "known",
+                  "type": "boolean",
+                  "value": true
+                },
+                "label": {
+                  "kind": "known",
+                  "type": "string",
+                  "value": "nested"
+                }
+              }
+            },
+            "prefix": {
+              "kind": "known",
+              "type": "string",
+              "value": ""
+            }
+          }
+        }
+      },
+      {
+        "address": "resource.doc",
+        "node-kind": "resource",
+        "binding": {
+          "alias": "e2e",
+          "library-path": "example.com/unobin/e2elib",
+          "kind": "file"
+        },
+        "decision": "no-op",
+        "inputs": {
+          "content": "one",
+          "create-parents": true,
+          "mode": 420,
+          "path": "files/item.txt"
+        },
+        "configuration": {
+          "kind": "object",
+          "members": {
+            "base-dir": {
+              "kind": "known",
+              "type": "string",
+              "value": "."
+            },
+            "event-log-path": {
+              "kind": "known",
+              "type": "string",
+              "value": "events.ndjson"
+            },
+            "nested": {
+              "kind": "object",
+              "members": {
+                "enabled": {
+                  "kind": "known",
+                  "type": "boolean",
+                  "value": true
+                },
+                "label": {
+                  "kind": "known",
+                  "type": "string",
+                  "value": "nested"
+                }
+              }
+            },
+            "prefix": {
+              "kind": "known",
+              "type": "string",
+              "value": ""
+            }
+          }
+        },
+        "prior-inputs": {
+          "content": "one",
+          "create-parents": true,
+          "mode": 420,
+          "path": "files/item.txt"
+        },
+        "prior-configuration": {
+          "kind": "object",
+          "members": {
+            "base-dir": {
+              "kind": "known",
+              "type": "string",
+              "value": "."
+            },
+            "event-log-path": {
+              "kind": "known",
+              "type": "string",
+              "value": "events.ndjson"
+            },
+            "nested": {
+              "kind": "object",
+              "members": {
+                "enabled": {
+                  "kind": "known",
+                  "type": "boolean",
+                  "value": true
+                },
+                "label": {
+                  "kind": "known",
+                  "type": "string",
+                  "value": "nested"
+                }
+              }
+            },
+            "prefix": {
+              "kind": "known",
+              "type": "string",
+              "value": ""
+            }
+          }
+        },
+        "prior-outputs": {
+          "content": "one",
+          "exists": true,
+          "path": "files/item.txt",
+          "sha256": "7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed",
+          "size": 3
+        },
+        "observed-outputs": {
+          "content": "one",
+          "exists": true,
+          "path": "files/item.txt",
+          "sha256": "7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed",
+          "size": 3
+        }
+      },
+      {
+        "address": "output.content",
+        "node-kind": "output",
+        "decision": "eval"
+      },
+      {
+        "address": "output.path",
+        "node-kind": "output",
+        "decision": "eval"
+      },
+      {
+        "address": "output.sha256",
+        "node-kind": "output",
+        "decision": "eval"
+      }
+    ]
+  },
+  "replace.ubp": {
+    "format-version": 3,
+    "factory": {
+      "name": "lifecycle",
+      "version": "v0.0.0",
+      "content-revision": "<revision>"
+    },
+    "stack": "dev",
+    "state-rev": "<revision>",
+    "generated-at": "<timestamp>",
+    "inputs": {
+      "e2e-config": {
+        "base-dir": ".",
+        "event-log-path": "events.ndjson",
+        "nested": {
+          "enabled": true,
+          "label": "nested"
+        },
+        "prefix": ""
+      },
+      "file-content": "two",
+      "file-path": "files/renamed.txt"
+    },
+    "backend": {
+      "name": "local",
+      "body": {
+        "path": ".unobin/state"
+      }
+    },
+    "steps": [
+      {
+        "address": "library-config.e2e",
+        "node-kind": "library-config",
+        "decision": "eval",
+        "inputs": {
+          "base-dir": ".",
+          "event-log-path": "events.ndjson",
+          "nested": {
+            "enabled": true,
+            "label": "nested"
+          },
+          "prefix": ""
+        },
+        "configuration": {
+          "kind": "object",
+          "members": {
+            "base-dir": {
+              "kind": "known",
+              "type": "string",
+              "value": "."
+            },
+            "event-log-path": {
+              "kind": "known",
+              "type": "string",
+              "value": "events.ndjson"
+            },
+            "nested": {
+              "kind": "object",
+              "members": {
+                "enabled": {
+                  "kind": "known",
+                  "type": "boolean",
+                  "value": true
+                },
+                "label": {
+                  "kind": "known",
+                  "type": "string",
+                  "value": "nested"
+                }
+              }
+            },
+            "prefix": {
+              "kind": "known",
+              "type": "string",
+              "value": ""
+            }
+          }
+        }
+      },
+      {
+        "address": "resource.doc",
+        "node-kind": "resource",
+        "binding": {
+          "alias": "e2e",
+          "library-path": "example.com/unobin/e2elib",
+          "kind": "file"
+        },
+        "decision": "replace",
+        "inputs": {
+          "content": "two",
+          "create-parents": true,
+          "mode": 420,
+          "path": "files/renamed.txt"
+        },
+        "configuration": {
+          "kind": "object",
+          "members": {
+            "base-dir": {
+              "kind": "known",
+              "type": "string",
+              "value": "."
+            },
+            "event-log-path": {
+              "kind": "known",
+              "type": "string",
+              "value": "events.ndjson"
+            },
+            "nested": {
+              "kind": "object",
+              "members": {
+                "enabled": {
+                  "kind": "known",
+                  "type": "boolean",
+                  "value": true
+                },
+                "label": {
+                  "kind": "known",
+                  "type": "string",
+                  "value": "nested"
+                }
+              }
+            },
+            "prefix": {
+              "kind": "known",
+              "type": "string",
+              "value": ""
+            }
+          }
+        },
+        "prior-inputs": {
+          "content": "two",
+          "create-parents": true,
+          "mode": 420,
+          "path": "files/item.txt"
+        },
+        "prior-configuration": {
+          "kind": "object",
+          "members": {
+            "base-dir": {
+              "kind": "known",
+              "type": "string",
+              "value": "."
+            },
+            "event-log-path": {
+              "kind": "known",
+              "type": "string",
+              "value": "events.ndjson"
+            },
+            "nested": {
+              "kind": "object",
+              "members": {
+                "enabled": {
+                  "kind": "known",
+                  "type": "boolean",
+                  "value": true
+                },
+                "label": {
+                  "kind": "known",
+                  "type": "string",
+                  "value": "nested"
+                }
+              }
+            },
+            "prefix": {
+              "kind": "known",
+              "type": "string",
+              "value": ""
+            }
+          }
+        },
+        "prior-outputs": {
+          "content": "two",
+          "exists": true,
+          "path": "files/item.txt",
+          "sha256": "3fc4ccfe745870e2c0d99f71f30ff0656c8dedd41cc1d7d3d376b0dbe685e2f3",
+          "size": 3
+        },
+        "observed-outputs": {
+          "content": "two",
+          "exists": true,
+          "path": "files/item.txt",
+          "sha256": "3fc4ccfe745870e2c0d99f71f30ff0656c8dedd41cc1d7d3d376b0dbe685e2f3",
+          "size": 3
+        },
+        "replacement-reasons": [
+          "path"
+        ]
+      },
+      {
+        "address": "output.content",
+        "node-kind": "output",
+        "decision": "eval"
+      },
+      {
+        "address": "output.path",
+        "node-kind": "output",
+        "decision": "eval"
+      },
+      {
+        "address": "output.sha256",
+        "node-kind": "output",
+        "decision": "eval"
+      }
+    ]
+  },
+  "snapshot-1": {
+    "format-version": 3,
+    "factory": {
+      "name": "lifecycle",
+      "version": "v0.0.0",
+      "content-revision": "<revision>"
+    },
+    "stack": "dev",
+    "generated-at": "<timestamp>",
+    "entries": [
+      {
+        "address": "resource.doc",
+        "category": "resource",
+        "composite": false,
+        "binding": {
+          "alias": "e2e",
+          "library-path": "example.com/unobin/e2elib",
+          "kind": "file"
+        },
+        "schema-version": 1,
+        "inputs": {
+          "content": "one",
+          "create-parents": true,
+          "mode": 420,
+          "path": "files/item.txt"
+        },
+        "outputs": {
+          "content": "one",
+          "exists": true,
+          "path": "files/item.txt",
+          "sha256": "7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed",
+          "size": 3
+        },
+        "configuration": {
+          "kind": "object",
+          "members": {
+            "base-dir": {
+              "kind": "known",
+              "type": "string",
+              "value": "."
+            },
+            "event-log-path": {
+              "kind": "known",
+              "type": "string",
+              "value": "events.ndjson"
+            },
+            "nested": {
+              "kind": "object",
+              "members": {
+                "enabled": {
+                  "kind": "known",
+                  "type": "boolean",
+                  "value": true
+                },
+                "label": {
+                  "kind": "known",
+                  "type": "string",
+                  "value": "nested"
+                }
+              }
+            },
+            "prefix": {
+              "kind": "known",
+              "type": "string",
+              "value": ""
+            }
+          }
+        }
+      }
+    ]
+  },
+  "snapshot-2": {
+    "format-version": 3,
+    "factory": {
+      "name": "lifecycle",
+      "version": "v0.0.0",
+      "content-revision": "<revision>"
+    },
+    "stack": "dev",
+    "generated-at": "<timestamp>",
+    "entries": [
+      {
+        "address": "resource.doc",
+        "category": "resource",
+        "composite": false,
+        "binding": {
+          "alias": "e2e",
+          "library-path": "example.com/unobin/e2elib",
+          "kind": "file"
+        },
+        "schema-version": 1,
+        "inputs": {
+          "content": "one",
+          "create-parents": true,
+          "mode": 420,
+          "path": "files/item.txt"
+        },
+        "outputs": {
+          "content": "one",
+          "exists": true,
+          "path": "files/item.txt",
+          "sha256": "7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed",
+          "size": 3
+        },
+        "configuration": {
+          "kind": "object",
+          "members": {
+            "base-dir": {
+              "kind": "known",
+              "type": "string",
+              "value": "."
+            },
+            "event-log-path": {
+              "kind": "known",
+              "type": "string",
+              "value": "events.ndjson"
+            },
+            "nested": {
+              "kind": "object",
+              "members": {
+                "enabled": {
+                  "kind": "known",
+                  "type": "boolean",
+                  "value": true
+                },
+                "label": {
+                  "kind": "known",
+                  "type": "string",
+                  "value": "nested"
+                }
+              }
+            },
+            "prefix": {
+              "kind": "known",
+              "type": "string",
+              "value": ""
+            }
+          }
+        }
+      }
+    ],
+    "outputs": {
+      "content": "one",
+      "path": "files/item.txt",
+      "sha256": "7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed"
+    }
+  },
+  "snapshot-3": {
+    "format-version": 3,
+    "factory": {
+      "name": "lifecycle",
+      "version": "v0.0.0",
+      "content-revision": "<revision>"
+    },
+    "stack": "dev",
+    "generated-at": "<timestamp>",
+    "entries": [
+      {
+        "address": "resource.doc",
+        "category": "resource",
+        "composite": false,
+        "binding": {
+          "alias": "e2e",
+          "library-path": "example.com/unobin/e2elib",
+          "kind": "file"
+        },
+        "schema-version": 1,
+        "inputs": {
+          "content": "two",
+          "create-parents": true,
+          "mode": 420,
+          "path": "files/item.txt"
+        },
+        "outputs": {
+          "content": "two",
+          "exists": true,
+          "path": "files/item.txt",
+          "sha256": "3fc4ccfe745870e2c0d99f71f30ff0656c8dedd41cc1d7d3d376b0dbe685e2f3",
+          "size": 3
+        },
+        "configuration": {
+          "kind": "object",
+          "members": {
+            "base-dir": {
+              "kind": "known",
+              "type": "string",
+              "value": "."
+            },
+            "event-log-path": {
+              "kind": "known",
+              "type": "string",
+              "value": "events.ndjson"
+            },
+            "nested": {
+              "kind": "object",
+              "members": {
+                "enabled": {
+                  "kind": "known",
+                  "type": "boolean",
+                  "value": true
+                },
+                "label": {
+                  "kind": "known",
+                  "type": "string",
+                  "value": "nested"
+                }
+              }
+            },
+            "prefix": {
+              "kind": "known",
+              "type": "string",
+              "value": ""
+            }
+          }
+        }
+      }
+    ],
+    "outputs": {
+      "content": "one",
+      "path": "files/item.txt",
+      "sha256": "7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed"
+    }
+  },
+  "snapshot-4": {
+    "format-version": 3,
+    "factory": {
+      "name": "lifecycle",
+      "version": "v0.0.0",
+      "content-revision": "<revision>"
+    },
+    "stack": "dev",
+    "generated-at": "<timestamp>",
+    "entries": [
+      {
+        "address": "resource.doc",
+        "category": "resource",
+        "composite": false,
+        "binding": {
+          "alias": "e2e",
+          "library-path": "example.com/unobin/e2elib",
+          "kind": "file"
+        },
+        "schema-version": 1,
+        "inputs": {
+          "content": "two",
+          "create-parents": true,
+          "mode": 420,
+          "path": "files/item.txt"
+        },
+        "outputs": {
+          "content": "two",
+          "exists": true,
+          "path": "files/item.txt",
+          "sha256": "3fc4ccfe745870e2c0d99f71f30ff0656c8dedd41cc1d7d3d376b0dbe685e2f3",
+          "size": 3
+        },
+        "configuration": {
+          "kind": "object",
+          "members": {
+            "base-dir": {
+              "kind": "known",
+              "type": "string",
+              "value": "."
+            },
+            "event-log-path": {
+              "kind": "known",
+              "type": "string",
+              "value": "events.ndjson"
+            },
+            "nested": {
+              "kind": "object",
+              "members": {
+                "enabled": {
+                  "kind": "known",
+                  "type": "boolean",
+                  "value": true
+                },
+                "label": {
+                  "kind": "known",
+                  "type": "string",
+                  "value": "nested"
+                }
+              }
+            },
+            "prefix": {
+              "kind": "known",
+              "type": "string",
+              "value": ""
+            }
+          }
+        }
+      }
+    ],
+    "outputs": {
+      "content": "two",
+      "path": "files/item.txt",
+      "sha256": "3fc4ccfe745870e2c0d99f71f30ff0656c8dedd41cc1d7d3d376b0dbe685e2f3"
+    }
+  },
+  "snapshot-5": {
+    "format-version": 3,
+    "factory": {
+      "name": "lifecycle",
+      "version": "v0.0.0",
+      "content-revision": "<revision>"
+    },
+    "stack": "dev",
+    "generated-at": "<timestamp>",
+    "entries": [],
+    "outputs": {
+      "content": "two",
+      "path": "files/item.txt",
+      "sha256": "3fc4ccfe745870e2c0d99f71f30ff0656c8dedd41cc1d7d3d376b0dbe685e2f3"
+    }
+  },
+  "snapshot-6": {
+    "format-version": 3,
+    "factory": {
+      "name": "lifecycle",
+      "version": "v0.0.0",
+      "content-revision": "<revision>"
+    },
+    "stack": "dev",
+    "generated-at": "<timestamp>",
+    "entries": [
+      {
+        "address": "resource.doc",
+        "category": "resource",
+        "composite": false,
+        "binding": {
+          "alias": "e2e",
+          "library-path": "example.com/unobin/e2elib",
+          "kind": "file"
+        },
+        "schema-version": 1,
+        "inputs": {
+          "content": "two",
+          "create-parents": true,
+          "mode": 420,
+          "path": "files/renamed.txt"
+        },
+        "outputs": {
+          "content": "two",
+          "exists": true,
+          "path": "files/renamed.txt",
+          "sha256": "3fc4ccfe745870e2c0d99f71f30ff0656c8dedd41cc1d7d3d376b0dbe685e2f3",
+          "size": 3
+        },
+        "configuration": {
+          "kind": "object",
+          "members": {
+            "base-dir": {
+              "kind": "known",
+              "type": "string",
+              "value": "."
+            },
+            "event-log-path": {
+              "kind": "known",
+              "type": "string",
+              "value": "events.ndjson"
+            },
+            "nested": {
+              "kind": "object",
+              "members": {
+                "enabled": {
+                  "kind": "known",
+                  "type": "boolean",
+                  "value": true
+                },
+                "label": {
+                  "kind": "known",
+                  "type": "string",
+                  "value": "nested"
+                }
+              }
+            },
+            "prefix": {
+              "kind": "known",
+              "type": "string",
+              "value": ""
+            }
+          }
+        }
+      }
+    ],
+    "outputs": {
+      "content": "two",
+      "path": "files/item.txt",
+      "sha256": "3fc4ccfe745870e2c0d99f71f30ff0656c8dedd41cc1d7d3d376b0dbe685e2f3"
+    }
+  },
+  "snapshot-7": {
+    "format-version": 3,
+    "factory": {
+      "name": "lifecycle",
+      "version": "v0.0.0",
+      "content-revision": "<revision>"
+    },
+    "stack": "dev",
+    "generated-at": "<timestamp>",
+    "entries": [
+      {
+        "address": "resource.doc",
+        "category": "resource",
+        "composite": false,
+        "binding": {
+          "alias": "e2e",
+          "library-path": "example.com/unobin/e2elib",
+          "kind": "file"
+        },
+        "schema-version": 1,
+        "inputs": {
+          "content": "two",
+          "create-parents": true,
+          "mode": 420,
+          "path": "files/renamed.txt"
+        },
+        "outputs": {
+          "content": "two",
+          "exists": true,
+          "path": "files/renamed.txt",
+          "sha256": "3fc4ccfe745870e2c0d99f71f30ff0656c8dedd41cc1d7d3d376b0dbe685e2f3",
+          "size": 3
+        },
+        "configuration": {
+          "kind": "object",
+          "members": {
+            "base-dir": {
+              "kind": "known",
+              "type": "string",
+              "value": "."
+            },
+            "event-log-path": {
+              "kind": "known",
+              "type": "string",
+              "value": "events.ndjson"
+            },
+            "nested": {
+              "kind": "object",
+              "members": {
+                "enabled": {
+                  "kind": "known",
+                  "type": "boolean",
+                  "value": true
+                },
+                "label": {
+                  "kind": "known",
+                  "type": "string",
+                  "value": "nested"
+                }
+              }
+            },
+            "prefix": {
+              "kind": "known",
+              "type": "string",
+              "value": ""
+            }
+          }
+        }
+      }
+    ],
+    "outputs": {
+      "content": "two",
+      "path": "files/renamed.txt",
+      "sha256": "3fc4ccfe745870e2c0d99f71f30ff0656c8dedd41cc1d7d3d376b0dbe685e2f3"
+    }
+  },
+  "snapshot-8": {
+    "format-version": 3,
+    "factory": {
+      "name": "lifecycle",
+      "version": "v0.0.0",
+      "content-revision": "<revision>"
+    },
+    "stack": "dev",
+    "generated-at": "<timestamp>",
+    "entries": [],
+    "outputs": {
+      "content": "two",
+      "path": "files/renamed.txt",
+      "sha256": "3fc4ccfe745870e2c0d99f71f30ff0656c8dedd41cc1d7d3d376b0dbe685e2f3"
+    }
+  },
+  "snapshot-9": {
+    "format-version": 3,
+    "factory": {
+      "name": "lifecycle",
+      "version": "v0.0.0",
+      "content-revision": "<revision>"
+    },
+    "stack": "dev",
+    "generated-at": "<timestamp>",
+    "entries": []
+  },
+  "update.ubp": {
+    "format-version": 3,
+    "factory": {
+      "name": "lifecycle",
+      "version": "v0.0.0",
+      "content-revision": "<revision>"
+    },
+    "stack": "dev",
+    "state-rev": "<revision>",
+    "generated-at": "<timestamp>",
+    "inputs": {
+      "e2e-config": {
+        "base-dir": ".",
+        "event-log-path": "events.ndjson",
+        "nested": {
+          "enabled": true,
+          "label": "nested"
+        },
+        "prefix": ""
+      },
+      "file-content": "two",
+      "file-path": "files/item.txt"
+    },
+    "backend": {
+      "name": "local",
+      "body": {
+        "path": ".unobin/state"
+      }
+    },
+    "steps": [
+      {
+        "address": "library-config.e2e",
+        "node-kind": "library-config",
+        "decision": "eval",
+        "inputs": {
+          "base-dir": ".",
+          "event-log-path": "events.ndjson",
+          "nested": {
+            "enabled": true,
+            "label": "nested"
+          },
+          "prefix": ""
+        },
+        "configuration": {
+          "kind": "object",
+          "members": {
+            "base-dir": {
+              "kind": "known",
+              "type": "string",
+              "value": "."
+            },
+            "event-log-path": {
+              "kind": "known",
+              "type": "string",
+              "value": "events.ndjson"
+            },
+            "nested": {
+              "kind": "object",
+              "members": {
+                "enabled": {
+                  "kind": "known",
+                  "type": "boolean",
+                  "value": true
+                },
+                "label": {
+                  "kind": "known",
+                  "type": "string",
+                  "value": "nested"
+                }
+              }
+            },
+            "prefix": {
+              "kind": "known",
+              "type": "string",
+              "value": ""
+            }
+          }
+        }
+      },
+      {
+        "address": "resource.doc",
+        "node-kind": "resource",
+        "binding": {
+          "alias": "e2e",
+          "library-path": "example.com/unobin/e2elib",
+          "kind": "file"
+        },
+        "decision": "update",
+        "inputs": {
+          "content": "two",
+          "create-parents": true,
+          "mode": 420,
+          "path": "files/item.txt"
+        },
+        "configuration": {
+          "kind": "object",
+          "members": {
+            "base-dir": {
+              "kind": "known",
+              "type": "string",
+              "value": "."
+            },
+            "event-log-path": {
+              "kind": "known",
+              "type": "string",
+              "value": "events.ndjson"
+            },
+            "nested": {
+              "kind": "object",
+              "members": {
+                "enabled": {
+                  "kind": "known",
+                  "type": "boolean",
+                  "value": true
+                },
+                "label": {
+                  "kind": "known",
+                  "type": "string",
+                  "value": "nested"
+                }
+              }
+            },
+            "prefix": {
+              "kind": "known",
+              "type": "string",
+              "value": ""
+            }
+          }
+        },
+        "prior-inputs": {
+          "content": "one",
+          "create-parents": true,
+          "mode": 420,
+          "path": "files/item.txt"
+        },
+        "prior-configuration": {
+          "kind": "object",
+          "members": {
+            "base-dir": {
+              "kind": "known",
+              "type": "string",
+              "value": "."
+            },
+            "event-log-path": {
+              "kind": "known",
+              "type": "string",
+              "value": "events.ndjson"
+            },
+            "nested": {
+              "kind": "object",
+              "members": {
+                "enabled": {
+                  "kind": "known",
+                  "type": "boolean",
+                  "value": true
+                },
+                "label": {
+                  "kind": "known",
+                  "type": "string",
+                  "value": "nested"
+                }
+              }
+            },
+            "prefix": {
+              "kind": "known",
+              "type": "string",
+              "value": ""
+            }
+          }
+        },
+        "prior-outputs": {
+          "content": "one",
+          "exists": true,
+          "path": "files/item.txt",
+          "sha256": "7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed",
+          "size": 3
+        },
+        "observed-outputs": {
+          "content": "one",
+          "exists": true,
+          "path": "files/item.txt",
+          "sha256": "7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed",
+          "size": 3
+        }
+      },
+      {
+        "address": "output.content",
+        "node-kind": "output",
+        "decision": "eval"
+      },
+      {
+        "address": "output.path",
+        "node-kind": "output",
+        "decision": "eval"
+      },
+      {
+        "address": "output.sha256",
+        "node-kind": "output",
+        "decision": "eval"
+      }
+    ]
+  }
+}

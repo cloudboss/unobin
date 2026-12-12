@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-func runCompiledCase(t *testing.T, cfg config, c CompiledCase) {
+func runCompiledCase(t *testing.T, cfg config, c CompiledCase) string {
 	t.Helper()
 	if testing.Short() && c.Build {
 		t.Skip("skipped: spawns go build")
@@ -98,6 +98,7 @@ func runCompiledCase(t *testing.T, cfg config, c CompiledCase) {
 		}
 		logProgress(t, "%s: determinism check done", c.Name)
 	}
+	return workspace
 }
 
 func prepareCompiledRuntimeWorkspace(workspace string, c CompiledCase) error {
