@@ -7,7 +7,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	goruntime "runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -84,10 +83,8 @@ func DeriveStackName(factoryPath string) string {
 	return strings.ToLower(base)
 }
 
-// GoMajorMinor returns the running Go toolchain's `<major>.<minor>` so
-// generated go.mod directives match the current toolchain.
 func GoMajorMinor() string {
-	return goMajorMinorFromVersion(goruntime.Version())
+	return goMajorMinorFromVersion(toolchain.Go.Version)
 }
 
 func goMajorMinorFromVersion(version string) string {

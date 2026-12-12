@@ -935,8 +935,6 @@ func ReadGoSchema(
 	return ReadGoSchemaWithCompatibility(sourcePath, nil, extra...)
 }
 
-// GoMajorMinor returns the running Go toolchain's `<major>.<minor>` so
-// the generated go.mod's `go` directive matches the current toolchain.
 func GoMajorMinor() string {
 	return projectpkg.GoMajorMinor()
 }

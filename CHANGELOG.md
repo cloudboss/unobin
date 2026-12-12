@@ -18,6 +18,7 @@ This changelog starts with v0.11.1. Earlier releases are listed in the [reposito
 
 ### Fixed
 
+- Generated modules use the pinned Go toolchain version by default, including when a newer Go release builds the CLI.
 - The editor uses unsaved UB library text for imports and updates open importers on edits and close.
 - Factory builds refuse to replace scripts, symlinks, and unrelated binaries at the output path.
 - Dependency locks include root directory assets, empty directories, and executable modes.
