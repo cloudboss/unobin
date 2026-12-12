@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	stdruntime "runtime"
 	"strings"
+	"sync"
 
 	"github.com/cloudboss/unobin/pkg/asset"
 	"github.com/cloudboss/unobin/pkg/deps"
@@ -40,6 +41,9 @@ type ProjectCache struct {
 	assetSets      map[string]*asset.Set
 	compositeDirs  map[string][]parsedCompositeFile
 	analysisGate   chan struct{}
+	editMu         sync.Mutex
+	documents      map[string]*Document
+	imports        map[string]map[string]bool
 }
 
 type parsedCompositeFile struct {
@@ -101,6 +105,8 @@ func newProjectCacheWithRemoteAndSchemaRoots(
 		assetSets:     map[string]*asset.Set{},
 		compositeDirs: map[string][]parsedCompositeFile{},
 		analysisGate:  make(chan struct{}, 1),
+		documents:     make(map[string]*Document),
+		imports:       make(map[string]map[string]bool),
 	}
 	cache.SetWorkspaceRoots(singleWorkspaceRoot(workspaceRoot))
 	return cache
@@ -211,18 +217,20 @@ func (c *ProjectCache) compositeFiles(dir string) ([]parsedCompositeFile, error)
 		return nil, nil
 	}
 	clean := filepath.Clean(dir)
-	if c != nil {
+	filesys := c.editorFiles(clean, "", os.DirFS(clean))
+	if c != nil && len(filesys.files) == 0 {
 		if cached, ok := c.compositeDirs[clean]; ok {
 			return cached, nil
 		}
 	}
-	matches, err := filepath.Glob(filepath.Join(clean, "*.ub"))
+	matches, err := fs.Glob(filesys, "*.ub")
 	if err != nil {
 		return nil, err
 	}
 	files := make([]parsedCompositeFile, 0, len(matches))
-	for _, path := range matches {
-		text, err := os.ReadFile(path)
+	for _, name := range matches {
+		path := filepath.Join(clean, name)
+		text, err := fs.ReadFile(filesys, name)
 		if err != nil {
 			return nil, err
 		}
@@ -236,7 +244,7 @@ func (c *ProjectCache) compositeFiles(dir string) ([]parsedCompositeFile, error)
 			file: file,
 		})
 	}
-	if c != nil {
+	if c != nil && len(filesys.files) == 0 {
 		if c.compositeDirs == nil {
 			c.compositeDirs = map[string][]parsedCompositeFile{}
 		}

@@ -91,7 +91,7 @@ func diagnosticsForLibraryFile(
 		return diagnosticsForErrorWithPath(path, text, nil, err)
 	}
 	if !ok {
-		opts = diagnosticLooseLibraryOptions(path, library)
+		opts = diagnosticLooseLibraryOptions(path, library, projects)
 	}
 	if err := sourcecheck.CheckLibraryFile(library, opts); err != nil {
 		return diagnosticsForErrorWithPath(path, text, nil, err)
@@ -129,11 +129,14 @@ func diagnosticSourceCheckOptions(
 	if err != nil {
 		return sourcecheck.Options{}, false, err
 	}
+	resolver := *project.Resolver
+	resolver.projects, resolver.importer = projects, path
+	source := resolver.editorSource(diagnosticProjectSource(path, project.Root))
 	return sourcecheck.Options{
 		ProjectDir:     project.Root,
-		Source:         diagnosticProjectSource(path, project.Root),
+		Source:         source,
 		RootSourceFile: diagnosticProjectSourceFile(path, project.Root),
-		Resolver:       project.Resolver,
+		Resolver:       &resolver,
 		Versions:       versions,
 		SchemaCache:    diagnosticSchemaCache(project),
 		Mode:           sourcecheck.ModeNoFetch,
@@ -174,13 +177,16 @@ func diagnosticSchemaCache(project *Project) *sourcecheck.SchemaCache {
 func diagnosticLooseLibraryOptions(
 	path string,
 	library *syntax.LibraryFile,
+	projects *ProjectCache,
 ) sourcecheck.Options {
 	dir := filepath.Dir(path)
+	resolver := NewImportResolver(dir, nil, nil, nil)
+	resolver.projects, resolver.importer = projects, path
 	return sourcecheck.Options{
 		ProjectDir:     dir,
-		Source:         diagnosticProjectSource(path, dir),
+		Source:         resolver.editorSource(diagnosticProjectSource(path, dir)),
 		RootSourceFile: diagnosticProjectSourceFile(path, dir),
-		Resolver:       NewImportResolver(dir, nil, nil, nil),
+		Resolver:       resolver,
 		Versions:       diagnosticLibraryVersions(library),
 		Mode:           sourcecheck.ModeNoFetch,
 	}

@@ -192,7 +192,7 @@ func (s *Session) handleDidOpen(params json.RawMessage) *protocol.ResponseError 
 	if err != nil {
 		return protocol.InvalidParams(err.Error())
 	}
-	return s.publishDiagnostics(doc)
+	return s.publishChangedDiagnostics(s.projects.updateDocument(doc, false))
 }
 
 func (s *Session) handleDidChange(params json.RawMessage) *protocol.ResponseError {
@@ -215,7 +215,7 @@ func (s *Session) handleDidChange(params json.RawMessage) *protocol.ResponseErro
 	if err != nil {
 		return protocol.InvalidParams(err.Error())
 	}
-	return s.publishDiagnostics(doc)
+	return s.publishChangedDiagnostics(s.projects.updateDocument(doc, false))
 }
 
 func (s *Session) handleDidSave(
@@ -267,10 +267,12 @@ func (s *Session) invalidateAndPublish(
 	projects := s.projects
 	s.mu.Unlock()
 
+	var affected []*Document
 	if projects != nil {
 		if !projects.acquireAnalysis(ctx) {
 			return requestCanceled()
 		}
+		affected = projects.affectedDocuments(paths)
 		for _, path := range paths {
 			projects.InvalidatePath(path)
 		}
@@ -282,9 +284,7 @@ func (s *Session) invalidateAndPublish(
 	if err := s.requestStateError(ctx); err != nil {
 		return err
 	}
-	s.dependencyVersion++
-	clear(s.analyses)
-	return s.publishOpenDiagnostics()
+	return s.publishChangedDiagnostics(affected)
 }
 
 func (s *Session) handleDidClose(
@@ -301,15 +301,23 @@ func (s *Session) handleDidClose(
 		s.mu.Unlock()
 		return err
 	}
+	doc, open := s.documents.Get(close.TextDocument.URI)
 	s.documents.Close(close.TextDocument.URI)
 	delete(s.analyses, close.TextDocument.URI)
+	var publishErr *protocol.ResponseError
+	if open {
+		publishErr = s.publishChangedDiagnostics(s.projects.updateDocument(doc, true))
+	}
 	workers := s.workers
 	sender := s.sender
 	s.mu.Unlock()
 	if workers != nil {
 		workers.cancelDocument(close.TextDocument.URI)
 	}
-	return publishEmptyDiagnosticsWithSender(sender, close.TextDocument.URI)
+	if err := publishEmptyDiagnosticsWithSender(sender, close.TextDocument.URI); err != nil {
+		return err
+	}
+	return publishErr
 }
 
 func (s *Session) handleFormatting(
@@ -439,7 +447,7 @@ func (s *Session) publishDiagnostics(doc *Document) *protocol.ResponseError {
 		return nil
 	}
 	if s.workers != nil {
-		s.workers.submit(doc, s.dependencyVersion)
+		s.workers.submit(doc, s.cachedAnalysisFor(doc).dependencyVersion)
 		return nil
 	}
 	version := doc.Version

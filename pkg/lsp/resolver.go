@@ -15,11 +15,13 @@ type cachedRemoteSource interface {
 
 // ImportResolver resolves LSP imports without network access.
 type ImportResolver struct {
-	root    string
-	project *deps.Project
-	lock    *deps.ProjectLock
-	local   *resolve.LocalResolver
-	remote  cachedRemoteSource
+	root     string
+	project  *deps.Project
+	lock     *deps.ProjectLock
+	local    *resolve.LocalResolver
+	remote   cachedRemoteSource
+	projects *ProjectCache
+	importer string
 }
 
 // NewImportResolver returns an import resolver for one project root.
@@ -60,7 +62,7 @@ func (r *ImportResolver) ResolveNoFetch(
 		if err != nil {
 			return nil, false, err
 		}
-		return src, true, nil
+		return r.editorSource(src), true, nil
 	case *resolve.RemoteImport:
 		if src, ok, err := r.resolveReplacement(v); ok || err != nil {
 			return src, ok, err
@@ -84,7 +86,7 @@ func (r *ImportResolver) ResolveNoFetchFrom(
 	if err != nil {
 		return nil, false, err
 	}
-	return src, true, nil
+	return r.editorSource(src), true, nil
 }
 
 func (r *ImportResolver) resolveReplacement(
@@ -109,7 +111,7 @@ func (r *ImportResolver) resolveReplacement(
 	if err != nil {
 		return nil, false, err
 	}
-	return src, true, nil
+	return r.editorSource(src), true, nil
 }
 
 func (r *ImportResolver) resolveCachedRemote(
@@ -126,7 +128,8 @@ func (r *ImportResolver) resolveCachedRemote(
 	cachedRef.ProjectSubdir = owner.Project.Subdir
 	cachedRef.PackageSubdir = ref.Subdir
 	cachedRef.Version = entry.Version
-	return r.remote.CachedSource(&cachedRef, entry.Commit)
+	src, found, err := r.remote.CachedSource(&cachedRef, entry.Commit)
+	return r.editorSource(src), found, err
 }
 
 func cachedProjectLockOwner(

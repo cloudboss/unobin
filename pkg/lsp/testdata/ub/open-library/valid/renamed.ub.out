@@ -1,0 +1,7 @@
+open []
+definition 10:0-10:3
+change [resolve: library "bundle" has no resource "web"]
+new file []
+close new file [resolve: library "bundle" has no resource "web"]
+close []
+definition 0:0-0:3

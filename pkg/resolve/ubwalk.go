@@ -3,7 +3,6 @@ package resolve
 import (
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	pathpkg "path"
 	"path/filepath"
@@ -720,7 +719,7 @@ func (w *ubWalker) parseLibrary(
 	sourceFiles := make(map[string]syntax.SourceFileSpec, len(matches))
 	var entries []CompositeEntry
 	for _, filename := range matches {
-		b, err := readSourceFile(source, filename)
+		b, err := fs.ReadFile(source.FS, filename)
 		if err != nil {
 			return nil, fmt.Errorf("read %s: %w", filename, err)
 		}
@@ -1044,15 +1043,6 @@ func addSyntaxLibraryBody(
 	}
 	bodies[kind][name] = body
 	return nil
-}
-
-func readSourceFile(s *Source, name string) ([]byte, error) {
-	f, err := s.FS.Open(name)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = f.Close() }()
-	return io.ReadAll(f)
 }
 
 func sortedAliases(refs map[string]ImportRef) []string {

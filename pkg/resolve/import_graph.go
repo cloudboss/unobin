@@ -128,7 +128,7 @@ func readUBSourceFiles(source *Source) (map[string][]byte, error) {
 	}
 	files := make(map[string][]byte, len(names))
 	for _, name := range names {
-		body, err := readSourceFile(source, name)
+		body, err := fs.ReadFile(source.FS, name)
 		if err != nil {
 			return nil, fmt.Errorf("read %s: %w", name, err)
 		}

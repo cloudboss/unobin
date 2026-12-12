@@ -35,7 +35,7 @@ func (a *bodyAnalysis) checked(projects *ProjectCache) (*program.CheckedBody, er
 			return
 		}
 		if !ok {
-			opts = diagnosticLooseLibraryOptions(a.path, a.library)
+			opts = diagnosticLooseLibraryOptions(a.path, a.library, projects)
 		}
 		a.result, a.err = sourcecheck.AnalyzeFactoryBody(*a.body, opts)
 		if a.result == nil || !ok {

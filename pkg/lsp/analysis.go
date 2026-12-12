@@ -104,7 +104,7 @@ func (s *Session) analysisFor(doc *Document) *documentAnalysis {
 
 func (s *Session) cachedAnalysisFor(doc *Document) *documentAnalysis {
 	if analysis := s.analyses[doc.URI]; analysis != nil &&
-		analysis.document == doc && analysis.dependencyVersion == s.dependencyVersion {
+		analysis.document == doc {
 		return analysis
 	}
 	analyze := s.analyzeDocument

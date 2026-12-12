@@ -3,6 +3,7 @@ package lsp
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,6 +17,121 @@ import (
 	"github.com/cloudboss/unobin/pkg/resolve"
 	"github.com/cloudboss/unobin/pkg/typecheck"
 )
+
+func TestUnsavedImportedLibrary(t *testing.T) {
+	const dir = "testdata/ub/open-library/valid"
+	ubtest.Run(t, dir, func(_ string, renamed []byte) (string, []string) {
+		root, path, text, library := definitionProject(t)
+		session := NewSession("dev")
+		sent := make(chan protocol.PublishDiagnosticsParams, 8)
+		session.SetSender(func(_ string, params any) error {
+			sent <- params.(protocol.PublishDiagnosticsParams)
+			return nil
+		})
+		session.projects = NewProjectCache(root)
+		session.startDiagnosticWorkers(t.Context(), 2)
+		defer func() { require.NoError(t, session.closeDiagnosticWorkers()) }()
+		uri := PathToFileURI(path)
+		libURI := PathToFileURI(library)
+		var got strings.Builder
+		updates := func(event, changedURI string) {
+			t.Helper()
+			var uris []string
+			for range 2 {
+				update := nextSessionDiagnostics(t, sent)
+				uris = append(uris, update.URI)
+				if update.URI == uri {
+					require.NotNil(t, update.Version)
+					require.Equal(t, int32(1), *update.Version)
+					fmt.Fprintln(&got, event, diagnosticMessages(update.Diagnostics))
+				}
+			}
+			require.ElementsMatch(t, []string{uri, changedURI}, uris)
+		}
+		definition := func() {
+			t.Helper()
+			pos := positionInText(text, "bundle.web", "web")
+			result, err := requestDefinition(t, session, uri, pos)
+			require.Nil(t, err)
+			for _, loc := range result.([]protocol.Location) {
+				require.Equal(t, libURI, loc.URI)
+				start, end := loc.Range.Start, loc.Range.End
+				fmt.Fprintf(&got, "definition %d:%d-%d:%d\n",
+					start.Line, start.Character, end.Line, end.Character)
+			}
+		}
+		moved := ubtest.ReadValidFixture(t, "testdata/ub/definition", "reordered")
+		require.Nil(t, openDocument(t, session, libURI, 1, moved))
+		require.Nil(t, openDocument(t, session, uri, 1, text))
+		updates("open", libURI)
+		definition()
+		require.Nil(t, changeDocument(t, session, libURI, 2, string(renamed)))
+		updates("change", libURI)
+		extraURI := PathToFileURI(filepath.Join(filepath.Dir(library), "web.ub"))
+		extra := ubtest.ReadValidFixture(t, "testdata/ub/definition", "web")
+		require.Nil(t, openDocument(t, session, extraURI, 1, extra))
+		updates("new file", extraURI)
+		require.Nil(t, closeDocument(t, session, extraURI))
+		updates("close new file", extraURI)
+		require.Nil(t, closeDocument(t, session, libURI))
+		updates("close", libURI)
+		definition()
+		return got.String(), nil
+	})
+}
+
+func TestWatchedLibraryCreationUpdatesImporter(t *testing.T) {
+	root, path, text, library := definitionProject(t)
+	moved := filepath.Join(root, "elsewhere")
+	require.NoError(t, os.Rename(filepath.Dir(library), moved))
+	session, sent := newDiagnosticSession(t)
+	session.projects = NewProjectCache(root)
+	uri := PathToFileURI(path)
+	require.Nil(t, openDocument(t, session, uri, 1, text))
+	first := requirePublishDiagnostics(t, (*sent)[0])
+	require.NotEmpty(t, first.Diagnostics)
+	*sent = nil
+	require.NoError(t, os.Rename(moved, filepath.Dir(library)))
+	require.Nil(t, session.invalidateAndPublish(t.Context(), []string{library}))
+	var got strings.Builder
+	for _, msg := range *sent {
+		update := requirePublishDiagnostics(t, msg)
+		require.Equal(t, uri, update.URI)
+		fmt.Fprintln(&got, diagnosticMessages(update.Diagnostics))
+	}
+	want, err := os.ReadFile("testdata/created-library.txt")
+	require.NoError(t, err)
+	require.Equal(t, string(want), got.String())
+}
+
+func TestUnrelatedSaveReusesSemanticChecks(t *testing.T) {
+	session, updates, remote, _, path, text := semanticEditorSession(t)
+	require.Nil(t, openDocument(t, session, PathToFileURI(path), 1, text))
+	require.Empty(t, nextSessionDiagnostics(t, updates).Diagnostics)
+	before := remote.calls.Load()
+	require.Positive(t, before)
+	unrelated := filepath.Join(filepath.Dir(path), "sibling", "other.ub")
+	require.NoError(t, os.MkdirAll(filepath.Dir(unrelated), 0o755))
+	require.NoError(t, os.WriteFile(unrelated, []byte(text), 0o644))
+	params, err := json.Marshal(protocol.DidChangeWatchedFilesParams{
+		Changes: []protocol.FileEvent{{
+			URI: PathToFileURI(unrelated), Type: protocol.FileChangeTypeChanged,
+		}, {
+			URI:  PathToFileURI(filepath.Join(t.TempDir(), "other.ub")),
+			Type: protocol.FileChangeTypeChanged,
+		}},
+	})
+	require.NoError(t, err)
+	_, rpcErr := session.HandleRequest(t.Context(), &protocol.RequestMessage{
+		JSONRPC: "2.0", Method: "workspace/didChangeWatchedFiles", Params: params,
+	})
+	require.Nil(t, rpcErr)
+	want, err := os.ReadFile("testdata/unrelated-watch.txt")
+	require.NoError(t, err)
+	got := fmt.Sprintf("cache lookups %d\ndiagnostics %d\n",
+		remote.calls.Load()-before, len(updates))
+	require.Equal(t, string(want), got)
+}
 
 func TestSessionFeaturesReuseCheckedImports(t *testing.T) {
 	session, updates, remote, _, path, text := semanticEditorSession(t)

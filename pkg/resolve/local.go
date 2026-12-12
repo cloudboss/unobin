@@ -78,6 +78,11 @@ func ResolveLocalSource(li *LocalImport, parent *Source) (*Source, error) {
 			return nil, absoluteLocalImportError(li.Path)
 		}
 		abs := filepath.Join(parent.Path, li.Path)
+		// Record missing imports so the editor can check them when the directory appears.
+		var view fs.FS
+		if files, ok := parent.FS.(interface{ LocalSourceFS(string) fs.FS }); ok {
+			view = files.LocalSourceFS(abs)
+		}
 		if err := checkLocalPathSymlinks(parent.Path, li.Path); err != nil {
 			return nil, err
 		}
@@ -87,6 +92,9 @@ func ResolveLocalSource(li *LocalImport, parent *Source) (*Source, error) {
 		child, err := localSourceFromPath(li.Path, abs)
 		if err != nil {
 			return nil, err
+		}
+		if view != nil {
+			child.FS = view
 		}
 		child.LocalPath = childLocalPath(parent, li.Path)
 		preserveLocalProjectMetadata(child, parent, li.Path)

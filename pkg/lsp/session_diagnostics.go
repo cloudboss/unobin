@@ -34,12 +34,12 @@ func (s *Session) analyzeDiagnostics(
 ) *documentAnalysis {
 	s.mu.Lock()
 	current, open := s.documents.Get(doc.URI)
-	if !open || current != doc || s.dependencyVersion != revision ||
+	analysis := s.analyses[doc.URI]
+	if !open || current != doc || analysis == nil || analysis.dependencyVersion != revision ||
 		s.requestStateError(ctx) != nil {
 		s.mu.Unlock()
 		return nil
 	}
-	analysis := s.cachedAnalysisFor(doc)
 	projects := s.projects
 	s.mu.Unlock()
 	analysis.prepareSyntax()
@@ -60,7 +60,7 @@ func (s *Session) publishAnalyzedDiagnostics(ctx context.Context, analysis *docu
 	s.mu.Lock()
 	doc := analysis.document
 	current, open := s.documents.Get(doc.URI)
-	if !open || current != doc || analysis.dependencyVersion != s.dependencyVersion ||
+	if !open || current != doc || s.analyses[doc.URI] != analysis ||
 		s.requestStateError(ctx) != nil || s.sender == nil {
 		s.mu.Unlock()
 		return
@@ -85,8 +85,16 @@ func (s *Session) publishAnalyzedDiagnostics(ctx context.Context, analysis *docu
 	}
 }
 
-func (s *Session) publishOpenDiagnostics() *protocol.ResponseError {
-	for _, doc := range s.documents.documents {
+func (s *Session) publishChangedDiagnostics(docs []*Document) *protocol.ResponseError {
+	if len(docs) == 0 {
+		return nil
+	}
+	s.dependencyVersion++
+	for _, doc := range docs {
+		if current, _ := s.documents.Get(doc.URI); current != doc {
+			continue
+		}
+		delete(s.analyses, doc.URI)
 		if err := s.publishDiagnostics(doc); err != nil {
 			return err
 		}

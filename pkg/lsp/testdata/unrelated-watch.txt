@@ -1,0 +1,2 @@
+cache lookups 0
+diagnostics 0

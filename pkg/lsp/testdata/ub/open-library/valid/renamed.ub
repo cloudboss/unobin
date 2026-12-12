@@ -1,0 +1,18 @@
+app: resource {
+  inputs: {
+    name: { type: string }
+  }
+  outputs: {
+    id: { value: 'web-id' }
+  }
+}
+lookup: data-source {
+  outputs: {
+    id: { value: 'lookup-id' }
+  }
+}
+deploy: action {
+  outputs: {
+    id: { value: 'deploy-id' }
+  }
+}
