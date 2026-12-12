@@ -10,6 +10,18 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func (op *operationContext) acquire(
+	waitCtx context.Context,
+	key acquisitionKey,
+	run func(context.Context) (*evaluatedValue, error),
+) (*evaluatedValue, error) {
+	slot, err := op.startAcquisition(waitCtx, key, run)
+	if err != nil {
+		return nil, err
+	}
+	return slot.wait(waitCtx)
+}
+
 func TestAcquisitionSlotSharesSingleReadAcrossConcurrentConsumers(t *testing.T) {
 	op := newOperationContext(context.Background())
 	defer op.finish()

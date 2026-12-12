@@ -60,19 +60,12 @@ type Node struct {
 
 	ForEach lang.Expr
 
-	// LockName is the value of a node body's `@lock:` field. Two nodes
-	// sharing a non-empty LockName cannot run in parallel under apply's
-	// scheduler, even on unrelated DAG branches. Empty means the node is
-	// not under a named lock. It applies to any category; since the
-	// scheduler only runs nodes in parallel at apply, a lock has no
-	// effect on a data source whose inputs are known and read at plan.
+	// A named lock excludes concurrent apply steps and serializes the
+	// plan-time reads of a repeated data source.
 	LockName string
 
-	// Timeout is the parsed value of a node body's `@timeout:` field: a
-	// limit on how long the node's apply step may run. Zero means no
-	// limit. On expiry the step's context is cancelled and the step
-	// fails like any other apply error. Like @lock it only bites at
-	// apply, so it does not bound a data source read at plan.
+	// Timeout bounds each apply step and each plan-time data lookup.
+	// Zero leaves the caller's deadline in effect.
 	Timeout time.Duration
 
 	// Nonpersistent marks a data-source node (primitive or composite) whose

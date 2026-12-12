@@ -1,0 +1,8 @@
+resources: { start: core.thing { tag: 'pending' } }
+data-sources: {
+  item: core.dial {
+    @for-each: input.items
+    @depends-on: [resource.start]
+    key: @each.key
+  }
+}

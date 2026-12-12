@@ -4,9 +4,12 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/require"
@@ -101,11 +104,15 @@ func (r *trackedResource) Delete(
 type dialDataSource struct {
 	Key string
 
+	read  func(context.Context, string) (any, error)
 	value *string
 	reads *int64
 }
 
-func (d *dialDataSource) Read(_ context.Context, _ any) (any, error) {
+func (d *dialDataSource) Read(ctx context.Context, _ any) (any, error) {
+	if d.read != nil {
+		return d.read(ctx, d.Key)
+	}
 	atomic.AddInt64(d.reads, 1)
 	return map[string]any{"value": *d.value + ":" + d.Key}, nil
 }
@@ -406,6 +413,98 @@ func TestDataStoredInStateAndPruned(t *testing.T) {
 }
 
 // Each @for-each instance reads at plan with its own key.
+func TestRepeatedDataReadOrder(t *testing.T) {
+	ubtest.Run(t, "testdata/ub/repeated-data", func(name string, src []byte) (string, []string) {
+		var got strings.Builder
+		type trial struct {
+			limit int
+			stop  string
+		}
+		trials := []trial{{limit: 2}}
+		if name == "valid/normal" {
+			trials = []trial{
+				{limit: 1}, {limit: 2}, {}, {limit: 2, stop: "cancel"}, {limit: 2, stop: "failure"},
+			}
+		}
+		for _, tc := range trials {
+			synctest.Test(t, func(t *testing.T) {
+				var mu sync.Mutex
+				var keys, canceled []string
+				var peak, active int
+				read := func(ctx context.Context, key string) (any, error) {
+					mu.Lock()
+					keys = append(keys, key)
+					active++
+					peak = max(active, peak)
+					mu.Unlock()
+					defer func() {
+						mu.Lock()
+						active--
+						mu.Unlock()
+					}()
+					delay := time.Second
+					if key == "b" && tc.stop == "failure" {
+						delay *= 5
+					} else if key == "a" {
+						delay *= 2
+					}
+					select {
+					case <-ctx.Done():
+						mu.Lock()
+						canceled = append(canceled, key)
+						mu.Unlock()
+						return nil, ctx.Err()
+					case <-time.After(delay):
+						if tc.stop == "failure" && key == "a" {
+							return nil, fmt.Errorf("failed lookup %s", key)
+						}
+						return map[string]any{"value": key}, nil
+					}
+				}
+				libs := dataPlanModules(nil, nil)
+				libs["core"].DataSources["dial"] = MakeDataSourceWith[dialDataSource, any, any](
+					func() *dialDataSource { return &dialDataSource{read: read} },
+				)
+				info := state.FactoryInfo{Name: "test-stack"}
+				exec := planTestExecutor(t, string(src), libs, newStateStore(t), info)
+				exec.Parallelism = tc.limit
+				items := map[string]any{"b": "2", "c": "3", "a": "1", "d": "4"}
+				exec.Inputs = map[string]any{"items": items}
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				if tc.stop == "cancel" {
+					time.AfterFunc(50*time.Millisecond, cancel)
+				}
+				plan, err := exec.Plan(ctx)
+				slices.Sort(keys)
+				fmt.Fprintln(&got, "workers", tc.limit, "peak", peak, "active", active, "keys", keys)
+				if tc.stop != "" {
+					if tc.stop == "cancel" {
+						require.ErrorIs(t, err, context.Canceled)
+					} else {
+						require.ErrorContains(t, err, "failed lookup a")
+					}
+					slices.Sort(canceled)
+					fmt.Fprintln(&got, tc.stop, "canceled", canceled)
+					return
+				}
+				if name == "valid/deadline" {
+					require.ErrorIs(t, err, context.DeadlineExceeded)
+					fmt.Fprintln(&got, "deadline exceeded")
+					return
+				}
+				require.NoError(t, err)
+				for _, step := range plan.Steps {
+					if step.Kind == NodeDataSource {
+						fmt.Fprintln(&got, step.Address, step.Nonpersistent, step.ObservedOutputs)
+					}
+				}
+			})
+		}
+		return got.String(), nil
+	})
+}
+
 func TestForEachDataReadsAtPlan(t *testing.T) {
 	src := planDataFixture(t, "for-each-data")
 	value := "v"

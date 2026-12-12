@@ -554,10 +554,11 @@ func (e *Executor) planOneInstance(
 		}
 		return e.planOneAction(rs, n, scope, addr)
 	case NodeDataSource:
-		if _, err := e.dataRegistration(n); err != nil {
+		read, err := e.startPlanData(ctx, rs, n, scope, addr)
+		if err != nil {
 			return nil, err
 		}
-		return e.planOneData(ctx, rs, n, scope, addr)
+		return read.finish(ctx, rs, n)
 	}
 	return nil, fmt.Errorf("%s: unsupported node kind %q", addr, n.Category())
 }
@@ -910,16 +911,47 @@ func (e *Executor) upgradeActionRerun(rs *runState, steps []*PlanStep) {
 	}
 }
 
-// planOneData plans a single data source instance against the given
-// scope and state address. A data source whose inputs all resolved is
-// read here, during the plan, so everything downstream of it diffs a
-// real value instead of a pending one; the result rides the step as
-// ObservedOutputs and apply verifies the world still agrees. Inputs
-// still waiting on an upstream node defer the read to apply, as
-// before.
-func (e *Executor) planOneData(
-	ctx context.Context, rs *runState, n *Node, scope *EvalContext, addr string,
+type plannedDataRead struct {
+	step *PlanStep
+	slot *acquisitionSlot
+	body *evaluatedValue
+}
+
+func (r *plannedDataRead) finish(
+	ctx context.Context, rs *runState, n *Node,
 ) (*PlanStep, error) {
+	step := r.step
+	if r.slot == nil {
+		return step, nil
+	}
+	outVal, err := r.slot.wait(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if step.Nonpersistent {
+		addr := step.Address
+		origin := lookupOrigin{address: addr, binding: bindingLabel(n), generation: 0}
+		if rs.unsavedDataValues == nil {
+			rs.unsavedDataValues = map[string]*evaluatedValue{}
+		}
+		rs.unsavedDataValues[addr] = mergeEvaluatedAttrs(r.body, outVal).withOrigins(origin)
+		return step, nil
+	}
+	observed, err := outVal.ordinaryMap()
+	if err != nil {
+		return nil, err
+	}
+	step.ObservedOutputs = observed
+	return step, nil
+}
+
+func (e *Executor) startPlanData(
+	ctx context.Context, rs *runState, n *Node, scope *EvalContext, addr string,
+) (*plannedDataRead, error) {
+	dt, err := e.dataRegistration(n)
+	if err != nil {
+		return nil, err
+	}
 	nonpersistent := isNonpersistentDataNode(e.DAG, n)
 	bodyVal, err := evaluateBody(n.Body, scope)
 	if err != nil {
@@ -969,7 +1001,7 @@ func (e *Executor) planOneData(
 				return nil, err
 			}
 		}
-		return step, nil
+		return &plannedDataRead{step: step}, nil
 	}
 	liveInputs := inputs
 	if nonpersistent {
@@ -985,10 +1017,6 @@ func (e *Executor) planOneData(
 		return nil, errors.Join(errs...)
 	}
 	step.constraintsChecked = true
-	dt, err := e.dataRegistration(n)
-	if err != nil {
-		return nil, err
-	}
 	receiver, err := newReceiverGuarded(dt)
 	if err != nil {
 		return nil, err
@@ -997,26 +1025,11 @@ func (e *Executor) planOneData(
 		return nil, err
 	}
 	cfgVal := e.configFor(rs, n, addr)
-	outVal, err := rs.operation.readData(
-		ctx, n, addr, 0, dt, receiver, cfgVal,
-	)
+	slot, err := rs.operation.startDataRead(ctx, n, addr, 0, dt, receiver, cfgVal)
 	if err != nil {
 		return nil, err
 	}
-	if nonpersistent {
-		origin := lookupOrigin{address: addr, binding: bindingLabel(n), generation: 0}
-		if rs.unsavedDataValues == nil {
-			rs.unsavedDataValues = map[string]*evaluatedValue{}
-		}
-		rs.unsavedDataValues[addr] = mergeEvaluatedAttrs(bodyVal, outVal).withOrigins(origin)
-		return step, nil
-	}
-	observed, err := outVal.ordinaryMap()
-	if err != nil {
-		return nil, err
-	}
-	step.ObservedOutputs = observed
-	return step, nil
+	return &plannedDataRead{step: step, slot: slot, body: bodyVal}, nil
 }
 
 // dependsOnChange reports whether the data source reads from a node

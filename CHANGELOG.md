@@ -10,6 +10,7 @@ This changelog starts with v0.11.1. Earlier releases are listed in the [reposito
 
 ### Changed
 
+- Plan independent instances of a repeated data source in parallel up to the worker limit. A named lock keeps the reads sequential.
 - Use Go 1.27.5 for the CLI, factory builds, and benchmarks.
 - A default on a nested library configuration field now applies only when its parent object exists. Set the parent to `{}` to use its child defaults. An omitted optional parent stays absent, and an omitted required parent without its own default produces an error.
 - Reject unencrypted (`noop`) plans during `factory apply` by default; pass `--allow-unencrypted-plan` to apply them explicitly.

@@ -58,38 +58,20 @@ func (op *operationContext) finish() {
 	})
 }
 
-func (op *operationContext) readData(
-	ctx context.Context, node *Node, address string, generation uint64,
-	source DataSourceRegistration, receiver, config any,
-) (*evaluatedValue, error) {
-	key := acquisitionKey{address: address, binding: bindingLabel(node), generation: generation}
-	return op.acquire(ctx, key, func(readCtx context.Context) (*evaluatedValue, error) {
-		if node.Timeout > 0 {
-			var cancel context.CancelFunc
-			readCtx, cancel = context.WithTimeout(readCtx, node.Timeout)
-			defer cancel()
-		}
-		result, err := source.Read(readCtx, receiver, config)
-		if err != nil {
-			blameLibrary(err, node.Alias)
-			return nil, diagnostic.Context("read", err)
-		}
-		outputs, err := mapify(result)
-		if err != nil {
-			return nil, fmt.Errorf("convert outputs: %w", err)
-		}
-		if outputs == nil {
-			outputs = map[string]any{}
-		}
-		return newEvaluatedValue(outputs)
-	})
+func (slot *acquisitionSlot) wait(ctx context.Context) (*evaluatedValue, error) {
+	select {
+	case <-slot.done:
+		return slot.value, slot.err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
-func (op *operationContext) acquire(
+func (op *operationContext) startAcquisition(
 	waitCtx context.Context,
 	key acquisitionKey,
 	run func(context.Context) (*evaluatedValue, error),
-) (*evaluatedValue, error) {
+) (*acquisitionSlot, error) {
 	if err := waitCtx.Err(); err != nil {
 		return nil, err
 	}
@@ -121,16 +103,47 @@ func (op *operationContext) acquire(
 			slot.value = val
 			slot.err = err
 		})
-		op.internalMu.Unlock()
-	} else {
-		op.internalMu.Unlock()
 	}
-	select {
-	case <-slot.done:
-		return slot.value, slot.err
-	case <-waitCtx.Done():
-		return nil, waitCtx.Err()
+	op.internalMu.Unlock()
+	return slot, nil
+}
+
+func (op *operationContext) startDataRead(
+	ctx context.Context, node *Node, address string, generation uint64,
+	source DataSourceRegistration, receiver, config any,
+) (*acquisitionSlot, error) {
+	key := acquisitionKey{address: address, binding: bindingLabel(node), generation: generation}
+	return op.startAcquisition(ctx, key, func(readCtx context.Context) (*evaluatedValue, error) {
+		if node.Timeout > 0 {
+			var cancel context.CancelFunc
+			readCtx, cancel = context.WithTimeout(readCtx, node.Timeout)
+			defer cancel()
+		}
+		result, err := source.Read(readCtx, receiver, config)
+		if err != nil {
+			blameLibrary(err, node.Alias)
+			return nil, diagnostic.Context("read", err)
+		}
+		outputs, err := mapify(result)
+		if err != nil {
+			return nil, fmt.Errorf("convert outputs: %w", err)
+		}
+		if outputs == nil {
+			outputs = map[string]any{}
+		}
+		return newEvaluatedValue(outputs)
+	})
+}
+
+func (op *operationContext) readData(
+	ctx context.Context, node *Node, address string, generation uint64,
+	source DataSourceRegistration, receiver, config any,
+) (*evaluatedValue, error) {
+	slot, err := op.startDataRead(ctx, node, address, generation, source, receiver, config)
+	if err != nil {
+		return nil, err
 	}
+	return slot.wait(ctx)
 }
 
 func (op *operationContext) storeScopedConfiguration(key configCacheKey, value any) {

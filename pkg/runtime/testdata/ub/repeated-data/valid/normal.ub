@@ -1,0 +1,6 @@
+data-sources: {
+  item: core.dial {
+    @for-each: input.items
+    key: @each.key
+  }
+}

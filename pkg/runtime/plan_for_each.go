@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/cloudboss/unobin/pkg/diagnostic"
@@ -33,6 +34,9 @@ func (e *Executor) planForEachLeaf(
 	if err != nil {
 		return nil, err
 	}
+	if n.Category() == NodeDataSource {
+		return e.planDataInstances(ctx, rs, n, scope, instances)
+	}
 	var steps []*PlanStep
 	for _, key := range sortedKeys(instances) {
 		inst := childScopeWithEach(scope, key, instances[key])
@@ -42,6 +46,36 @@ func (e *Executor) planForEachLeaf(
 			return nil, diagnostic.Context(fmt.Sprintf("@for-each[%q]", key), err)
 		}
 		steps = append(steps, step)
+	}
+	return steps, nil
+}
+
+func (e *Executor) planDataInstances(
+	ctx context.Context, rs *runState, n *Node, scope *EvalContext, instances map[string]any,
+) ([]*PlanStep, error) {
+	limit := e.effectiveParallelism()
+	if n.LockName != "" {
+		limit = 1
+	}
+	steps := make([]*PlanStep, 0, len(instances))
+	for keys := range slices.Chunk(sortedKeys(instances), limit) {
+		reads := make([]*plannedDataRead, len(keys))
+		for i, key := range keys {
+			inst := childScopeWithEach(scope, key, instances[key])
+			addr := instanceAddress(n.Address, key)
+			read, err := e.startPlanData(ctx, rs, n, inst, addr)
+			if err != nil {
+				return nil, diagnostic.Context(fmt.Sprintf("@for-each[%q]", key), err)
+			}
+			reads[i] = read
+		}
+		for i, read := range reads {
+			step, err := read.finish(ctx, rs, n)
+			if err != nil {
+				return nil, diagnostic.Context(fmt.Sprintf("@for-each[%q]", keys[i]), err)
+			}
+			steps = append(steps, step)
+		}
 	}
 	return steps, nil
 }

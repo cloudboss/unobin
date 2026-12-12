@@ -29,7 +29,7 @@ import (
 // usual orphan path.
 var ErrInstanceGone = errors.New("instance no longer in iterable")
 
-// DefaultParallelism is the in-flight cap apply uses when no explicit
+// DefaultParallelism is the in-flight cap used when no explicit
 // value is given on the Executor or in the plan file.
 const DefaultParallelism = 10
 
@@ -54,9 +54,8 @@ type Executor struct {
 	Store   state.Backend
 	Factory state.FactoryInfo
 
-	// Parallelism caps the number of in-flight resource, data-source, and
-	// action steps during ApplyPlan. Zero or negative falls back to
-	// DefaultParallelism.
+	// Parallelism limits concurrent reads during planning and concurrent
+	// steps during apply. A nonpositive value selects DefaultParallelism.
 	Parallelism int
 
 	// Destroy makes Plan compute a teardown: every resource in prior
@@ -81,7 +80,6 @@ type Executor struct {
 	Events chan<- ApplyEvent
 }
 
-// effectiveParallelism returns the in-flight cap apply should honor.
 func (e *Executor) effectiveParallelism() int {
 	if e.Parallelism > 0 {
 		return e.Parallelism

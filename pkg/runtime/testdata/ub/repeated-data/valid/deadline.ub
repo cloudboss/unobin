@@ -1,0 +1,7 @@
+data-sources: {
+  item: core.dial {
+    @for-each: input.items
+    @timeout: '50ms'
+    key: @each.key
+  }
+}

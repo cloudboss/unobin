@@ -1,0 +1,7 @@
+data-sources: {
+  item: core.dial {
+    @for-each: input.items
+    @lock: 'lookups'
+    key: @each.key
+  }
+}
