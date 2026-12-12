@@ -18,6 +18,7 @@ This changelog starts with v0.11.1. Earlier releases are listed in the [reposito
 
 ### Fixed
 
+- Reduce allocations for sibling asset directories, repeated resources and steps that share a lock.
 - Check iteration keys at every state move destination and preserve composite arguments when a moved lookup fails.
 - Apply saved inputs and reject duplicate steps or missing managed resources before writing state.
 - Keep the current snapshot in addition to the requested history and stop cleanup if the current revision is missing.

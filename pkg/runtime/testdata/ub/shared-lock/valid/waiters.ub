@@ -1,0 +1,5 @@
+actions: {
+  first: core.slow { @lock: 'shared', delay-ms: 10 }
+  second: core.slow { @lock: 'shared', delay-ms: 1 }
+  third: core.slow { @lock: 'shared', delay-ms: 1 }
+}

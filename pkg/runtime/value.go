@@ -46,6 +46,7 @@ type evaluatedEntry struct {
 }
 
 type evaluatedValue struct {
+	scopeOwned      bool
 	kind            valueKind
 	scalar          any
 	members         map[string]*evaluatedValue

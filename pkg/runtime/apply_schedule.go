@@ -153,10 +153,10 @@ func (e *Executor) runApplySchedule(ctx context.Context, rs *runState, pf *PlanF
 		if waiting == nil {
 			return
 		}
-		for waiting.Len() > 0 {
-			heap.Push(&readySteps, heap.Pop(waiting).(applyReadyItem))
+		heap.Push(&readySteps, heap.Pop(waiting))
+		if waiting.Len() == 0 {
+			delete(waitingByLock, lock)
 		}
-		delete(waitingByLock, lock)
 	}
 
 	nextReady := func() (applyReadyItem, bool) {

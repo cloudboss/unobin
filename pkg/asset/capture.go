@@ -569,16 +569,10 @@ func completeCapturedEntries(entries []CapturedEntry) ([]CapturedEntry, error) {
 		)
 	}
 
-	directories := make([]int, 0, len(entries))
-	for i := range entries {
-		if entries[i].Kind == EntryKindDirectory {
-			directories = append(directories, i)
+	for index, entry := range slices.Backward(entries) {
+		if entry.Kind != EntryKindDirectory {
+			continue
 		}
-	}
-	slices.SortFunc(directories, func(a, b int) int {
-		return strings.Compare(entries[b].InternalPath, entries[a].InternalPath)
-	})
-	for _, index := range directories {
 		archiveEntries := directoryArchiveEntries(entries, entries[index].InternalPath)
 		archive, err := canonicalDirectoryArchive(archiveEntries)
 		if err != nil {
@@ -596,15 +590,28 @@ func completeCapturedEntries(entries []CapturedEntry) ([]CapturedEntry, error) {
 }
 
 func directoryArchiveEntries(entries []CapturedEntry, directory string) []CapturedEntry {
-	selected := make([]CapturedEntry, 0, len(entries))
-	for _, entry := range entries {
-		internalPath, ok := pathWithinDirectory(directory, entry.InternalPath)
-		if !ok {
-			continue
-		}
-		clone := entry
-		clone.InternalPath = internalPath
-		selected = append(selected, clone)
+	if directory == "" {
+		return entries
+	}
+	compare := func(entry CapturedEntry, path string) int {
+		return strings.Compare(entry.InternalPath, path)
+	}
+	root, found := slices.BinarySearchFunc(entries, directory, compare)
+	if !found {
+		return nil
+	}
+	prefix := directory + "/"
+	start, _ := slices.BinarySearchFunc(entries, prefix, compare)
+	end := start
+	for end < len(entries) && strings.HasPrefix(entries[end].InternalPath, prefix) {
+		end++
+	}
+	selected := make([]CapturedEntry, 1, 1+end-start)
+	selected[0] = entries[root]
+	selected[0].InternalPath = ""
+	for _, entry := range entries[start:end] {
+		entry.InternalPath = entry.InternalPath[len(prefix):]
+		selected = append(selected, entry)
 	}
 	return selected
 }

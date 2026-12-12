@@ -492,7 +492,7 @@ func navigateValue(
 	if value.kind == valueObject || value.kind == valueList {
 		copied := *value
 		copied.referencePath = path
-		return &copied, nil
+		return copied.scopeSnapshot(), nil
 	}
 	return value, nil
 }

@@ -5,12 +5,31 @@ import (
 	"bytes"
 	"io"
 	"io/fs"
+	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
 )
+
+func TestDirectoryArchiveSelectsOnlyDescendants(t *testing.T) {
+	entries := []CapturedEntry{
+		archiveRoot(),
+		{InternalPath: "a", Kind: EntryKindDirectory, Mode: "0755"},
+		archiveFile("a.txt", "outside"),
+		archiveFile("a/b", "inside"),
+		archiveFile("aa", "outside"),
+	}
+	var got strings.Builder
+	for _, entry := range directoryArchiveEntries(entries, "a") {
+		got.WriteString(entry.Mode + " " + entry.InternalPath + "/" + string(entry.Content) + "\n")
+	}
+	want, err := os.ReadFile("testdata/descendants.txt")
+	require.NoError(t, err)
+	require.Equal(t, string(want), got.String())
+}
 
 func TestCanonicalDirectoryArchive(t *testing.T) {
 	entries := archiveFixture()

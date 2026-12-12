@@ -3,13 +3,38 @@ package runtime
 import (
 	"encoding/json"
 	"math"
+	"os"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/cloudboss/unobin/pkg/asset"
+	"github.com/cloudboss/unobin/pkg/lang"
 )
+
+func TestScopeReadKeepsInstanceValues(t *testing.T) {
+	scope := &EvalContext{Resources: map[string]any{}}
+	seed := func(key, name string) {
+		err := seedScopeValue(scope, NodeResource, "resource.item", key, map[string]any{"name": name})
+		require.NoError(t, err)
+	}
+	seed("a", "first")
+	root := scope.valueRoots["resource"]
+	before, err := navigateValue(root, "resource", []lang.DotSegment{{Name: "item"}}, scope)
+	require.NoError(t, err)
+	seed("b", "second")
+	seed("a", "updated")
+	original, err := before.display()
+	require.NoError(t, err)
+	current, err := scope.valueRoots["resource"].display()
+	require.NoError(t, err)
+	got, err := json.Marshal([]any{original, current})
+	require.NoError(t, err)
+	want, err := os.ReadFile("testdata/instance-values.json")
+	require.NoError(t, err)
+	require.JSONEq(t, string(want), string(got))
+}
 
 func TestEvaluatedValuesOwnTheirContents(t *testing.T) {
 	rawBytes := []byte("original")

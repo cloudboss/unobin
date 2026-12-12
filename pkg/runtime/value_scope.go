@@ -122,17 +122,32 @@ func rebaseDisplayRefs(value *evaluatedValue, prefix string) *evaluatedValue {
 	}
 }
 
+func (v *evaluatedValue) scopeSnapshot() *evaluatedValue {
+	if !v.scopeOwned {
+		return v
+	}
+	result := *v
+	result.scopeOwned = false
+	result.members = make(map[string]*evaluatedValue, len(v.members))
+	for name, child := range v.members {
+		result.members[name] = child.scopeSnapshot()
+	}
+	return &result
+}
+
 func setValuePath(root *evaluatedValue, path []string, value *evaluatedValue) *evaluatedValue {
 	if len(path) == 0 {
 		return value
 	}
 	if root == nil || root.kind != valueObject {
 		root = objectEvaluatedValue(nil)
+	} else if !root.scopeOwned {
+		root = objectEvaluatedValue(root.members)
 	}
-	result := objectEvaluatedValue(root.members)
-	if result.members == nil {
-		result.members = map[string]*evaluatedValue{}
+	root.scopeOwned = true
+	if root.members == nil {
+		root.members = map[string]*evaluatedValue{}
 	}
-	result.members[path[0]] = setValuePath(root.members[path[0]], path[1:], value)
-	return result
+	root.members[path[0]] = setValuePath(root.members[path[0]], path[1:], value)
+	return root
 }
