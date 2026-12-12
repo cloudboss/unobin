@@ -1,0 +1,8 @@
+parent requirement map[example.com/repo//ub/project-b/comprehensions:v0.0.0-unobin-replaced]
+parent requirement map[example.com/repo//ub/project-b/comprehensions:v0.0.0-unobin-replaced]
+parent lock map[example.com/repo//ub/project-b/comprehensions:v0.0.0-unobin-replaced]
+parent lock map[example.com/repo//ub/project-b/comprehensions:v0.0.0-unobin-replaced]
+child lock map[example.com/repo//ub/project-b/comprehensions:v0.2.0]
+child lock map[example.com/repo//ub/project-b/comprehensions:v0.2.0]
+child requirement map[example.com/repo//ub/project-b/comprehensions:v0.1.0]
+child requirement map[example.com/repo//ub/project-b/comprehensions:v0.1.0]

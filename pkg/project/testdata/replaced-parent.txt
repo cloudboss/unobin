@@ -1,0 +1,1 @@
+example.com/repo is not imported directly or transitively by this project

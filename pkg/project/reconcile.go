@@ -1,6 +1,7 @@
 package project
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -78,6 +79,17 @@ func directRequirementsForImports(
 			}
 			continue
 		}
+		if hasReplacement {
+			dep := replacement.Project.Dependency()
+			version := m.Requires[dep].Version
+			if version == "" && projectLock != nil {
+				if entry := projectLock.Deps[dep.String()]; entry != nil {
+					version = entry.Version
+				}
+			}
+			direct[dep] = cmp.Or(version, deps.ReplacementSentinel)
+			continue
+		}
 		owner, ok := deps.MostSpecificProject(projects, pkg)
 		if ok {
 			dep := owner.Project.Dependency()
@@ -91,12 +103,6 @@ func directRequirementsForImports(
 			dep := owner.Project.Dependency()
 			direct[dep] = projectLock.Deps[owner.Project.String()].Version
 			projects = append(projects, owner.Project)
-			continue
-		}
-		if hasReplacement {
-			dep := replacement.Project.Dependency()
-			direct[dep] = deps.ReplacementSentinel
-			projects = append(projects, replacement.Project)
 			continue
 		}
 		discovered, version, found, err := discoverImportOwner(pkg, resolver, listTags)
@@ -159,7 +165,7 @@ func reachableRequirements(
 	}
 }
 
-func dependencyOwnsImportedPackage(
+func dependencyContainsImportedPackage(
 	dep deps.Dependency,
 	imported map[deps.RemotePackage]bool,
 ) bool {

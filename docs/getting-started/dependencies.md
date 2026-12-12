@@ -103,6 +103,11 @@ It reports why each release was skipped. Invalid declarations, configuration
 failures, and repository or filesystem read failures stop the search. Each trial
 starts from the original project, so a rejected graph cannot affect a later trial.
 
+An import uses its most specific local replacement. Sync keeps the minimum
+version for that project if present, then falls back to its own locked version
+or `v0.0.0-unobin-replaced`. An old requirement for the parent repository does
+not supply the minimum version for a nested project.
+
 Sync uses the declared floors and does not search for older compatible releases.
 For an imported project without a floor, lock owner, or replacement, owner
 discovery tries the highest release under the existing project tag rules. If that

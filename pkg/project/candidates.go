@@ -23,8 +23,7 @@ func prepareDependencyCandidate(
 	version string,
 ) (*dependencyPreparation, bool, error) {
 	project = cloneDependencyProject(project)
-	directTarget := dependencyOwnsImportedPackage(dependency, imported)
-	if directTarget {
+	if dependencyContainsImportedPackage(dependency, imported) {
 		project.SetRequire(dependency, version, false)
 	}
 	direct, err := directRequirementsForImports(
@@ -37,6 +36,7 @@ func prepareDependencyCandidate(
 	for dependency, version := range direct {
 		project.SetRequire(dependency, version, false)
 	}
+	_, directTarget := direct[dependency]
 	if !directTarget {
 		project.SetRequire(dependency, version, true)
 		resolution, err := deps.ResolveGraph(project, deps.NewFetcher(resolver))
