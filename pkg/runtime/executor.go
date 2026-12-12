@@ -285,6 +285,7 @@ type runState struct {
 	nextVersion      uint64
 	persistedVersion uint64
 	lastPersistedRev string
+	lastCheckpoint   *state.Snapshot
 }
 
 func (e *Executor) initRun(
@@ -532,9 +533,21 @@ func (rs *runState) indexStepChanges(step *PlanStep) {
 	}
 }
 
+func (rs *runState) canReuseCheckpoint() bool {
+	prev, next := rs.lastCheckpoint, rs.next
+	return prev != nil && prev.Stack == next.Stack && prev.Factory == next.Factory &&
+		prev.FormatVersion == next.FormatVersion &&
+		len(prev.Outputs) == 0 && len(next.Outputs) == 0 &&
+		slices.Equal(prev.SensitiveOutputs, next.SensitiveOutputs) &&
+		slices.Equal(prev.Entries, next.Entries) && slices.Equal(prev.Scopes, next.Scopes)
+}
+
 func (e *Executor) persist(rs *runState) (string, error) {
 	rs.persistMu.Lock()
 	defer rs.persistMu.Unlock()
+	if rs.canReuseCheckpoint() {
+		return rs.lastPersistedRev, nil
+	}
 	rs.next.GeneratedAt = time.Now().UTC()
 	rev, err := e.Store.Write(rs.next)
 	if err != nil {
@@ -545,6 +558,7 @@ func (e *Executor) persist(rs *runState) (string, error) {
 	}
 	rs.persistedVersion = rs.nextVersion
 	rs.lastPersistedRev = rev
+	rs.lastCheckpoint = nil
 	return rev, nil
 }
 
@@ -557,12 +571,16 @@ func (e *Executor) persistVersion(rs *runState, targetVersion uint64) (string, e
 		rs.mu.Unlock()
 		return rev, nil
 	}
-	snap := cloneSnapshot(rs.next)
+	// Apply replaces whole entries and scopes. Copy the slices so concurrent
+	// insertions and removals cannot change the revision being written.
+	snap := *rs.next
+	snap.Entries = slices.Clone(rs.next.Entries)
+	snap.Scopes = slices.Clone(rs.next.Scopes)
 	version := rs.nextVersion
 	rs.mu.Unlock()
 
 	snap.GeneratedAt = time.Now().UTC()
-	rev, err := e.Store.Write(snap)
+	rev, err := e.Store.Write(&snap)
 	if err != nil {
 		return "", err
 	}
@@ -573,6 +591,7 @@ func (e *Executor) persistVersion(rs *runState, targetVersion uint64) (string, e
 	if version > rs.persistedVersion {
 		rs.persistedVersion = version
 		rs.lastPersistedRev = rev
+		rs.lastCheckpoint = &snap
 	}
 	rs.mu.Unlock()
 	return rev, nil

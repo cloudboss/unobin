@@ -110,8 +110,13 @@ func collapseSnapshotDependsOn(snap *state.Snapshot, priorDeps map[string][]stri
 	for _, ent := range snap.Entries {
 		kept[ent.Address] = true
 	}
-	for _, ent := range snap.Entries {
-		ent.DependsOn = collapseDependsOn(ent.Address, priorDeps, kept)
+	for i, ent := range snap.Entries {
+		deps := collapseDependsOn(ent.Address, priorDeps, kept)
+		if !slices.Equal(ent.DependsOn, deps) {
+			updated := *ent
+			updated.DependsOn = deps
+			snap.Entries[i] = &updated
+		}
 	}
 }
 

@@ -1541,6 +1541,65 @@ func TestReplacementCreateFailurePersistsDeletion(t *testing.T) {
 	require.Nil(t, currentEntry(t, store, "resource.one"))
 }
 
+func TestCheckpointKeepsDependencyChanges(t *testing.T) {
+	store := newStateStore(t)
+	exec := &Executor{Store: store}
+	rs := &runState{next: state.NewSnapshot(state.FactoryInfo{Name: "test-stack"}, store.Stack())}
+	entry := incrementalEntry("resource.kept", "kept", 1)
+	entry.DependsOn = []string{"resource.removed"}
+	rs.upsertNext(entry)
+	rev, err := exec.persistVersion(rs, rs.markNextDirty())
+	require.NoError(t, err)
+	require.True(t, rs.canReuseCheckpoint())
+
+	rs.pruneNext([]PlanStep{{Kind: NodeResource, Address: entry.Address, Decision: DecisionNoOp}})
+	final, err := exec.persist(rs)
+	require.NoError(t, err)
+	require.NotEqual(t, rev, final)
+	var got strings.Builder
+	for _, id := range []string{rev, final} {
+		snap, err := store.Get(id)
+		require.NoError(t, err)
+		for _, item := range snap.Entries {
+			fmt.Fprintln(&got, item.Address, item.DependsOn)
+		}
+	}
+	require.Equal(t, ubtest.ReadFixture(t, "testdata/checkpoint-entries.txt"), got.String())
+}
+
+func TestApplyCheckpointHistory(t *testing.T) {
+	const dir = "testdata/ub/checkpoint-history"
+	ubtest.Run(t, dir, func(_ string, src []byte) (string, []string) {
+		store := newStateStore(t)
+		info := state.FactoryInfo{Name: "test-stack"}
+		exec := planTestExecutor(t, string(src), dataPlanModules(nil, nil), store, info)
+		exec.Parallelism = 1
+		var got strings.Builder
+		first := 0
+		for _, op := range []string{"apply", "destroy"} {
+			exec.Destroy = op == "destroy"
+			res, err := planAndApply(exec)
+			require.NoError(t, err)
+			current, err := store.CurrentRev()
+			require.NoError(t, err)
+			require.Equal(t, current, res.WrittenRev)
+			revs, err := store.List()
+			require.NoError(t, err)
+			require.Equal(t, current, revs[len(revs)-1])
+			for i, rev := range revs[first:] {
+				snap, err := store.Get(rev)
+				require.NoError(t, err)
+				fmt.Fprintln(&got, op, i+1, snap.Outputs)
+				for _, entry := range snap.Entries {
+					fmt.Fprintln(&got, entry.Address, entry.Outputs)
+				}
+			}
+			first = len(revs)
+		}
+		return got.String(), nil
+	})
+}
+
 func TestApplyPlanSkipsIncrementalPersistForNoOpResources(t *testing.T) {
 	store := newStateStore(t)
 	var counters resourceCounters

@@ -1,0 +1,3 @@
+resources: {
+  item: core.thing { @for-each: { a: 'one', b: 'two' }, tag: @each.value }
+}

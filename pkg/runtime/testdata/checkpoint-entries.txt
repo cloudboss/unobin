@@ -1,0 +1,2 @@
+resource.kept [resource.removed]
+resource.kept []
