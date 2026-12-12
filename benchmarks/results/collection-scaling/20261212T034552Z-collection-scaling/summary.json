@@ -1,0 +1,1416 @@
+{
+  "format-version": 1,
+  "work-package": "collection-scaling",
+  "before-revision": "395c905f9aaabdbbb33ac673b5f31d24cfd6ab47",
+  "after-revision": "9e3d90b4f4d662332302a4b37d25b5a7b0a07198",
+  "fixture-revision": "395c905f9aaabdbbb33ac673b5f31d24cfd6ab47",
+  "primary-unit": "B/op",
+  "assessment": "improved",
+  "statistics": [
+    {
+      "package": "github.com/cloudboss/unobin/pkg/asset",
+      "name": "BenchmarkSiblingDirectories/1024",
+      "cpu": 1,
+      "unit": "B/op",
+      "before": {
+        "samples": 10,
+        "median": 505599337.5,
+        "low": 505599329,
+        "high": 505599346,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 19041630,
+        "low": 19041628,
+        "high": 19041631,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -96.23384989107112,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/asset",
+      "name": "BenchmarkSiblingDirectories/1024",
+      "cpu": 1,
+      "unit": "allocs/op",
+      "before": {
+        "samples": 10,
+        "median": 153754,
+        "low": 153754,
+        "high": 153754,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 155799,
+        "low": 155799,
+        "high": 155799,
+        "confidence": 0.978515625
+      },
+      "delta-percent": 1.330046697972076,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "regressed",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/asset",
+      "name": "BenchmarkSiblingDirectories/1024",
+      "cpu": 1,
+      "unit": "sec/op",
+      "before": {
+        "samples": 10,
+        "median": 0.14232922,
+        "low": 0.141454874,
+        "high": 0.14354007800000002,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 0.013702183,
+        "low": 0.013562049000000001,
+        "high": 0.013889150000000001,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -90.37289531973828,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/asset",
+      "name": "BenchmarkSiblingDirectories/1024",
+      "cpu": 4,
+      "unit": "B/op",
+      "before": {
+        "samples": 10,
+        "median": 505600891.5,
+        "low": 505600826,
+        "high": 505600981,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 19041685.5,
+        "low": 19041680,
+        "high": 19041690,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -96.23385048956149,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/asset",
+      "name": "BenchmarkSiblingDirectories/1024",
+      "cpu": 4,
+      "unit": "allocs/op",
+      "before": {
+        "samples": 10,
+        "median": 153758.5,
+        "low": 153758,
+        "high": 153759,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 155799,
+        "low": 155799,
+        "high": 155799,
+        "confidence": 0.978515625
+      },
+      "delta-percent": 1.3270811044592712,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "regressed",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/asset",
+      "name": "BenchmarkSiblingDirectories/1024",
+      "cpu": 4,
+      "unit": "sec/op",
+      "before": {
+        "samples": 10,
+        "median": 0.1283544785,
+        "low": 0.127064212,
+        "high": 0.128682285,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 0.011684174500000002,
+        "low": 0.011503518,
+        "high": 0.011953877,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -90.89694832892022,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/asset",
+      "name": "BenchmarkSiblingDirectories/16",
+      "cpu": 1,
+      "unit": "B/op",
+      "before": {
+        "samples": 10,
+        "median": 436472,
+        "low": 436472,
+        "high": 436472,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 304344,
+        "low": 304344,
+        "high": 304344,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -30.271815832401614,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/asset",
+      "name": "BenchmarkSiblingDirectories/16",
+      "cpu": 1,
+      "unit": "allocs/op",
+      "before": {
+        "samples": 10,
+        "median": 2510,
+        "low": 2510,
+        "high": 2510,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 2539,
+        "low": 2539,
+        "high": 2539,
+        "confidence": 0.978515625
+      },
+      "delta-percent": 1.1553784860557803,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "regressed",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/asset",
+      "name": "BenchmarkSiblingDirectories/16",
+      "cpu": 1,
+      "unit": "sec/op",
+      "before": {
+        "samples": 10,
+        "median": 0.000217953,
+        "low": 0.000214336,
+        "high": 0.00023167600000000002,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 0.0001801395,
+        "low": 0.000179543,
+        "high": 0.00018179,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -17.34938266506999,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/asset",
+      "name": "BenchmarkSiblingDirectories/16",
+      "cpu": 4,
+      "unit": "B/op",
+      "before": {
+        "samples": 10,
+        "median": 436473,
+        "low": 436473,
+        "high": 436473,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 304345,
+        "low": 304345,
+        "high": 304345,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -30.271746476872565,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/asset",
+      "name": "BenchmarkSiblingDirectories/16",
+      "cpu": 4,
+      "unit": "allocs/op",
+      "before": {
+        "samples": 10,
+        "median": 2510,
+        "low": 2510,
+        "high": 2510,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 2539,
+        "low": 2539,
+        "high": 2539,
+        "confidence": 0.978515625
+      },
+      "delta-percent": 1.1553784860557803,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "regressed",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/asset",
+      "name": "BenchmarkSiblingDirectories/16",
+      "cpu": 4,
+      "unit": "sec/op",
+      "before": {
+        "samples": 10,
+        "median": 0.00018722,
+        "low": 0.00018316100000000002,
+        "high": 0.00018854800000000003,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 0.000158086,
+        "low": 0.000156927,
+        "high": 0.00015991600000000002,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -15.561371648328182,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/asset",
+      "name": "BenchmarkSiblingDirectories/512",
+      "cpu": 1,
+      "unit": "B/op",
+      "before": {
+        "samples": 10,
+        "median": 135397750.5,
+        "low": 135397750,
+        "high": 135397757,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 9550943,
+        "low": 9550942,
+        "high": 9550944,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -92.94601057644603,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/asset",
+      "name": "BenchmarkSiblingDirectories/512",
+      "cpu": 1,
+      "unit": "allocs/op",
+      "before": {
+        "samples": 10,
+        "median": 76938,
+        "low": 76938,
+        "high": 76938,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 77959,
+        "low": 77959,
+        "high": 77959,
+        "confidence": 0.978515625
+      },
+      "delta-percent": 1.327042553744584,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "regressed",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/asset",
+      "name": "BenchmarkSiblingDirectories/512",
+      "cpu": 1,
+      "unit": "sec/op",
+      "before": {
+        "samples": 10,
+        "median": 0.0353114625,
+        "low": 0.034932909000000005,
+        "high": 0.036094852000000004,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 0.006222486000000001,
+        "low": 0.006181858,
+        "high": 0.006283924000000001,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -82.37828297256166,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/asset",
+      "name": "BenchmarkSiblingDirectories/512",
+      "cpu": 4,
+      "unit": "B/op",
+      "before": {
+        "samples": 10,
+        "median": 135398069,
+        "low": 135398057,
+        "high": 135398098,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 9550969,
+        "low": 9550967,
+        "high": 9550971,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -92.94600796707078,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/asset",
+      "name": "BenchmarkSiblingDirectories/512",
+      "cpu": 4,
+      "unit": "allocs/op",
+      "before": {
+        "samples": 10,
+        "median": 76939,
+        "low": 76939,
+        "high": 76939,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 77959,
+        "low": 77959,
+        "high": 77959,
+        "confidence": 0.978515625
+      },
+      "delta-percent": 1.3257255748060137,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "regressed",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/asset",
+      "name": "BenchmarkSiblingDirectories/512",
+      "cpu": 4,
+      "unit": "sec/op",
+      "before": {
+        "samples": 10,
+        "median": 0.030018560000000003,
+        "low": 0.029464953000000002,
+        "high": 0.030344645000000003,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 0.005382100000000001,
+        "low": 0.005317181000000001,
+        "high": 0.005597875,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -82.07075889049975,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkRepeatedValues/1024",
+      "cpu": 1,
+      "unit": "B/op",
+      "before": {
+        "samples": 10,
+        "median": 25780112,
+        "low": 25780112,
+        "high": 25780112,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 1761808,
+        "low": 1761808,
+        "high": 1761808,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -93.16601882877778,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkRepeatedValues/1024",
+      "cpu": 1,
+      "unit": "allocs/op",
+      "before": {
+        "samples": 10,
+        "median": 28957,
+        "low": 28957,
+        "high": 28957,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 20533,
+        "low": 20533,
+        "high": 20533,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -29.091411403114964,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkRepeatedValues/1024",
+      "cpu": 1,
+      "unit": "sec/op",
+      "before": {
+        "samples": 10,
+        "median": 0.014062805000000001,
+        "low": 0.013551677000000002,
+        "high": 0.014349962,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 0.0020525855,
+        "low": 0.0020142510000000003,
+        "high": 0.0020910580000000002,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -85.40415301214802,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkRepeatedValues/1024",
+      "cpu": 4,
+      "unit": "B/op",
+      "before": {
+        "samples": 10,
+        "median": 25780148.5,
+        "low": 25780141,
+        "high": 25780159,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 1761810,
+        "low": 1761809,
+        "high": 1761811,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -93.16602074654458,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkRepeatedValues/1024",
+      "cpu": 4,
+      "unit": "allocs/op",
+      "before": {
+        "samples": 10,
+        "median": 28957,
+        "low": 28957,
+        "high": 28957,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 20533,
+        "low": 20533,
+        "high": 20533,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -29.091411403114964,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkRepeatedValues/1024",
+      "cpu": 4,
+      "unit": "sec/op",
+      "before": {
+        "samples": 10,
+        "median": 0.008443405000000001,
+        "low": 0.008243885000000001,
+        "high": 0.008620598,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 0.001535796,
+        "low": 0.0015240920000000001,
+        "high": 0.001547657,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -81.8107031464202,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkRepeatedValues/16",
+      "cpu": 1,
+      "unit": "B/op",
+      "before": {
+        "samples": 10,
+        "median": 46168,
+        "low": 46168,
+        "high": 46168,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 28592,
+        "low": 28592,
+        "high": 28592,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -38.06965863801768,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkRepeatedValues/16",
+      "cpu": 1,
+      "unit": "allocs/op",
+      "before": {
+        "samples": 10,
+        "median": 449,
+        "low": 449,
+        "high": 449,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 343,
+        "low": 343,
+        "high": 343,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -23.60801781737194,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkRepeatedValues/16",
+      "cpu": 1,
+      "unit": "sec/op",
+      "before": {
+        "samples": 10,
+        "median": 0.000039934,
+        "low": 0.00003948,
+        "high": 0.000041346,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 0.000030686,
+        "low": 0.000030443000000000003,
+        "high": 0.000030807000000000005,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -23.15821104822958,
+      "p": 0.0010500335577734961,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkRepeatedValues/16",
+      "cpu": 4,
+      "unit": "B/op",
+      "before": {
+        "samples": 10,
+        "median": 46168,
+        "low": 46168,
+        "high": 46168,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 28592,
+        "low": 28592,
+        "high": 28592,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -38.06965863801768,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkRepeatedValues/16",
+      "cpu": 4,
+      "unit": "allocs/op",
+      "before": {
+        "samples": 10,
+        "median": 449,
+        "low": 449,
+        "high": 449,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 343,
+        "low": 343,
+        "high": 343,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -23.60801781737194,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkRepeatedValues/16",
+      "cpu": 4,
+      "unit": "sec/op",
+      "before": {
+        "samples": 10,
+        "median": 0.000029343,
+        "low": 0.000028921000000000003,
+        "high": 0.000029630000000000003,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 0.000023668,
+        "low": 0.000023520000000000002,
+        "high": 0.000023784,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -19.340217428347472,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkRepeatedValues/512",
+      "cpu": 1,
+      "unit": "B/op",
+      "before": {
+        "samples": 10,
+        "median": 7049368,
+        "low": 7049368,
+        "high": 7049368,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 879728,
+        "low": 879728,
+        "high": 879728,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -87.52046992014036,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkRepeatedValues/512",
+      "cpu": 1,
+      "unit": "allocs/op",
+      "before": {
+        "samples": 10,
+        "median": 14357,
+        "low": 14357,
+        "high": 14357,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 10283,
+        "low": 10283,
+        "high": 10283,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -28.376401755241343,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkRepeatedValues/512",
+      "cpu": 1,
+      "unit": "sec/op",
+      "before": {
+        "samples": 10,
+        "median": 0.004061356,
+        "low": 0.0039938460000000005,
+        "high": 0.004197597,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 0.0010136210000000001,
+        "low": 0.0009886,
+        "high": 0.00102367,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -75.04230114277104,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkRepeatedValues/512",
+      "cpu": 4,
+      "unit": "B/op",
+      "before": {
+        "samples": 10,
+        "median": 7049381,
+        "low": 7049379,
+        "high": 7049385,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 879730,
+        "low": 879729,
+        "high": 879730,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -87.52046456277509,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkRepeatedValues/512",
+      "cpu": 4,
+      "unit": "allocs/op",
+      "before": {
+        "samples": 10,
+        "median": 14357,
+        "low": 14357,
+        "high": 14357,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 10283,
+        "low": 10283,
+        "high": 10283,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -28.376401755241343,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkRepeatedValues/512",
+      "cpu": 4,
+      "unit": "sec/op",
+      "before": {
+        "samples": 10,
+        "median": 0.0025923685,
+        "low": 0.002562108,
+        "high": 0.002613794,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 0.0007591325,
+        "low": 0.000743997,
+        "high": 0.0007641190000000001,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -70.7166438721964,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkSharedLock/1024",
+      "cpu": 1,
+      "unit": "B/op",
+      "before": {
+        "samples": 10,
+        "median": 57887432,
+        "low": 57887432,
+        "high": 57887432,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 1892168,
+        "low": 1892168,
+        "high": 1892168,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -96.73129739111592,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkSharedLock/1024",
+      "cpu": 1,
+      "unit": "allocs/op",
+      "before": {
+        "samples": 10,
+        "median": 2112548,
+        "low": 2112548,
+        "high": 2112548,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 9420,
+        "low": 9420,
+        "high": 9420,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -99.55409297208868,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkSharedLock/1024",
+      "cpu": 1,
+      "unit": "sec/op",
+      "before": {
+        "samples": 10,
+        "median": 0.19558001200000003,
+        "low": 0.19361008600000001,
+        "high": 0.19750847000000002,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 0.002767434,
+        "low": 0.0027523680000000003,
+        "high": 0.0027797940000000004,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -98.58501184671161,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkSharedLock/1024",
+      "cpu": 4,
+      "unit": "B/op",
+      "before": {
+        "samples": 10,
+        "median": 57888129.5,
+        "low": 57887595,
+        "high": 57888576,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 1892769,
+        "low": 1892723,
+        "high": 1892811,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -96.73029856665174,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkSharedLock/1024",
+      "cpu": 4,
+      "unit": "allocs/op",
+      "before": {
+        "samples": 10,
+        "median": 2112553.5,
+        "low": 2112549,
+        "high": 2112558,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 9425,
+        "low": 9424,
+        "high": 9425,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -99.55385745260415,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkSharedLock/1024",
+      "cpu": 4,
+      "unit": "sec/op",
+      "before": {
+        "samples": 10,
+        "median": 0.1699181015,
+        "low": 0.167723805,
+        "high": 0.170644664,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 0.0020819905000000003,
+        "low": 0.0020688810000000003,
+        "high": 0.002096957,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -98.7747094149354,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkSharedLock/16",
+      "cpu": 1,
+      "unit": "B/op",
+      "before": {
+        "samples": 10,
+        "median": 43528,
+        "low": 43528,
+        "high": 43528,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 32008,
+        "low": 32008,
+        "high": 32008,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -26.465723212644733,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkSharedLock/16",
+      "cpu": 1,
+      "unit": "allocs/op",
+      "before": {
+        "samples": 10,
+        "median": 753,
+        "low": 753,
+        "high": 753,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 249,
+        "low": 249,
+        "high": 249,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -66.93227091633467,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkSharedLock/16",
+      "cpu": 1,
+      "unit": "sec/op",
+      "before": {
+        "samples": 10,
+        "median": 0.000071109,
+        "low": 0.00007025500000000001,
+        "high": 0.000071542,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 0.00004461250000000001,
+        "low": 0.000044174,
+        "high": 0.000044877000000000004,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -37.261809334964624,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkSharedLock/16",
+      "cpu": 4,
+      "unit": "B/op",
+      "before": {
+        "samples": 10,
+        "median": 43611.5,
+        "low": 43610,
+        "high": 43614,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 32063.5,
+        "low": 32061,
+        "high": 32066,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -26.47925432512067,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkSharedLock/16",
+      "cpu": 4,
+      "unit": "allocs/op",
+      "before": {
+        "samples": 10,
+        "median": 753,
+        "low": 753,
+        "high": 753,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 249,
+        "low": 249,
+        "high": 249,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -66.93227091633467,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkSharedLock/16",
+      "cpu": 4,
+      "unit": "sec/op",
+      "before": {
+        "samples": 10,
+        "median": 0.00006227500000000001,
+        "low": 0.000062069,
+        "high": 0.000062501,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 0.000037543500000000004,
+        "low": 0.000037354,
+        "high": 0.000037748000000000005,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -39.7133681252509,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkSharedLock/512",
+      "cpu": 1,
+      "unit": "B/op",
+      "before": {
+        "samples": 10,
+        "median": 15105864,
+        "low": 15105864,
+        "high": 15105935,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 934856,
+        "low": 934856,
+        "high": 934856,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -93.81130400750331,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkSharedLock/512",
+      "cpu": 1,
+      "unit": "allocs/op",
+      "before": {
+        "samples": 10,
+        "median": 531536,
+        "low": 531536,
+        "high": 531536,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 4775,
+        "low": 4775,
+        "high": 4775,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -99.10166009451854,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkSharedLock/512",
+      "cpu": 1,
+      "unit": "sec/op",
+      "before": {
+        "samples": 10,
+        "median": 0.0470079915,
+        "low": 0.045932262,
+        "high": 0.047859081000000005,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 0.0011940525,
+        "low": 0.001152201,
+        "high": 0.001222076,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -97.4598946649316,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkSharedLock/512",
+      "cpu": 4,
+      "unit": "B/op",
+      "before": {
+        "samples": 10,
+        "median": 15106349,
+        "low": 15106295,
+        "high": 15106608,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 935538.5,
+        "low": 935533,
+        "high": 935572,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -93.80698473204876,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkSharedLock/512",
+      "cpu": 4,
+      "unit": "allocs/op",
+      "before": {
+        "samples": 10,
+        "median": 531540,
+        "low": 531539,
+        "high": 531542,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 4781,
+        "low": 4781,
+        "high": 4781,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -99.10053805922414,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkSharedLock/512",
+      "cpu": 4,
+      "unit": "sec/op",
+      "before": {
+        "samples": 10,
+        "median": 0.040147956500000005,
+        "low": 0.040006762,
+        "high": 0.042421486,
+        "confidence": 0.978515625
+      },
+      "after": {
+        "samples": 10,
+        "median": 0.0010125155,
+        "low": 0.001007048,
+        "high": 0.001022266,
+        "confidence": 0.978515625
+      },
+      "delta-percent": -97.4780397602553,
+      "p": 0.00001082508822446903,
+      "alpha": 0.05,
+      "significant": true,
+      "assessment": "improved",
+      "warnings": []
+    }
+  ],
+  "warnings": []
+}

@@ -1,0 +1,82 @@
+goos: linux
+goarch: amd64
+pkg: github.com/cloudboss/unobin/pkg/asset
+cpu: AMD Ryzen AI 9 HX PRO 370 w/ Radeon 890M        
+                          │  before.txt  │              after.txt              │
+                          │    sec/op    │   sec/op     vs base                │
+SiblingDirectories/16        218.0µ ± 6%   180.1µ ± 1%  -17.35% (p=0.000 n=10)
+SiblingDirectories/16-4      187.2µ ± 2%   158.1µ ± 1%  -15.56% (p=0.000 n=10)
+SiblingDirectories/512      35.311m ± 2%   6.222m ± 1%  -82.38% (p=0.000 n=10)
+SiblingDirectories/512-4    30.019m ± 2%   5.382m ± 4%  -82.07% (p=0.000 n=10)
+SiblingDirectories/1024     142.33m ± 1%   13.70m ± 1%  -90.37% (p=0.000 n=10)
+SiblingDirectories/1024-4   128.35m ± 1%   11.68m ± 2%  -90.90% (p=0.000 n=10)
+geomean                      9.615m        2.312m       -75.96%
+
+                          │   before.txt   │              after.txt               │
+                          │      B/op      │     B/op      vs base                │
+SiblingDirectories/16         426.2Ki ± 0%   297.2Ki ± 0%  -30.27% (p=0.000 n=10)
+SiblingDirectories/16-4       426.2Ki ± 0%   297.2Ki ± 0%  -30.27% (p=0.000 n=10)
+SiblingDirectories/512      129.125Mi ± 0%   9.108Mi ± 0%  -92.95% (p=0.000 n=10)
+SiblingDirectories/512-4    129.126Mi ± 0%   9.109Mi ± 0%  -92.95% (p=0.000 n=10)
+SiblingDirectories/1024      482.18Mi ± 0%   18.16Mi ± 0%  -96.23% (p=0.000 n=10)
+SiblingDirectories/1024-4    482.18Mi ± 0%   18.16Mi ± 0%  -96.23% (p=0.000 n=10)
+geomean                       29.59Mi        3.634Mi       -87.72%
+
+                          │ before.txt  │             after.txt              │
+                          │  allocs/op  │  allocs/op   vs base               │
+SiblingDirectories/16       2.510k ± 0%   2.539k ± 0%  +1.16% (p=0.000 n=10)
+SiblingDirectories/16-4     2.510k ± 0%   2.539k ± 0%  +1.16% (p=0.000 n=10)
+SiblingDirectories/512      76.94k ± 0%   77.96k ± 0%  +1.33% (p=0.000 n=10)
+SiblingDirectories/512-4    76.94k ± 0%   77.96k ± 0%  +1.33% (p=0.000 n=10)
+SiblingDirectories/1024     153.8k ± 0%   155.8k ± 0%  +1.33% (p=0.000 n=10)
+SiblingDirectories/1024-4   153.8k ± 0%   155.8k ± 0%  +1.33% (p=0.000 n=10)
+geomean                     30.97k        31.36k       +1.27%
+
+pkg: github.com/cloudboss/unobin/pkg/runtime
+                      │  before.txt   │              after.txt              │
+                      │    sec/op     │   sec/op     vs base                │
+SharedLock/16             71.11µ ± 1%   44.61µ ± 1%  -37.26% (p=0.000 n=10)
+SharedLock/16-4           62.28µ ± 0%   37.54µ ± 1%  -39.71% (p=0.000 n=10)
+SharedLock/512           47.008m ± 2%   1.194m ± 4%  -97.46% (p=0.000 n=10)
+SharedLock/512-4         40.148m ± 6%   1.013m ± 1%  -97.48% (p=0.000 n=10)
+SharedLock/1024         195.580m ± 1%   2.767m ± 1%  -98.59% (p=0.000 n=10)
+SharedLock/1024-4       169.918m ± 1%   2.082m ± 1%  -98.77% (p=0.000 n=10)
+RepeatedValues/16         39.93µ ± 4%   30.69µ ± 1%  -23.16% (p=0.001 n=10)
+RepeatedValues/16-4       29.34µ ± 1%   23.67µ ± 1%  -19.34% (p=0.000 n=10)
+RepeatedValues/512        4.061m ± 3%   1.014m ± 2%  -75.04% (p=0.000 n=10)
+RepeatedValues/512-4     2592.4µ ± 1%   759.1µ ± 2%  -70.72% (p=0.000 n=10)
+RepeatedValues/1024      14.063m ± 4%   2.053m ± 2%  -85.40% (p=0.000 n=10)
+RepeatedValues/1024-4     8.443m ± 2%   1.536m ± 1%  -81.81% (p=0.000 n=10)
+geomean                   2.934m        406.8µ       -86.13%
+
+                      │   before.txt   │              after.txt               │
+                      │      B/op      │     B/op      vs base                │
+SharedLock/16             42.51Ki ± 0%   31.26Ki ± 0%  -26.47% (p=0.000 n=10)
+SharedLock/16-4           42.59Ki ± 0%   31.31Ki ± 0%  -26.48% (p=0.000 n=10)
+SharedLock/512          14751.8Ki ± 0%   912.9Ki ± 0%  -93.81% (p=0.000 n=10)
+SharedLock/512-4        14752.3Ki ± 0%   913.6Ki ± 0%  -93.81% (p=0.000 n=10)
+SharedLock/1024          55.206Mi ± 0%   1.805Mi ± 0%  -96.73% (p=0.000 n=10)
+SharedLock/1024-4        55.206Mi ± 0%   1.805Mi ± 0%  -96.73% (p=0.000 n=10)
+RepeatedValues/16         45.09Ki ± 0%   27.92Ki ± 0%  -38.07% (p=0.000 n=10)
+RepeatedValues/16-4       45.09Ki ± 0%   27.92Ki ± 0%  -38.07% (p=0.000 n=10)
+RepeatedValues/512       6884.1Ki ± 0%   859.1Ki ± 0%  -87.52% (p=0.000 n=10)
+RepeatedValues/512-4     6884.2Ki ± 0%   859.1Ki ± 0%  -87.52% (p=0.000 n=10)
+RepeatedValues/1024      24.586Mi ± 0%   1.680Mi ± 0%  -93.17% (p=0.000 n=10)
+RepeatedValues/1024-4    24.586Mi ± 0%   1.680Mi ± 0%  -93.17% (p=0.000 n=10)
+geomean                   2.494Mi        360.1Ki       -85.90%
+
+                      │   before.txt   │              after.txt              │
+                      │   allocs/op    │  allocs/op   vs base                │
+SharedLock/16               753.0 ± 0%    249.0 ± 0%  -66.93% (p=0.000 n=10)
+SharedLock/16-4             753.0 ± 0%    249.0 ± 0%  -66.93% (p=0.000 n=10)
+SharedLock/512           531.536k ± 0%   4.775k ± 0%  -99.10% (p=0.000 n=10)
+SharedLock/512-4         531.540k ± 0%   4.781k ± 0%  -99.10% (p=0.000 n=10)
+SharedLock/1024         2112.548k ± 0%   9.420k ± 0%  -99.55% (p=0.000 n=10)
+SharedLock/1024-4       2112.553k ± 0%   9.425k ± 0%  -99.55% (p=0.000 n=10)
+RepeatedValues/16           449.0 ± 0%    343.0 ± 0%  -23.61% (p=0.000 n=10)
+RepeatedValues/16-4         449.0 ± 0%    343.0 ± 0%  -23.61% (p=0.000 n=10)
+RepeatedValues/512         14.36k ± 0%   10.28k ± 0%  -28.38% (p=0.000 n=10)
+RepeatedValues/512-4       14.36k ± 0%   10.28k ± 0%  -28.38% (p=0.000 n=10)
+RepeatedValues/1024        28.96k ± 0%   20.53k ± 0%  -29.09% (p=0.000 n=10)
+RepeatedValues/1024-4      28.96k ± 0%   20.53k ± 0%  -29.09% (p=0.000 n=10)
+geomean                    23.25k        3.054k       -86.86%

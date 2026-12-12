@@ -1,0 +1,30 @@
+goos: linux
+goarch: amd64
+pkg: github.com/cloudboss/unobin/pkg/runtime
+cpu: AMD Ryzen AI 9 HX PRO 370 w/ Radeon 890M        
+BenchmarkSharedLock/16      	       1	    104546 ns/op	   41736 B/op	     282 allocs/op
+BenchmarkSharedLock/16-4    	       1	     79809 ns/op	   34024 B/op	     267 allocs/op
+BenchmarkSharedLock/512     	       1	   1132914 ns/op	  946632 B/op	    4824 allocs/op
+BenchmarkSharedLock/512-4   	       1	    916588 ns/op	  954616 B/op	    4837 allocs/op
+BenchmarkSharedLock/1024    	       1	   2100588 ns/op	 1907832 B/op	    9458 allocs/op
+BenchmarkSharedLock/1024-4  	       1	   1850960 ns/op	 1895752 B/op	    9452 allocs/op
+BenchmarkRepeatedValues/16           	       1	     49754 ns/op	   35248 B/op	     350 allocs/op
+BenchmarkRepeatedValues/16-4         	       1	     33653 ns/op	   28592 B/op	     343 allocs/op
+BenchmarkRepeatedValues/512          	       1	    864912 ns/op	  879728 B/op	   10283 allocs/op
+BenchmarkRepeatedValues/512-4        	       1	    675006 ns/op	  879728 B/op	   10283 allocs/op
+BenchmarkRepeatedValues/1024         	       1	   1381489 ns/op	 1761808 B/op	   20533 allocs/op
+BenchmarkRepeatedValues/1024-4       	       1	   1301460 ns/op	 1761808 B/op	   20533 allocs/op
+PASS
+ok  	github.com/cloudboss/unobin/pkg/runtime	0.028s
+goos: linux
+goarch: amd64
+pkg: github.com/cloudboss/unobin/pkg/asset
+cpu: AMD Ryzen AI 9 HX PRO 370 w/ Radeon 890M        
+BenchmarkSiblingDirectories/16           	       1	    305292 ns/op	  312536 B/op	    2540 allocs/op
+BenchmarkSiblingDirectories/16-4         	       1	    225442 ns/op	  304344 B/op	    2539 allocs/op
+BenchmarkSiblingDirectories/512          	       1	   6218417 ns/op	 9551152 B/op	   77962 allocs/op
+BenchmarkSiblingDirectories/512-4        	       1	   5336874 ns/op	 9550960 B/op	   77960 allocs/op
+BenchmarkSiblingDirectories/1024         	       1	  11482846 ns/op	19041632 B/op	  155799 allocs/op
+BenchmarkSiblingDirectories/1024-4       	       1	  11995887 ns/op	19041680 B/op	  155800 allocs/op
+PASS
+ok  	github.com/cloudboss/unobin/pkg/asset	0.042s

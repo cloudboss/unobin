@@ -1,0 +1,514 @@
+{
+  "format-version": 1,
+  "kind": "benchmark-comparison",
+  "before": {
+    "format-version": 1,
+    "workload": {
+      "work-package": "collection-scaling",
+      "description": "Directory archives, repeated resource values and shared scheduler locks",
+      "kind": "micro",
+      "fixtures": [
+        "pkg/runtime/collection_benchmark_test.go",
+        "pkg/runtime/apply_schedule_test.go",
+        "pkg/asset/collection_benchmark_test.go"
+      ],
+      "parameters": {
+        "files-per-directory": "1",
+        "scheduler-parallelism": "32",
+        "sizes": "16,512,1024"
+      },
+      "packages": [
+        "./pkg/runtime",
+        "./pkg/asset"
+      ],
+      "benchmark": "^Benchmark(SharedLock|RepeatedValues|SiblingDirectories)$",
+      "cases": [
+        {
+          "package": "github.com/cloudboss/unobin/pkg/runtime",
+          "name": "BenchmarkSharedLock/16",
+          "units": [
+            "sec/op",
+            "B/op",
+            "allocs/op"
+          ]
+        },
+        {
+          "package": "github.com/cloudboss/unobin/pkg/runtime",
+          "name": "BenchmarkSharedLock/512",
+          "units": [
+            "sec/op",
+            "B/op",
+            "allocs/op"
+          ]
+        },
+        {
+          "package": "github.com/cloudboss/unobin/pkg/runtime",
+          "name": "BenchmarkSharedLock/1024",
+          "units": [
+            "sec/op",
+            "B/op",
+            "allocs/op"
+          ]
+        },
+        {
+          "package": "github.com/cloudboss/unobin/pkg/runtime",
+          "name": "BenchmarkRepeatedValues/16",
+          "units": [
+            "sec/op",
+            "B/op",
+            "allocs/op"
+          ]
+        },
+        {
+          "package": "github.com/cloudboss/unobin/pkg/runtime",
+          "name": "BenchmarkRepeatedValues/512",
+          "units": [
+            "sec/op",
+            "B/op",
+            "allocs/op"
+          ]
+        },
+        {
+          "package": "github.com/cloudboss/unobin/pkg/runtime",
+          "name": "BenchmarkRepeatedValues/1024",
+          "units": [
+            "sec/op",
+            "B/op",
+            "allocs/op"
+          ]
+        },
+        {
+          "package": "github.com/cloudboss/unobin/pkg/asset",
+          "name": "BenchmarkSiblingDirectories/16",
+          "units": [
+            "sec/op",
+            "B/op",
+            "allocs/op"
+          ]
+        },
+        {
+          "package": "github.com/cloudboss/unobin/pkg/asset",
+          "name": "BenchmarkSiblingDirectories/512",
+          "units": [
+            "sec/op",
+            "B/op",
+            "allocs/op"
+          ]
+        },
+        {
+          "package": "github.com/cloudboss/unobin/pkg/asset",
+          "name": "BenchmarkSiblingDirectories/1024",
+          "units": [
+            "sec/op",
+            "B/op",
+            "allocs/op"
+          ]
+        }
+      ],
+      "samples": 10,
+      "benchtime": "2s",
+      "cpus": [
+        1,
+        4
+      ],
+      "setup": "Create names, inputs and independent output steps outside timing. Time a new scope, scheduler or asset collection per iteration. Check every resource value and the complete captured inventory after timing. Use the scheduler test driver with one shared lock.",
+      "cache-policy": "Warm Go build cache and one warmup iteration. Use default GC and no external services.",
+      "primary-unit": "B/op",
+      "primary-direction": "lower",
+      "tests": [
+        [
+          "go",
+          "test",
+          "-count=1",
+          "./pkg/runtime",
+          "./pkg/asset",
+          "./internal/ubtest"
+        ]
+      ]
+    },
+    "source-revision": "395c905f9aaabdbbb33ac673b5f31d24cfd6ab47",
+    "fixture-revision": "395c905f9aaabdbbb33ac673b5f31d24cfd6ab47",
+    "workload-path": "benchmarks/workloads/collection-scaling.json",
+    "repository": "/home/joseph/code/unobin/_output/review/benchrepo",
+    "clean-source": true,
+    "fixture-digests": {
+      "benchmarks/workloads/collection-scaling.json": "a758d4163f9ab77653e71176b3ea6723126b1f48fbf9ab9c3cee4072ef702ab4",
+      "pkg/asset/collection_benchmark_test.go": "949712b5e02251e32953199f099694fbe9689defe219bd57776184f75631464c",
+      "pkg/runtime/apply_schedule_test.go": "a7aa36ad68d412813f1573fb1efe7f96a4d9c65508b33798735e2b71cb70afef",
+      "pkg/runtime/collection_benchmark_test.go": "4ea3a85adcc3140c12f4ac747df225e69a6fc7a7f6444781ca4a80178801e782"
+    },
+    "dependency-locks": {
+      "go.mod": "09a5627374430b8e008982b0eb3d4b2da38a7433fee5d54a2182c6e600fd993f",
+      "go.sum": "fbd97d12712ce805e8b18199c78071bc6cfffa923ba6b0f78f1a339dc3b0278b"
+    },
+    "machine": {
+      "go-version": "go1.26.2",
+      "goos": "linux",
+      "goarch": "amd64",
+      "cpu-model": "AMD Ryzen AI 9 HX PRO 370 w/ Radeon 890M",
+      "logical-cpus": 4
+    },
+    "environment": {
+      "CC": "",
+      "CGO_CFLAGS": "",
+      "CGO_CPPFLAGS": "",
+      "CGO_CXXFLAGS": "",
+      "CGO_ENABLED": "0",
+      "CGO_LDFLAGS": "",
+      "CXX": "",
+      "GO386": "",
+      "GOAMD64": "v1",
+      "GOARCH": "amd64",
+      "GOARM": "",
+      "GOARM64": "",
+      "GOCACHE": "/home/joseph/code/unobin/_output/gocache",
+      "GODEBUG": "",
+      "GOEXPERIMENT": "",
+      "GOFLAGS": "-p=1",
+      "GOMAXPROCS": "4",
+      "GOMIPS": "",
+      "GOMIPS64": "",
+      "GOMODCACHE": "/home/joseph/code/unobin/_output/go/pkg/mod",
+      "GOOS": "linux",
+      "GOPPC64": "",
+      "GORISCV64": "",
+      "GOROOT": "/home/joseph/code/unobin/_output/cache/amd64/unobin/go-1.26.2/go",
+      "GOTMPDIR": "",
+      "GOTOOLCHAIN": "go1.26.2",
+      "GOVERSION": "go1.26.2",
+      "GOWASM": "",
+      "GOWORK": "",
+      "UNOBIN_BENCH_PROFILE": ""
+    },
+    "benchstat-version": "v0.0.0-20260929162123-406019bb8b68",
+    "tests": [
+      {
+        "args": [
+          "go",
+          "test",
+          "-count=1",
+          "./pkg/runtime",
+          "./pkg/asset",
+          "./internal/ubtest"
+        ],
+        "directory": ".",
+        "started": "2026-12-12T03:30:02.046780829Z",
+        "finished": "2026-12-12T03:30:17.757001753Z",
+        "exit-code": 0,
+        "output": "before-test-01.txt",
+        "sha256": "555432903756c3ddd399aae21dee098f71dc31ded3c802b60d3583123422e7ec"
+      }
+    ],
+    "warmup": {
+      "args": [
+        "go",
+        "test",
+        "-run",
+        "^$",
+        "-bench",
+        "^Benchmark(SharedLock|RepeatedValues|SiblingDirectories)$",
+        "-benchmem",
+        "-benchtime=1x",
+        "-count=1",
+        "-cpu=1,4",
+        "-p=1",
+        "-timeout=30m",
+        "./pkg/runtime",
+        "./pkg/asset"
+      ],
+      "directory": ".",
+      "started": "2026-12-12T03:30:17.757149901Z",
+      "finished": "2026-12-12T03:30:19.531406495Z",
+      "exit-code": 0,
+      "output": "before-warmup.txt",
+      "sha256": "284009bd381691182102483f1aaaf9ac27b126a3d49f45e5137078ec749523d3"
+    },
+    "benchmark": {
+      "args": [
+        "go",
+        "test",
+        "-run",
+        "^$",
+        "-bench",
+        "^Benchmark(SharedLock|RepeatedValues|SiblingDirectories)$",
+        "-benchmem",
+        "-benchtime=2s",
+        "-count=10",
+        "-cpu=1,4",
+        "-p=1",
+        "-timeout=30m",
+        "./pkg/runtime",
+        "./pkg/asset"
+      ],
+      "directory": ".",
+      "started": "2026-12-12T03:30:19.531552469Z",
+      "finished": "2026-12-12T03:37:58.131844554Z",
+      "exit-code": 0,
+      "output": "before.txt",
+      "sha256": "28603dddcf0a6ac3ded4b56b33c22c3b4035dc410988fffb9e3821d8c23f8857"
+    }
+  },
+  "after": {
+    "format-version": 1,
+    "workload": {
+      "work-package": "collection-scaling",
+      "description": "Directory archives, repeated resource values and shared scheduler locks",
+      "kind": "micro",
+      "fixtures": [
+        "pkg/runtime/collection_benchmark_test.go",
+        "pkg/runtime/apply_schedule_test.go",
+        "pkg/asset/collection_benchmark_test.go"
+      ],
+      "parameters": {
+        "files-per-directory": "1",
+        "scheduler-parallelism": "32",
+        "sizes": "16,512,1024"
+      },
+      "packages": [
+        "./pkg/runtime",
+        "./pkg/asset"
+      ],
+      "benchmark": "^Benchmark(SharedLock|RepeatedValues|SiblingDirectories)$",
+      "cases": [
+        {
+          "package": "github.com/cloudboss/unobin/pkg/runtime",
+          "name": "BenchmarkSharedLock/16",
+          "units": [
+            "sec/op",
+            "B/op",
+            "allocs/op"
+          ]
+        },
+        {
+          "package": "github.com/cloudboss/unobin/pkg/runtime",
+          "name": "BenchmarkSharedLock/512",
+          "units": [
+            "sec/op",
+            "B/op",
+            "allocs/op"
+          ]
+        },
+        {
+          "package": "github.com/cloudboss/unobin/pkg/runtime",
+          "name": "BenchmarkSharedLock/1024",
+          "units": [
+            "sec/op",
+            "B/op",
+            "allocs/op"
+          ]
+        },
+        {
+          "package": "github.com/cloudboss/unobin/pkg/runtime",
+          "name": "BenchmarkRepeatedValues/16",
+          "units": [
+            "sec/op",
+            "B/op",
+            "allocs/op"
+          ]
+        },
+        {
+          "package": "github.com/cloudboss/unobin/pkg/runtime",
+          "name": "BenchmarkRepeatedValues/512",
+          "units": [
+            "sec/op",
+            "B/op",
+            "allocs/op"
+          ]
+        },
+        {
+          "package": "github.com/cloudboss/unobin/pkg/runtime",
+          "name": "BenchmarkRepeatedValues/1024",
+          "units": [
+            "sec/op",
+            "B/op",
+            "allocs/op"
+          ]
+        },
+        {
+          "package": "github.com/cloudboss/unobin/pkg/asset",
+          "name": "BenchmarkSiblingDirectories/16",
+          "units": [
+            "sec/op",
+            "B/op",
+            "allocs/op"
+          ]
+        },
+        {
+          "package": "github.com/cloudboss/unobin/pkg/asset",
+          "name": "BenchmarkSiblingDirectories/512",
+          "units": [
+            "sec/op",
+            "B/op",
+            "allocs/op"
+          ]
+        },
+        {
+          "package": "github.com/cloudboss/unobin/pkg/asset",
+          "name": "BenchmarkSiblingDirectories/1024",
+          "units": [
+            "sec/op",
+            "B/op",
+            "allocs/op"
+          ]
+        }
+      ],
+      "samples": 10,
+      "benchtime": "2s",
+      "cpus": [
+        1,
+        4
+      ],
+      "setup": "Create names, inputs and independent output steps outside timing. Time a new scope, scheduler or asset collection per iteration. Check every resource value and the complete captured inventory after timing. Use the scheduler test driver with one shared lock.",
+      "cache-policy": "Warm Go build cache and one warmup iteration. Use default GC and no external services.",
+      "primary-unit": "B/op",
+      "primary-direction": "lower",
+      "tests": [
+        [
+          "go",
+          "test",
+          "-count=1",
+          "./pkg/runtime",
+          "./pkg/asset",
+          "./internal/ubtest"
+        ]
+      ]
+    },
+    "source-revision": "9e3d90b4f4d662332302a4b37d25b5a7b0a07198",
+    "fixture-revision": "395c905f9aaabdbbb33ac673b5f31d24cfd6ab47",
+    "workload-path": "benchmarks/workloads/collection-scaling.json",
+    "repository": "/home/joseph/code/unobin/_output/review/benchrepo",
+    "clean-source": true,
+    "fixture-digests": {
+      "benchmarks/workloads/collection-scaling.json": "a758d4163f9ab77653e71176b3ea6723126b1f48fbf9ab9c3cee4072ef702ab4",
+      "pkg/asset/collection_benchmark_test.go": "949712b5e02251e32953199f099694fbe9689defe219bd57776184f75631464c",
+      "pkg/runtime/apply_schedule_test.go": "a7aa36ad68d412813f1573fb1efe7f96a4d9c65508b33798735e2b71cb70afef",
+      "pkg/runtime/collection_benchmark_test.go": "4ea3a85adcc3140c12f4ac747df225e69a6fc7a7f6444781ca4a80178801e782"
+    },
+    "dependency-locks": {
+      "go.mod": "09a5627374430b8e008982b0eb3d4b2da38a7433fee5d54a2182c6e600fd993f",
+      "go.sum": "fbd97d12712ce805e8b18199c78071bc6cfffa923ba6b0f78f1a339dc3b0278b"
+    },
+    "machine": {
+      "go-version": "go1.26.2",
+      "goos": "linux",
+      "goarch": "amd64",
+      "cpu-model": "AMD Ryzen AI 9 HX PRO 370 w/ Radeon 890M",
+      "logical-cpus": 4
+    },
+    "environment": {
+      "CC": "",
+      "CGO_CFLAGS": "",
+      "CGO_CPPFLAGS": "",
+      "CGO_CXXFLAGS": "",
+      "CGO_ENABLED": "0",
+      "CGO_LDFLAGS": "",
+      "CXX": "",
+      "GO386": "",
+      "GOAMD64": "v1",
+      "GOARCH": "amd64",
+      "GOARM": "",
+      "GOARM64": "",
+      "GOCACHE": "/home/joseph/code/unobin/_output/gocache",
+      "GODEBUG": "",
+      "GOEXPERIMENT": "",
+      "GOFLAGS": "-p=1",
+      "GOMAXPROCS": "4",
+      "GOMIPS": "",
+      "GOMIPS64": "",
+      "GOMODCACHE": "/home/joseph/code/unobin/_output/go/pkg/mod",
+      "GOOS": "linux",
+      "GOPPC64": "",
+      "GORISCV64": "",
+      "GOROOT": "/home/joseph/code/unobin/_output/cache/amd64/unobin/go-1.26.2/go",
+      "GOTMPDIR": "",
+      "GOTOOLCHAIN": "go1.26.2",
+      "GOVERSION": "go1.26.2",
+      "GOWASM": "",
+      "GOWORK": "",
+      "UNOBIN_BENCH_PROFILE": ""
+    },
+    "benchstat-version": "v0.0.0-20260929162123-406019bb8b68",
+    "tests": [
+      {
+        "args": [
+          "go",
+          "test",
+          "-count=1",
+          "./pkg/runtime",
+          "./pkg/asset",
+          "./internal/ubtest"
+        ],
+        "directory": ".",
+        "started": "2026-12-12T03:38:18.306804169Z",
+        "finished": "2026-12-12T03:38:31.847947106Z",
+        "exit-code": 0,
+        "output": "after-test-01.txt",
+        "sha256": "a4136e643235751e49b7256e9c630a3cc7ebadbae8d1918c96f796de0ffda25b"
+      }
+    ],
+    "warmup": {
+      "args": [
+        "go",
+        "test",
+        "-run",
+        "^$",
+        "-bench",
+        "^Benchmark(SharedLock|RepeatedValues|SiblingDirectories)$",
+        "-benchmem",
+        "-benchtime=1x",
+        "-count=1",
+        "-cpu=1,4",
+        "-p=1",
+        "-timeout=30m",
+        "./pkg/runtime",
+        "./pkg/asset"
+      ],
+      "directory": ".",
+      "started": "2026-12-12T03:38:31.848118868Z",
+      "finished": "2026-12-12T03:38:32.922862621Z",
+      "exit-code": 0,
+      "output": "after-warmup.txt",
+      "sha256": "1cdb2494a2cfa314aa9576fb8faf3d783de1352aed7244fc8e51dcad26cfdf54"
+    },
+    "benchmark": {
+      "args": [
+        "go",
+        "test",
+        "-run",
+        "^$",
+        "-bench",
+        "^Benchmark(SharedLock|RepeatedValues|SiblingDirectories)$",
+        "-benchmem",
+        "-benchtime=2s",
+        "-count=10",
+        "-cpu=1,4",
+        "-p=1",
+        "-timeout=30m",
+        "./pkg/runtime",
+        "./pkg/asset"
+      ],
+      "directory": ".",
+      "started": "2026-12-12T03:38:32.922977126Z",
+      "finished": "2026-12-12T03:45:45.454974356Z",
+      "exit-code": 0,
+      "output": "after.txt",
+      "sha256": "7a9f7d2b391589ce6e38957c5ffdbc0c3e2248a2a1bd60d56cb1a3ca89d792ae"
+    }
+  },
+  "comparison": {
+    "args": [
+      "go",
+      "tool",
+      "benchstat",
+      "before.txt",
+      "after.txt"
+    ],
+    "directory": ".",
+    "started": "2026-12-12T03:45:52.75395199Z",
+    "finished": "2026-12-12T03:45:52.758522271Z",
+    "exit-code": 0,
+    "output": "comparison.txt",
+    "sha256": "110ef11c5c49eda1dae4f0d2fbcff497fb43c1d3e9c26e4e55b0d7ada35052ce"
+  },
+  "summary-sha256": "4f9c1f2cb662e860901c2c1e724c5cb28006a4c0c61b4e69bc46b76bb8650abc"
+}

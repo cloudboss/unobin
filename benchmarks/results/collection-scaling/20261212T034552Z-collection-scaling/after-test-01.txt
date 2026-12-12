@@ -1,0 +1,3 @@
+ok  	github.com/cloudboss/unobin/pkg/runtime	4.709s
+ok  	github.com/cloudboss/unobin/pkg/asset	0.015s
+ok  	github.com/cloudboss/unobin/internal/ubtest	0.103s
