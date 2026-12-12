@@ -2,7 +2,10 @@ package runtime
 
 import (
 	"context"
+	"fmt"
 	"sync"
+
+	"github.com/cloudboss/unobin/pkg/diagnostic"
 )
 
 type configCacheKey struct {
@@ -52,6 +55,33 @@ func (op *operationContext) finish() {
 		op.internalMu.Unlock()
 		op.workers.Wait()
 		close(op.done)
+	})
+}
+
+func (op *operationContext) readData(
+	ctx context.Context, node *Node, address string, generation uint64,
+	source DataSourceRegistration, receiver, config any,
+) (*evaluatedValue, error) {
+	key := acquisitionKey{address: address, binding: bindingLabel(node), generation: generation}
+	return op.acquire(ctx, key, func(readCtx context.Context) (*evaluatedValue, error) {
+		if node.Timeout > 0 {
+			var cancel context.CancelFunc
+			readCtx, cancel = context.WithTimeout(readCtx, node.Timeout)
+			defer cancel()
+		}
+		result, err := source.Read(readCtx, receiver, config)
+		if err != nil {
+			blameLibrary(err, node.Alias)
+			return nil, diagnostic.Context("read", err)
+		}
+		outputs, err := mapify(result)
+		if err != nil {
+			return nil, fmt.Errorf("convert outputs: %w", err)
+		}
+		if outputs == nil {
+			outputs = map[string]any{}
+		}
+		return newEvaluatedValue(outputs)
 	})
 }
 

@@ -205,12 +205,18 @@ func numericCmp(a, b any) (int, bool) {
 	if aInt && bInt {
 		return cmp.Compare(ai, bi), true
 	}
-	af, aOK := numericFloat(a)
-	bf, bOK := numericFloat(b)
-	if !aOK || !bOK {
+	af, aFloat := a.(float64)
+	bf, bFloat := b.(float64)
+	switch {
+	case aInt && bFloat:
+		return lang.CompareIntFloat(ai, bf), true
+	case aFloat && bInt:
+		return -lang.CompareIntFloat(bi, af), true
+	case aFloat && bFloat:
+		return cmp.Compare(af, bf), true
+	default:
 		return 0, false
 	}
-	return cmp.Compare(af, bf), true
 }
 
 func numericFloat(v any) (float64, bool) {

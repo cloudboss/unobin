@@ -2,7 +2,9 @@ package runtime
 
 import (
 	"context"
+	"fmt"
 	"math"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -12,6 +14,46 @@ import (
 	"github.com/cloudboss/unobin/internal/ubtest"
 	"github.com/cloudboss/unobin/pkg/sdk/state"
 )
+
+type observedLookup struct {
+	Key      string
+	result   map[string]any
+	deadline bool
+}
+
+func (d *observedLookup) Read(ctx context.Context, _ any) (any, error) {
+	_, d.deadline = ctx.Deadline()
+	return d.result, nil
+}
+
+func TestSavedLookupObservations(t *testing.T) {
+	ubtest.Run(t, "testdata/ub/observations", func(_ string, src []byte) (string, []string) {
+		var got strings.Builder
+		for _, tc := range []struct {
+			before, after map[string]any
+		}{
+			{map[string]any{}, map[string]any{}},
+			{map[string]any{}, map[string]any{"match": "new"}},
+			{map[string]any{"id": int64(9007199254740993)},
+				map[string]any{"id": float64(9007199254740992)}},
+		} {
+			d := &observedLookup{result: tc.before}
+			libs := testModules()
+			libs["core"].DataSources["dial"] = MakeDataSourceWith[observedLookup, any, any](
+				func() *observedLookup { return d },
+			)
+			info := state.FactoryInfo{Name: "test", Version: "v0", ContentRevision: "c0"}
+			exec := planTestExecutor(t, string(src), libs, newStateStore(t), info)
+			plan, err := exec.Plan(t.Context())
+			require.NoError(t, err)
+			fmt.Fprintln(&got, findStep(t, plan, "data-source.cfg").ObservedOutputs, d.deadline)
+			d.result, d.deadline = tc.after, false
+			_, applyErr := planAndApplyExisting(exec, plan)
+			fmt.Fprintln(&got, d.deadline, applyErr)
+		}
+		return got.String(), nil
+	})
+}
 
 func planDataFixture(t testing.TB, name string) string {
 	t.Helper()

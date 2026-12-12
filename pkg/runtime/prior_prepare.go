@@ -658,20 +658,8 @@ func (e *Executor) preparePriorDataInstance(
 		}
 		return diagnostic.Context(instAddr, err)
 	}
-	key := acquisitionKey{address: instAddr, binding: bindingLabel(node), generation: 0}
-	outVal, err := priorRS.operation.acquire(
-		ctx, key, func(acqCtx context.Context) (*evaluatedValue, error) {
-			result, err := dt.Read(acqCtx, receiver, cfgVal)
-			if err != nil {
-				blameLibrary(err, node.Alias)
-				return nil, diagnostic.Context("read", err)
-			}
-			outputs, err := mapify(result)
-			if err != nil {
-				return nil, fmt.Errorf("convert outputs: %w", err)
-			}
-			return newEvaluatedValue(outputs)
-		},
+	outVal, err := priorRS.operation.readData(
+		ctx, node, instAddr, 0, dt, receiver, cfgVal,
 	)
 	if err != nil {
 		return diagnostic.Context(instAddr, err)

@@ -1,6 +1,7 @@
 package lang
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"regexp"
@@ -709,12 +710,12 @@ func literalsEqual(a, b any) bool {
 		case int64:
 			return x == y
 		case float64:
-			return int64EqualsFloat64(x, y)
+			return CompareIntFloat(x, y) == 0
 		}
 	case float64:
 		switch y := b.(type) {
 		case int64:
-			return int64EqualsFloat64(y, x)
+			return CompareIntFloat(y, x) == 0
 		case float64:
 			return x == y
 		}
@@ -722,14 +723,17 @@ func literalsEqual(a, b any) bool {
 	return a == b
 }
 
-func int64EqualsFloat64(i int64, f float64) bool {
-	if math.IsNaN(f) || math.IsInf(f, 0) || math.Trunc(f) != f {
-		return false
+func CompareIntFloat(i int64, f float64) int {
+	if f >= 0x1p63 {
+		return -1
 	}
-	if f < -9223372036854775808.0 || f >= 9223372036854775808.0 {
-		return false
+	if f < -0x1p63 || math.IsNaN(f) {
+		return 1
 	}
-	return int64(f) == i
+	if order := cmp.Compare(i, int64(f)); order != 0 {
+		return order
+	}
+	return cmp.Compare(float64(i), f)
 }
 
 func typeName(v any) string {

@@ -18,6 +18,7 @@ This changelog starts with v0.11.1. Earlier releases are listed in the [reposito
 
 ### Fixed
 
+- Respect lookup timeouts and compare saved observations exactly, including empty results and large integer IDs.
 - Plan and apply the same iteration keys, including empty maps and empty string keys. Rerun paired actions only for changed instances.
 - Reduce allocations for sibling asset directories, repeated resources and steps that share a lock.
 - Check iteration keys at every state move destination and preserve composite arguments when a moved lookup fails.

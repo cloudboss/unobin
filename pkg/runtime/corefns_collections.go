@@ -149,24 +149,24 @@ func fnIsUnique(collection any) (bool, error) {
 		return false, err
 	}
 	seen := make(map[any]struct{}, len(list))
-	integers := map[float64]struct{}{}
 	nanSeen := false
 	for _, item := range list {
-		if _, exists := seen[item]; exists {
-			return false, nil
-		}
 		switch number := item.(type) {
 		case int64:
-			promoted := float64(number)
-			if _, exists := seen[promoted]; exists {
-				return false, nil
+			if lang.CompareIntFloat(number, float64(number)) == 0 {
+				item = float64(number)
 			}
-			integers[promoted] = struct{}{}
 		case float64:
-			if _, exists := integers[number]; exists || math.IsNaN(number) && nanSeen {
-				return false, nil
+			if math.IsNaN(number) {
+				if nanSeen {
+					return false, nil
+				}
+				nanSeen = true
+				continue
 			}
-			nanSeen = nanSeen || math.IsNaN(number)
+		}
+		if _, exists := seen[item]; exists {
+			return false, nil
 		}
 		seen[item] = struct{}{}
 	}

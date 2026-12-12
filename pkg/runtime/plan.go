@@ -196,7 +196,7 @@ type PlanStep struct {
 
 	PriorBinding    *state.Binding `json:"prior-binding,omitempty"`
 	PriorOutputs    map[string]any `json:"prior-outputs,omitempty"`
-	ObservedOutputs map[string]any `json:"observed-outputs,omitempty"`
+	ObservedOutputs map[string]any `json:"observed-outputs,omitzero"`
 	TriggerHash     string         `json:"trigger-hash,omitempty"`
 
 	// ReplacementReasons names the canonical fields that require recreation.
@@ -244,7 +244,8 @@ type PlanStep struct {
 
 	// constraintInputs holds unredacted inputs for plan-time constraint
 	// checks when step.Inputs contains redacted temporary placeholders.
-	constraintInputs map[string]any
+	constraintInputs   map[string]any
+	constraintsChecked bool
 }
 
 // Drift reports whether the resource's observed outputs differ from
@@ -379,12 +380,15 @@ func (e *Executor) Plan(ctx context.Context) (*Plan, error) {
 				if err := e.notePlannedStep(rs, step); err != nil {
 					return nil, diagnostic.Context(step.Address, err)
 				}
-				constraintInputs := step.Inputs
-				if step.constraintInputs != nil {
-					constraintInputs = step.constraintInputs
-				}
-				for _, err := range e.checkStepConstraints(rs, step, constraintInputs) {
-					constraintErrs = append(constraintErrs, fmt.Errorf("%s: %w", step.Address, err))
+				if !step.constraintsChecked {
+					inputs := step.Inputs
+					if step.constraintInputs != nil {
+						inputs = step.constraintInputs
+					}
+					for _, err := range e.checkStepConstraints(rs, step, inputs) {
+						err = fmt.Errorf("%s: %w", step.Address, err)
+						constraintErrs = append(constraintErrs, err)
+					}
 				}
 				constraintErrs = append(constraintErrs, e.checkCompositeConstraints(rs, step)...)
 			}
@@ -673,12 +677,24 @@ func (e *Executor) checkStepConstraints(
 	if len(specs) == 0 {
 		return nil
 	}
-	entries, perr := lang.ParseSpecs(specs)
-	eval := ConstraintEvaluator(EvalContext{Inputs: inputs, AssetCache: e.AssetCache})
+	rs.constraintMu.Lock()
+	entries, cached := rs.parsedConstraints[tmpl]
 	var out []error
-	for _, er := range perr.Errors() {
-		out = append(out, er)
+	if !cached {
+		var perr *lang.ErrorList
+		entries, perr = lang.ParseSpecs(specs)
+		for _, er := range perr.Errors() {
+			out = append(out, er)
+		}
+		if len(out) == 0 {
+			if rs.parsedConstraints == nil {
+				rs.parsedConstraints = make(map[string][]lang.ConstraintEntry)
+			}
+			rs.parsedConstraints[tmpl] = entries
+		}
 	}
+	rs.constraintMu.Unlock()
+	eval := ConstraintEvaluator(EvalContext{Inputs: inputs, AssetCache: e.AssetCache})
 	for i, c := range entries {
 		checked := lang.CheckPartialConstraintEntry(
 			i, c, inputs, eval, lang.DisplayNodeRelative, IsPendingValue,
@@ -924,17 +940,6 @@ func (e *Executor) planOneData(
 			return nil, err
 		}
 	}
-	var constraintInputs map[string]any
-	if nonpersistent {
-		if plain, err := bodyVal.display(); err == nil {
-			if m, ok := plain.(map[string]any); ok {
-				constraintInputs = m
-				if err := e.prepareDesiredInputs(n, constraintInputs, unresolved); err != nil {
-					return nil, err
-				}
-			}
-		}
-	}
 	step := &PlanStep{
 		Address:          addr,
 		Kind:             n.Category(),
@@ -943,7 +948,6 @@ func (e *Executor) planOneData(
 		Decision:         DecisionRead,
 		Inputs:           inputs,
 		UnresolvedInputs: unresolved,
-		constraintInputs: constraintInputs,
 	}
 	configAddr, configPending := e.pendingInternalConfig(rs, n, addr)
 	if configPending {
@@ -957,6 +961,15 @@ func (e *Executor) planOneData(
 	}
 	if len(unresolved) > 0 || bodyVal.hasPending() || len(valueEvalPrereqs(bodyVal)) > 0 ||
 		e.dependsOnChange(rs, n) || configPending {
+		if nonpersistent {
+			step.constraintInputs, err = bodyVal.displayMap()
+			if err != nil {
+				return nil, err
+			}
+			if err := e.prepareDesiredInputs(n, step.constraintInputs, unresolved); err != nil {
+				return nil, err
+			}
+		}
 		return step, nil
 	}
 	liveInputs := inputs
@@ -972,6 +985,7 @@ func (e *Executor) planOneData(
 	if errs := e.checkStepConstraints(rs, step, liveInputs); len(errs) > 0 {
 		return nil, errors.Join(errs...)
 	}
+	step.constraintsChecked = true
 	dt, err := e.dataRegistration(n)
 	if err != nil {
 		return nil, err
@@ -984,20 +998,8 @@ func (e *Executor) planOneData(
 		return nil, err
 	}
 	cfgVal := e.configFor(rs, n, addr)
-	key := acquisitionKey{address: addr, binding: bindingLabel(n), generation: 0}
-	outVal, err := rs.operation.acquire(
-		ctx, key, func(acqCtx context.Context) (*evaluatedValue, error) {
-			result, err := dt.Read(acqCtx, receiver, cfgVal)
-			if err != nil {
-				blameLibrary(err, n.Alias)
-				return nil, diagnostic.Context("read", err)
-			}
-			outputs, err := mapify(result)
-			if err != nil {
-				return nil, fmt.Errorf("convert outputs: %w", err)
-			}
-			return newEvaluatedValue(outputs)
-		},
+	outVal, err := rs.operation.readData(
+		ctx, n, addr, 0, dt, receiver, cfgVal,
 	)
 	if err != nil {
 		return nil, err

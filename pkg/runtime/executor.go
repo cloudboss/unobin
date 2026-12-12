@@ -241,6 +241,9 @@ type runState struct {
 	priorConfigProjections map[string]*state.Projection
 	configErrors           map[string]error
 
+	constraintMu      sync.Mutex
+	parsedConstraints map[string][]lang.ConstraintEntry
+
 	pendingReads     []*pendingRead
 	pendingReadDecls map[string]bool
 

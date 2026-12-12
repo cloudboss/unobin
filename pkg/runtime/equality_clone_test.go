@@ -1,7 +1,11 @@
 package runtime
 
 import (
+	"fmt"
+	"math"
+	"os"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -10,6 +14,33 @@ import (
 
 	"github.com/cloudboss/unobin/pkg/lang"
 )
+
+func TestMixedNumberComparison(t *testing.T) {
+	var got strings.Builder
+	for _, tc := range []struct {
+		i int64
+		f float64
+	}{
+		{9007199254740993, 9007199254740992},
+		{-9007199254740993, -9007199254740992},
+		{9007199254740992, 9007199254740992},
+		{math.MaxInt64, 0x1p63}, {math.MinInt64, -0x1p63},
+		{-1, -1.5}, {0, math.Copysign(0, -1)}, {1, math.NaN()}, {1, math.Inf(1)},
+	} {
+		order, ok := numericCmp(tc.i, tc.f)
+		require.True(t, ok)
+		reverse, ok := numericCmp(tc.f, tc.i)
+		require.True(t, ok)
+		unique, err := fnIsUnique([]any{tc.i, tc.f})
+		require.NoError(t, err)
+		back, err := fnIsUnique([]any{tc.f, tc.i})
+		require.NoError(t, err)
+		fmt.Fprintln(&got, tc.i, tc.f, order, reverse, evalEq(tc.i, tc.f), unique, back)
+	}
+	want, err := os.ReadFile("testdata/mixed-numbers.txt")
+	require.NoError(t, err)
+	require.Equal(t, string(want), got.String())
+}
 
 func TestCloneValueEqualityAndChildScopeMergeEach(t *testing.T) {
 	orig := []byte("hello")
