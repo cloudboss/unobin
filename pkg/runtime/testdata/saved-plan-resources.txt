@@ -1,0 +1,8 @@
+root inputs changed since the plan was computed
+map[said:reviewed]
+action.greet: action inputs changed since the plan was computed
+plan and apply reads 2
+refresh reads 1
+missing resource step for "resource.one" true 0
+missing resource step for "resource.one" true 0
+duplicate plan step for "resource.one" true 0

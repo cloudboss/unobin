@@ -68,7 +68,11 @@ func (e *Executor) ApplyPlan(ctx context.Context, pf *PlanFile) (result *ExecRes
 		))
 	}
 
-	rs, err := e.initRun(ctx)
+	if len(e.Inputs) != 0 && !sameInputs(e.Inputs, pf.Inputs) {
+		return nil, NewApplyFailure(ApplyFailureSetup,
+			errors.New("root inputs changed since the plan was computed"))
+	}
+	rs, err := e.initRun(ctx, currentRev, pf.Inputs)
 	if err != nil {
 		return nil, NewApplyFailure(ApplyFailureSetup, err)
 	}
@@ -84,19 +88,10 @@ func (e *Executor) ApplyPlan(ctx context.Context, pf *PlanFile) (result *ExecRes
 			rs.mutatedUpstreams[declarationAddress(pf.Steps[i].Address)] = true
 		}
 	}
-	// The apply subcommand is invoked with only the plan file, so the
-	// executor's own Inputs is typically empty. Seed root Inputs from
-	// the plan file so root-scope references like `input.X` resolve when
-	// applyXxx re-evaluates a node body.
-	if len(rs.eval.Inputs) == 0 && len(pf.Inputs) > 0 {
-		inputValue, err := newEvaluatedValue(pf.Inputs)
-		if err != nil {
-			return nil, NewApplyFailure(ApplyFailureSetup, err)
-		}
-		rs.eval.inputValue = inputValue
-		rs.eval.Inputs = pf.Inputs
-	}
 	if err := e.applyPlannedEntryMoves(rs, pf.StateMoves); err != nil {
+		return nil, NewApplyFailure(ApplyFailureSetup, err)
+	}
+	if err := pf.validateResourceSteps(rs.prior); err != nil {
 		return nil, NewApplyFailure(ApplyFailureSetup, err)
 	}
 	if len(pf.StateMoves) > 0 {
@@ -273,6 +268,9 @@ func (e *Executor) applyAction(ctx context.Context, rs *runState, step *PlanStep
 	}
 	if err := rejectTemporaryValue(step.Address, prep.inputValue); err != nil {
 		return err
+	}
+	if !sameInputs(knownFields(step, step.Inputs), knownFields(step, prep.inputs)) {
+		return errors.New("action inputs changed since the plan was computed")
 	}
 	if step.DeferredConfig == "" && !rs.importedLegacyPlan {
 		configuration, err := e.configurationProjectionFor(rs, prep.node, step.Address)

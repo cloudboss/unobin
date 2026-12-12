@@ -55,7 +55,7 @@ func (e *Executor) Refresh(ctx context.Context) (result *RefreshResult, err erro
 		}
 	}()
 
-	rs, err := e.initRun(ctx)
+	rs, err := e.initRun(ctx, startingRevision, e.Inputs)
 	if err != nil {
 		return nil, err
 	}

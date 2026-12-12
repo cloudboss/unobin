@@ -273,7 +273,9 @@ type runState struct {
 	lastPersistedRev string
 }
 
-func (e *Executor) initRun(ctx context.Context) (*runState, error) {
+func (e *Executor) initRun(
+	ctx context.Context, revision string, inputs map[string]any,
+) (*runState, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -301,7 +303,7 @@ func (e *Executor) initRun(ctx context.Context) (*runState, error) {
 	if err != nil {
 		return nil, err
 	}
-	scope, err := e.newEvalScope(nil, e.Inputs)
+	scope, err := e.newEvalScope(nil, inputs)
 	if err != nil {
 		return nil, err
 	}
@@ -313,10 +315,6 @@ func (e *Executor) initRun(ctx context.Context) (*runState, error) {
 		forEachInstances:  make(map[string]map[string]any),
 		unsavedDataValues: make(map[string]*evaluatedValue),
 		next:              state.NewSnapshot(e.Factory, e.Store.Stack()),
-	}
-	revision, err := checkedCurrentRevision(e.Store)
-	if err != nil {
-		return nil, err
 	}
 	if revision != "" {
 		prior, err := e.Store.Get(revision)

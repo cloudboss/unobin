@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -12,12 +13,62 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/cloudboss/unobin/internal/ubtest"
 	"github.com/cloudboss/unobin/pkg/sdk/cfg"
 	"github.com/cloudboss/unobin/pkg/sdk/state"
 	"github.com/cloudboss/unobin/pkg/state/local"
-	"github.com/stretchr/testify/require"
 )
+
+func TestSavedPlanInputsAndResources(t *testing.T) {
+	info := state.FactoryInfo{Name: "test", Version: "v0", ContentRevision: "c0"}
+	var got strings.Builder
+	src := executorFixture(t, "executor-input-flows-to-action")
+	exec := executorTestExecutor(t, src, testModules(), newStateStore(t), info)
+	exec.Inputs = map[string]any{"name": "reviewed"}
+	plan, err := exec.Plan(t.Context())
+	require.NoError(t, err)
+	exec.Inputs = map[string]any{"name": "unreviewed"}
+	_, err = planAndApplyExisting(exec, plan)
+	fmt.Fprintln(&got, err)
+	exec.Inputs = nil
+	result, err := planAndApplyExisting(exec, plan)
+	require.NoError(t, err)
+	fmt.Fprintln(&got, result.Outputs)
+	exec.Inputs = plan.Inputs
+	plan, err = exec.Plan(t.Context())
+	require.NoError(t, err)
+	findStep(t, plan, "action.greet").Inputs["echo"] = "unexpected"
+	_, err = planAndApplyExisting(exec, plan)
+	fmt.Fprintln(&got, err)
+
+	c := &resourceCounters{}
+	src = planFixture(t, "plan-create-for-fresh-resource")
+	store := &revisionCountingBackend{Backend: newStateStore(t)}
+	exec = planTestExecutor(t, src, resourceModules(c), store, info)
+	applyOnce(t, exec)
+	fmt.Fprintln(&got, "plan and apply reads", store.reads)
+	store.reads = 0
+	_, err = exec.Refresh(t.Context())
+	require.NoError(t, err)
+	fmt.Fprintln(&got, "refresh reads", store.reads)
+	plan, err = exec.Plan(t.Context())
+	require.NoError(t, err)
+	step := findStep(t, plan, "resource.one")
+	wrong := *step
+	wrong.Kind = NodeAction
+	for _, steps := range [][]*PlanStep{nil, {&wrong}, {step, step}} {
+		plan.Steps = steps
+		_, applyErr := planAndApplyExisting(exec, plan)
+		snap, err := exec.Store.Current()
+		require.NoError(t, err)
+		fmt.Fprintln(&got, applyErr, snap.Find("resource.one") != nil, c.deletes)
+	}
+	want, err := os.ReadFile("testdata/saved-plan-resources.txt")
+	require.NoError(t, err)
+	require.Equal(t, string(want), got.String())
+}
 
 func applyPlanTestExecutor(
 	t *testing.T,

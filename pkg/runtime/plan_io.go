@@ -48,6 +48,30 @@ type FactoryRef struct {
 	ContentRevision string `json:"content-revision"`
 }
 
+func (pf *PlanFile) validateResourceSteps(prior *state.Snapshot) error {
+	steps := make(map[string]*PlanStep, len(pf.Steps))
+	for i := range pf.Steps {
+		step := &pf.Steps[i]
+		if steps[step.Address] != nil {
+			return fmt.Errorf("duplicate plan step for %q", step.Address)
+		}
+		steps[step.Address] = step
+	}
+	if prior == nil {
+		return nil
+	}
+	for _, entry := range prior.Entries {
+		if entry.Composite || entry.Category != string(NodeResource) {
+			continue
+		}
+		step := steps[entry.Address]
+		if step == nil || step.Kind != NodeResource || step.Composite || step.Nonpersistent {
+			return fmt.Errorf("missing resource step for %q", entry.Address)
+		}
+	}
+	return nil
+}
+
 // EncodePlan renders a plan as format-3 JSON bytes for on-disk storage.
 func EncodePlan(p *Plan) ([]byte, error) {
 	steps := make([]PlanStep, len(p.Steps))

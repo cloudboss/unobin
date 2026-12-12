@@ -90,6 +90,16 @@ func emptyApplyExecutor(t *testing.T, store state.Backend) (*Executor, *PlanFile
 	return executor, plan
 }
 
+type revisionCountingBackend struct {
+	state.Backend
+	reads int
+}
+
+func (b *revisionCountingBackend) CurrentRev() (string, error) {
+	b.reads++
+	return b.Backend.CurrentRev()
+}
+
 type currentFailureBackend struct {
 	state.Backend
 	unlocked bool
