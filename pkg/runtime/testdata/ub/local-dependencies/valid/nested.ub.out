@@ -1,0 +1,22 @@
+resource.group/resource.item['a'] []
+resource.group/resource.item['b'] []
+resource.group/action.both['a'] [resource.group/resource.item['a'] resource.group/resource.item['b']]
+resource.group/action.both['b'] [resource.group/resource.item['a'] resource.group/resource.item['b']]
+resource.group/action.explicit['a'] [resource.group/resource.item['a'] resource.group/resource.item['b']]
+resource.group/action.explicit['b'] [resource.group/resource.item['a'] resource.group/resource.item['b']]
+resource.group/action.same['a'] [resource.group/resource.item['a']]
+resource.group/action.same['b'] [resource.group/resource.item['b']]
+resource.group/resource.mirror['a'] [resource.group/resource.item['a'] resource.group/resource.item['b']]
+resource.group/resource.mirror['b'] [resource.group/resource.item['a'] resource.group/resource.item['b']]
+resource.group [resource.group/action.both['a'] resource.group/action.both['b'] resource.group/action.explicit['a'] resource.group/action.explicit['b'] resource.group/action.same['a'] resource.group/action.same['b'] resource.group/resource.item['a'] resource.group/resource.item['b'] resource.group/resource.mirror['a'] resource.group/resource.mirror['b']]
+resource.group/resource.item['a'] [] map[tag:one] no-op
+resource.group/resource.item['b'] [] map[tag:two] update
+resource.group/action.both['a'] [resource.group/resource.item['a'] resource.group/resource.item['b']] map[echo:["id-1","id-1"]] rerun
+resource.group/action.both['b'] [resource.group/resource.item['a'] resource.group/resource.item['b']] map[echo:["id-1","id-1"]] rerun
+resource.group/action.explicit['a'] [resource.group/resource.item['a'] resource.group/resource.item['b']] map[echo:id-1] rerun
+resource.group/action.explicit['b'] [resource.group/resource.item['a'] resource.group/resource.item['b']] map[echo:id-1] rerun
+resource.group/action.same['a'] [resource.group/resource.item['a']] map[echo:id-1] skip
+resource.group/action.same['b'] [resource.group/resource.item['b']] map[echo:id-1] rerun
+resource.group/resource.mirror['a'] [resource.group/resource.item['a'] resource.group/resource.item['b']] map[tag:["id-1","id-1"]] update
+resource.group/resource.mirror['b'] [resource.group/resource.item['a'] resource.group/resource.item['b']] map[tag:["id-1","id-1"]] update
+resource.group [resource.group/action.both['a'] resource.group/action.both['b'] resource.group/action.explicit['a'] resource.group/action.explicit['b'] resource.group/action.same['a'] resource.group/action.same['b'] resource.group/resource.item['a'] resource.group/resource.item['b'] resource.group/resource.mirror['a'] resource.group/resource.mirror['b']] map[items:map[a:one b:two]] eval

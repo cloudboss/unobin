@@ -1,0 +1,4 @@
+action.pick []
+action.announce [action.pick]
+action.pick [] map[echo:blue] skip
+action.announce [action.pick] map[echo:primary] skip

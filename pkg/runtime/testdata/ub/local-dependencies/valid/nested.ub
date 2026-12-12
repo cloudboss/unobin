@@ -1,0 +1,3 @@
+resources: {
+  group: w.group { items: input.items }
+}

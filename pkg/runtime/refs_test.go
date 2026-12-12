@@ -5,9 +5,57 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/cloudboss/unobin/internal/ubtest"
 	"github.com/cloudboss/unobin/pkg/lang"
+	"github.com/cloudboss/unobin/pkg/sdk/state"
 )
+
+func TestLocalDependencyOrder(t *testing.T) {
+	const dir = "testdata/ub/local-dependencies"
+	ubtest.Run(t, dir, func(name string, src []byte) (string, []string) {
+		libs := dataPlanModules(nil, nil)
+		libs["core"].Actions = testModules()["core"].Actions
+		if name == "valid/nested" {
+			group := syntaxResourceComposite(t, "group", ubtest.ReadValidFixture(t, dir, "mixed"))
+			group.Libraries = map[string]*Library{"core": libs["core"]}
+			libs["w"] = &Library{Name: "w", ResourceComposites: map[string]*CompositeType{
+				"group": group,
+			}}
+		}
+		info := state.FactoryInfo{Name: "test-stack"}
+		exec := planTestExecutor(t, string(src), libs, newStateStore(t), info)
+		exec.Parallelism = 1
+		items := map[string]any{"a": "one", "b": "two"}
+		exec.Inputs = map[string]any{"items": items}
+		plan, err := exec.Plan(t.Context())
+		require.NoError(t, err)
+		encoded, err := EncodePlan(plan)
+		require.NoError(t, err)
+		pf, err := DecodePlan(encoded)
+		require.NoError(t, err)
+		var got strings.Builder
+		for _, node := range PlanGraph(pf, exec.DAG) {
+			fmt.Fprintln(&got, node.Address, node.DependsOn)
+		}
+		_, err = exec.ApplyPlan(t.Context(), pf)
+		if err != nil {
+			return got.String(), []string{err.Error()}
+		}
+		snap, err := exec.Store.Current()
+		require.NoError(t, err)
+		items["b"] = "changed"
+		next, err := exec.Plan(t.Context())
+		require.NoError(t, err)
+		for _, step := range next.Steps {
+			entry := snap.Find(step.Address)
+			require.NotNil(t, entry)
+			fmt.Fprintln(&got, step.Address, entry.DependsOn, entry.Inputs, step.Decision)
+		}
+		return got.String(), nil
+	})
+}
 
 func TestRefsFixtures(t *testing.T) {
 	ubtest.Run(t, "testdata/ub/refs", refsFixtureDriver)
@@ -32,6 +80,18 @@ func refsFixtureDriver(name string, src []byte) (string, []string) {
 		}},
 		{name: "deferred-refs", refs: func(e lang.Expr) []string {
 			return deferredRefs(e, locals)
+		}},
+		{name: "sensitive", refs: func(e lang.Expr) []string {
+			sc := newSensScope(map[string]bool{"direct": true}, nil, locals, nil, "")
+			an := newSensitivityAnalyzer(nil, nil, nil)
+			return []string{fmt.Sprint(an.exprSensitive(e, sc))}
+		}},
+		{name: "visits", refs: func(e lang.Expr) []string {
+			var paths []string
+			walkExpandingLocals(e, locals, func(dp *lang.DotPath) {
+				paths = append(paths, DotPathString(dp))
+			})
+			return paths
 		}},
 	}
 

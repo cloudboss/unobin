@@ -35,7 +35,7 @@ func TestPairKeyDepsInCompositeAndMixedRefs(t *testing.T) {
 			Value: eachKeyRef,
 		}},
 	}
-	gotComp := pairKeyDeps(inCompBody, nodes, "comp")
+	_, gotComp := referencesInScope(inCompBody, nil, nodes, "comp")
 	assert.Equal(t, map[string]bool{"comp/resource.a": true}, gotComp)
 
 	mixedBody := &lang.ObjectLit{
@@ -57,7 +57,7 @@ func TestPairKeyDepsInCompositeAndMixedRefs(t *testing.T) {
 			},
 		},
 	}
-	gotMixed := pairKeyDeps(mixedBody, nodes, "")
+	_, gotMixed := referencesInScope(mixedBody, nil, nodes, "")
 	assert.Nil(t, gotMixed)
 }
 

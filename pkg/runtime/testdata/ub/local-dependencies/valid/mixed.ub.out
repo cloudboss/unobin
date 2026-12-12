@@ -1,0 +1,20 @@
+resource.item['a'] []
+resource.item['b'] []
+action.both['a'] [resource.item['a'] resource.item['b']]
+action.both['b'] [resource.item['a'] resource.item['b']]
+action.explicit['a'] [resource.item['a'] resource.item['b']]
+action.explicit['b'] [resource.item['a'] resource.item['b']]
+action.same['a'] [resource.item['a']]
+action.same['b'] [resource.item['b']]
+resource.mirror['a'] [resource.item['a'] resource.item['b']]
+resource.mirror['b'] [resource.item['a'] resource.item['b']]
+resource.item['a'] [] map[tag:one] no-op
+resource.item['b'] [] map[tag:two] update
+action.both['a'] [resource.item['a'] resource.item['b']] map[echo:["id-1","id-1"]] rerun
+action.both['b'] [resource.item['a'] resource.item['b']] map[echo:["id-1","id-1"]] rerun
+action.explicit['a'] [resource.item['a'] resource.item['b']] map[echo:id-1] rerun
+action.explicit['b'] [resource.item['a'] resource.item['b']] map[echo:id-1] rerun
+action.same['a'] [resource.item['a']] map[echo:id-1] skip
+action.same['b'] [resource.item['b']] map[echo:id-1] rerun
+resource.mirror['a'] [resource.item['a'] resource.item['b']] map[tag:["id-1","id-1"]] update
+resource.mirror['b'] [resource.item['a'] resource.item['b']] map[tag:["id-1","id-1"]] update

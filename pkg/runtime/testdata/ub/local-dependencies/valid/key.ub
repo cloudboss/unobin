@@ -1,0 +1,7 @@
+locals: {
+  labels: { blue: 'primary', green: 'secondary' }
+}
+actions: {
+  announce: core.echo { echo: local.labels[action.pick.echo] }
+  pick: core.echo { echo: 'blue' }
+}

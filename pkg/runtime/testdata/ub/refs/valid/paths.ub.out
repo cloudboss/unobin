@@ -1,0 +1,24 @@
+[refs-with-locals]
+both: resource.a, resource.b
+computed: resource.x, resource.y, action.a, action.b
+nested: resource.x, resource.y, action.key
+cycle: input.key
+unknown: input.key
+retry: input.direct
+
+[deferred-refs]
+both: resource.a.id, resource.b.id
+computed: resource.x.id, resource.y.id, action.a.key
+
+[sensitive]
+index: true
+alias: true
+public: false
+repeated: false
+retry: true
+
+[visits]
+reused: input.ready
+fields: resource.a.id, resource.b.id
+indexed: resource.items['a'], resource.items['b']
+key: resource.items[...], action.source.key

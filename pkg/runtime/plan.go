@@ -877,14 +877,10 @@ func (e *Executor) actionHasUpstreamChange(rs *runState, n *Node, addr string) b
 	if sl == nil {
 		sl = newScopeLocals(e.rootLocalExprs(), e.DAG.Nodes)
 	}
-	refs := refsWithLocalsInScope(n.Body, sl.forScope(n.Composite), e.DAG.Nodes, n.Composite)
+	refs, paired := referencesInScope(n.Body, sl.forScope(n.Composite), e.DAG.Nodes, n.Composite)
 	keys := keyPath(addr)
-	var paired map[string]bool
-	if len(keys) == 1 {
-		paired = pairKeyDeps(n.Body, e.DAG.Nodes, n.Composite)
-	}
 	for _, ref := range refs {
-		if paired[ref] {
+		if len(keys) == 1 && paired[ref] {
 			ref = instanceAddress(ref, keys[0].key)
 		} else {
 			for _, pos := range keys {

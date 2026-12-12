@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/cloudboss/unobin/pkg/lang"
@@ -40,30 +41,72 @@ func walkExpandingLocals(e lang.Expr, locals map[string]lang.Expr, visit func(*l
 		return
 	}
 	expanding := map[string]bool{}
+	completed := map[string][][]lang.DotSegment{}
+	indexes := map[lang.Expr]bool{}
+	cycles := 0
+	sameSegment := func(a, b lang.DotSegment) bool {
+		if a.Name != b.Name || a.Splat != b.Splat || a.Guarded != b.Guarded {
+			return false
+		}
+		if a.Index == b.Index {
+			return true
+		}
+		x, xok := a.Index.(*lang.StringLit)
+		y, yok := b.Index.(*lang.StringLit)
+		return xok && yok && x.Value == y.Value
+	}
 	var walk func(lang.Expr)
+	expand := func(dp *lang.DotPath) {
+		if len(dp.Segments) == 0 || dp.Segments[0].Name == "" {
+			return
+		}
+		name := dp.Segments[0].Name
+		sub, ok := locals[name]
+		if !ok {
+			return
+		}
+		if expanding[name] {
+			cycles++
+			return
+		}
+		path := dp.Segments[1:]
+		for _, prior := range completed[name] {
+			if slices.EqualFunc(prior, path, sameSegment) {
+				return
+			}
+		}
+		before := cycles
+		expanding[name] = true
+		for _, narrowed := range narrowLocal(sub, path) {
+			walk(narrowed)
+		}
+		delete(expanding, name)
+		if before == cycles {
+			completed[name] = append(completed[name], path)
+		}
+	}
 	walk = func(expr lang.Expr) {
 		lang.ScanExpr(expr, lang.ScanCallbacks{
 			DotPath: func(dp *lang.DotPath, _ lang.ScanContext) lang.ScanDecision {
-				if dp.Root.Name != "local" {
+				if dp.Root.Name == "local" {
+					expand(dp)
+				} else {
 					visit(dp)
-					return lang.ScanContinue
+					if len(locals) == 0 {
+						return lang.ScanContinue
+					}
 				}
-				if len(dp.Segments) == 0 || dp.Segments[0].Name == "" {
-					return lang.ScanSkipChildren
+				// A grafted path and the original local share index expressions.
+				for _, seg := range dp.Segments {
+					if seg.Index == nil || indexes[seg.Index] {
+						continue
+					}
+					before := cycles
+					walk(seg.Index)
+					if cycles == before {
+						indexes[seg.Index] = true
+					}
 				}
-				name := dp.Segments[0].Name
-				if expanding[name] {
-					return lang.ScanSkipChildren
-				}
-				sub, ok := locals[name]
-				if !ok {
-					return lang.ScanSkipChildren
-				}
-				expanding[name] = true
-				for _, narrowed := range narrowLocal(sub, dp.Segments[1:]) {
-					walk(narrowed)
-				}
-				delete(expanding, name)
 				return lang.ScanSkipChildren
 			},
 		})
@@ -154,19 +197,52 @@ func refsWithLocals(e lang.Expr, locals map[string]lang.Expr) []string {
 	return dedupe(out)
 }
 
+func referencesInScope(
+	e lang.Expr,
+	locals map[string]lang.Expr,
+	nodes map[string]*Node,
+	scope string,
+) ([]string, map[string]bool) {
+	var out []string
+	var paired map[string]bool
+	seen := map[string]bool{}
+	walkExpandingLocals(e, locals, func(dp *lang.DotPath) {
+		match, ok := RefMatchInScope(dp, nodes, scope)
+		if !ok {
+			return
+		}
+		addr := match.Address
+		// One unindexed or differently indexed read needs all instances.
+		if !isEachKeyIndex(dp, match.Segments) {
+			delete(paired, addr)
+		} else if !seen[addr] && nodes[addr] != nil {
+			switch nodes[addr].Kind {
+			case NodeResource, NodeDataSource, NodeAction:
+				if paired == nil {
+					paired = map[string]bool{}
+				}
+				paired[addr] = true
+			}
+		}
+		if !seen[addr] {
+			out = append(out, addr)
+			seen[addr] = true
+		}
+	})
+	if len(paired) == 0 {
+		paired = nil
+	}
+	return out, paired
+}
+
 func refsWithLocalsInScope(
 	e lang.Expr,
 	locals map[string]lang.Expr,
 	nodes map[string]*Node,
 	scope string,
 ) []string {
-	var out []string
-	walkExpandingLocals(e, locals, func(dp *lang.DotPath) {
-		if match, ok := RefMatchInScope(dp, nodes, scope); ok {
-			out = append(out, match.Address)
-		}
-	})
-	return dedupe(out)
+	refs, _ := referencesInScope(e, locals, nodes, scope)
+	return refs
 }
 
 // deferredRefs returns the full dotted source paths an expression
@@ -318,56 +394,6 @@ func segmentNames(segs []lang.DotSegment) string {
 		parts = append(parts, seg.Name)
 	}
 	return strings.Join(parts, ".")
-}
-
-// pairKeyDeps returns the set of template addresses an expression
-// references exclusively with an `[@each.key]` index segment. For each
-// entry in the result, the body says "depend on a specific instance of
-// this template, the instance whose key matches my own for-each key,"
-// which lets the apply scheduler narrow a cartesian fan-out down to
-// a same-key pair. Any non-paired reference (a literal key, computed
-// key, unindexed ref, or `@depends-on`) disqualifies that template from
-// narrowing so the full dependency set stays intact.
-func pairKeyDeps(
-	e lang.Expr,
-	nodes map[string]*Node,
-	scope string,
-) map[string]bool {
-	if e == nil {
-		return nil
-	}
-	paired := map[string]bool{}
-	unpaired := map[string]bool{}
-	lang.ScanExpr(e, lang.ScanCallbacks{
-		DotPath: func(dp *lang.DotPath, _ lang.ScanContext) lang.ScanDecision {
-			match, ok := RefMatchInScope(dp, nodes, scope)
-			if !ok {
-				return lang.ScanContinue
-			}
-			target := nodes[match.Address]
-			if target == nil {
-				return lang.ScanContinue
-			}
-			switch target.Kind {
-			case NodeResource, NodeDataSource, NodeAction:
-			default:
-				return lang.ScanContinue
-			}
-			if isEachKeyIndex(dp, match.Segments) {
-				paired[match.Address] = true
-			} else {
-				unpaired[match.Address] = true
-			}
-			return lang.ScanContinue
-		},
-	})
-	for addr := range unpaired {
-		delete(paired, addr)
-	}
-	if len(paired) == 0 {
-		return nil
-	}
-	return paired
 }
 
 func isEachKeyIndex(dp *lang.DotPath, segIndex int) bool {

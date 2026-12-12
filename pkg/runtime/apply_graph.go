@@ -33,12 +33,14 @@ func buildStepGraph(pf *PlanFile, dag *DAG) *stepGraph {
 	}
 	instances := indexStepInstances(addresses)
 	pairKey := map[string]map[string]bool{}
+	sl := newScopeLocals(dag.rootLocals, dag.Nodes)
 	for declaration := range instances.declarations {
 		node, ok := dag.Nodes[declaration]
 		if !ok {
 			continue
 		}
-		if pk := pairKeyDeps(node.Body, dag.Nodes, node.Composite); pk != nil {
+		_, pk := referencesInScope(node.Body, sl.forScope(node.Composite), dag.Nodes, node.Composite)
+		if pk != nil {
 			pairKey[declaration] = pk
 		}
 	}

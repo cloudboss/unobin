@@ -19,6 +19,7 @@ This changelog starts with v0.11.1. Earlier releases are listed in the [reposito
 
 ### Fixed
 
+- Include computed lookup keys and local references in action and resource dependencies. Limit a dependency to the matching instance only when every read uses its key.
 - Keep composite arguments pending when they depend on a resource that will be replaced. Nested and repeated calls use the new ID during apply.
 - Wait for retained resources to release a dependency before deleting it. A failed update prevents the deletion.
 - Detect resource drift when a successful read adds or removes every output field. Retain empty output objects in saved plans and snapshots.

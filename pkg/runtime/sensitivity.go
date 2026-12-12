@@ -58,17 +58,12 @@ func RootSensitiveOutputs(
 	return out
 }
 
-// sensScope bundles what a body's references resolve against while
-// deciding sensitivity: the sensitive input names, the library table,
-// the scope's `locals:` declarations (so a `local.X` can be followed
-// to its expression), and a guard set that breaks cyclic locals.
 type sensScope struct {
 	inputs        map[string]bool
 	libs          map[string]*Library
 	locals        map[string]lang.Expr
 	nodes         map[string]*Node
 	scope         string
-	forcing       map[string]bool
 	eachSensitive bool
 }
 
@@ -80,12 +75,11 @@ func newSensScope(
 	scope string,
 ) *sensScope {
 	return &sensScope{
-		inputs:  inputs,
-		libs:    libs,
-		locals:  locals,
-		nodes:   nodes,
-		scope:   scope,
-		forcing: map[string]bool{},
+		inputs: inputs,
+		libs:   libs,
+		locals: locals,
+		nodes:  nodes,
+		scope:  scope,
 	}
 }
 
@@ -379,21 +373,10 @@ func sensitiveDecl(obj *lang.ObjectLit) bool {
 	return false
 }
 
-// exprSensitive walks an expression and returns true on the first
-// dot path that points to a sensitive source under the given scope.
 func (s *sensitivityAnalyzer) exprSensitive(e lang.Expr, sc *sensScope) bool {
-	if e == nil {
-		return false
-	}
 	sensitive := false
-	lang.ScanExpr(e, lang.ScanCallbacks{
-		DotPath: func(dp *lang.DotPath, _ lang.ScanContext) lang.ScanDecision {
-			if s.dotPathSensitive(dp, sc) {
-				sensitive = true
-				return lang.ScanStop
-			}
-			return lang.ScanContinue
-		},
+	walkExpandingLocals(e, sc.locals, func(dp *lang.DotPath) {
+		sensitive = sensitive || s.dotPathSensitive(dp, sc)
 	})
 	return sensitive
 }
@@ -411,8 +394,6 @@ func (s *sensitivityAnalyzer) dotPathSensitive(dp *lang.DotPath, sc *sensScope) 
 	case "@each":
 		return sc.eachSensitive && len(dp.Segments) > 0 &&
 			(dp.Segments[0].Name == "value" || dp.Segments[0].Name == "key")
-	case "local":
-		return s.localSensitive(dp, sc)
 	case "resource", "data-source", "action":
 		if sc.nodes != nil {
 			if match, ok := RefMatchInScope(dp, sc.nodes, sc.scope); ok {
@@ -525,36 +506,6 @@ func (s *sensitivityAnalyzer) libraryFieldSensitive(
 	// does. Checked as a union: either side marks the field secret.
 	return slices.Contains(ts.SensitiveOutputs, field) ||
 		slices.Contains(ts.SensitiveInputs, field)
-}
-
-// localSensitive reports whether a `local.<name>` reference reads a
-// sensitive source. Only the sub-expressions the navigation actually
-// reads are analyzed, so reading a non-sensitive field of a local is
-// not masked just because a sibling field is sensitive; see
-// narrowLocal. Each sub-expression is analyzed in the same scope,
-// following one local into another. The scope's guard set stops a
-// cyclic locals block from looping; such a cycle is a compile error
-// reported elsewhere.
-func (s *sensitivityAnalyzer) localSensitive(dp *lang.DotPath, sc *sensScope) bool {
-	if len(dp.Segments) == 0 || dp.Segments[0].Name == "" {
-		return false
-	}
-	name := dp.Segments[0].Name
-	if sc.forcing[name] {
-		return false
-	}
-	expr, ok := sc.locals[name]
-	if !ok {
-		return false
-	}
-	sc.forcing[name] = true
-	defer delete(sc.forcing, name)
-	for _, narrowed := range narrowLocal(expr, dp.Segments[1:]) {
-		if s.exprSensitive(narrowed, sc) {
-			return true
-		}
-	}
-	return false
 }
 
 // compositeTypeOutputs returns the sensitive output names of a

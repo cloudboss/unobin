@@ -1,0 +1,37 @@
+locals: {
+  value: input.ready
+  a: local.value || local.value
+  b: local.a || local.a
+  fields: { one: resource.a.id, two: resource.b.id, unused: resource.c.id }
+  alias: local.fields
+  labels: { x: resource.x.id, y: resource.y.id }
+  cycle: local.cycle.next
+  objects: { forward: local.forward, direct: input.direct }
+  forward: local.objects.direct
+  values: resource.items
+}
+refs-with-locals: {
+  both: [local.alias.one, local.alias.two, local.fields['one']]
+  computed: [local.labels[action.a.key], local.labels[action.b.key]]
+  nested: local.labels[local.labels[action.key.id]]
+  cycle: local.cycle[input.key]
+  unknown: local.missing[input.key]
+  retry: [local.objects.forward, local.forward]
+}
+deferred-refs: {
+  both: [local.alias.one, local.alias.two, local.fields['one']]
+  computed: local.labels[action.a.key]
+}
+sensitive: {
+  index: local.labels[input.direct]
+  alias: local.values[input.direct].attr
+  public: local.values[input.ready].attr
+  repeated: [local.b, local.b, local.fields.one]
+  retry: [local.objects.forward, local.forward]
+}
+visits: {
+  reused: local.b || local.b
+  fields: [local.alias.one, local.alias.two, local.fields.one]
+  indexed: [local.values['a'], local.values['a'], local.values['b']]
+  key: local.values[action.source.key]
+}

@@ -1,0 +1,29 @@
+locals: {
+  fixed: resource.item['b'].id
+  items: resource.item
+}
+resources: {
+  item: core.thing { @for-each: input.items, tag: @each.value }
+  mirror: core.thing {
+    @for-each: input.items
+    tag: @core.to-json([resource.item[@each.key].id, local.fixed])
+  }
+}
+actions: {
+  both: core.echo {
+    @for-each: input.items
+    @trigger: 'same'
+    echo: @core.to-json([resource.item[@each.key].id, local.fixed])
+  }
+  same: core.echo {
+    @for-each: input.items
+    @trigger: 'same'
+    echo: local.items[@each.key].id
+  }
+  explicit: core.echo {
+    @for-each: input.items
+    @trigger: 'same'
+    @depends-on: [resource.item]
+    echo: resource.item[@each.key].id
+  }
+}
