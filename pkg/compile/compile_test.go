@@ -250,15 +250,30 @@ func TestWrapReplacesRejectsPackageReplacementWithoutMarker(t *testing.T) {
 	require.Contains(t, err.Error(), "no project.ub or go.mod")
 }
 
-func TestWithReplacedVersionsUsesReplacementID(t *testing.T) {
-	versions := withReplacedVersions(nil, false, map[deps.Dependency]string{
+func TestSourceInputsUseProjectIDsForReplacements(t *testing.T) {
+	project := &deps.Project{Replace: map[deps.Dependency]string{
 		{URL: "example.com/repo"}:                      "./checkout",
 		{URL: "example.com/repo", Subdir: "library-c"}: "./library-c",
-	}, nil)
-
-	require.Equal(t, replacedVersion, versions["example.com/repo"])
-	require.Equal(t, replacedVersion, versions["example.com/repo//library-c"])
-	require.NotContains(t, versions, "example.com/repo/library-c")
+	}}
+	child := deps.Dependency{URL: "example.com/repo", Subdir: "library-c"}
+	project.SetRequire(child, "v1.0.0", false)
+	lock := deps.NewProjectLock()
+	lock.ToolchainVersion = "v1.0.0"
+	lock.Deps[child.String()] = &deps.ProjectLockDep{
+		Kind: deps.ProjectLockKindGo, Version: "v0.1.0", Commit: "old",
+	}
+	data, err := deps.EncodeProjectLock(lock)
+	require.NoError(t, err)
+	fsys := fstest.MapFS{
+		deps.ProjectFileName:     {Data: deps.EncodeProject(project)},
+		deps.ProjectLockFileName: {Data: data},
+	}
+	inputs, err := deps.ReadSourceInputs(fsys, true, map[string]string{"example.com/go": "./go"})
+	require.NoError(t, err)
+	got, err := json.MarshalIndent(inputs.Versions, "", "  ")
+	require.NoError(t, err)
+	want := ubtest.ReadFixture(t, "testdata/replaced-versions.json")
+	require.Equal(t, want, string(got)+"\n")
 }
 
 func TestAddProjectReplacesUsesResolvedGoPath(t *testing.T) {

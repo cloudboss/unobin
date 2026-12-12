@@ -61,7 +61,8 @@ func (p *importPreflight) checkConfigDependency(
 }
 
 func preflightImports(
-	refs map[string]resolve.ImportRef, opts ImportAnalysisOptions, schemas *SchemaCache,
+	refs map[string]resolve.ImportRef, configDeps []resolve.SyntaxDependency,
+	opts ImportAnalysisOptions, schemas *SchemaCache,
 ) (*importPreflight, *golibrary.CompatibilityContext, error) {
 	context := opts.Compatibility
 	if context == nil {
@@ -86,10 +87,6 @@ func preflightImports(
 		return nil, nil, err
 	}
 	p.graph = graph
-	configDeps, err := bodyLibraryConfigDeps(opts.Body)
-	if err != nil {
-		return nil, nil, err
-	}
 	if err := p.checkConfigDependencies(configDeps, importSourceForOptions(opts)); err != nil {
 		return nil, nil, err
 	}

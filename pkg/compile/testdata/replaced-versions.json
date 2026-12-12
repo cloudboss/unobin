@@ -1,0 +1,6 @@
+{
+  "example.com/go": "v0.0.0-unobin-replaced",
+  "example.com/repo": "v0.0.0-unobin-replaced",
+  "example.com/repo//library-c": "v0.0.0-unobin-replaced",
+  "github.com/cloudboss/unobin": "v0.0.0-unobin-replaced"
+}

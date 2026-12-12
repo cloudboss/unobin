@@ -1,0 +1,20 @@
+minimum v1.0.0 locked v1.0.0 indirect false
+check <nil>
+graph <nil>
+compile <nil>
+resolvers 3 output absent false
+minimum v1.2.0 locked v1.10.0 indirect false
+check <nil>
+graph <nil>
+compile <nil>
+resolvers 3 output absent false
+minimum v1.1.0 locked v1.0.0 indirect false
+check project-lock.ub selects example.com/shared@v1.0.0 below the project.ub minimum v1.1.0. Run `unobin deps sync`
+graph project-lock.ub selects example.com/shared@v1.0.0 below the project.ub minimum v1.1.0. Run `unobin deps sync`
+compile project-lock.ub selects example.com/shared@v1.0.0 below the project.ub minimum v1.1.0. Run `unobin deps sync`
+resolvers 0 output absent true
+minimum v1.0.0 locked v1.0.0-rc.1 indirect true
+check project-lock.ub selects example.com/shared@v1.0.0-rc.1 below the project.ub minimum v1.0.0. Run `unobin deps sync`
+graph project-lock.ub selects example.com/shared@v1.0.0-rc.1 below the project.ub minimum v1.0.0. Run `unobin deps sync`
+compile project-lock.ub selects example.com/shared@v1.0.0-rc.1 below the project.ub minimum v1.0.0. Run `unobin deps sync`
+resolvers 0 output absent true

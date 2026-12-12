@@ -20,6 +20,68 @@ import (
 	"github.com/cloudboss/unobin/pkg/toolchain"
 )
 
+func TestCommandsCheckLockedVersionsBeforeResolving(t *testing.T) {
+	factory := ubtest.ReadValidFixture(t, "testdata/ub/locked-sources", "factory")
+	lib := fstest.MapFS{
+		deps.ProjectFileName: {Data: []byte(ubtest.ReadValidFixture(t,
+			"testdata/ub/wrap-replaces", "empty-project"))},
+		"library.ub": {Data: []byte(ubtest.ReadFixture(t,
+			"testdata/ub/build-profiles/valid/shared/library.ub"))},
+	}
+	hash, err := deps.HashUBProject(lib)
+	require.NoError(t, err)
+	core, err := filepath.Abs("../..")
+	require.NoError(t, err)
+	shared := deps.Dependency{URL: "example.com/shared"}
+	tests := []struct {
+		minimum, locked string
+		indirect        bool
+	}{
+		{minimum: "v1.0.0", locked: "v1.0.0"},
+		{minimum: "v1.2.0", locked: "v1.10.0"},
+		{minimum: "v1.1.0", locked: "v1.0.0"},
+		{minimum: "v1.0.0", locked: "v1.0.0-rc.1", indirect: true},
+	}
+	var got strings.Builder
+	for _, tt := range tests {
+		root := t.TempDir()
+		opts := compileResultOptions(root)
+		opts.ReplaceUnobin = core
+		require.NoError(t, os.WriteFile(opts.FactoryPath, []byte(factory), 0o644))
+		project := &deps.Project{}
+		project.SetRequire(shared, tt.minimum, tt.indirect)
+		require.NoError(t, deps.WriteProject(filepath.Join(root, deps.ProjectFileName), project))
+		lock := deps.NewProjectLock()
+		lock.ToolchainVersion = opts.CLIVersion
+		lock.Deps[shared.String()] = &deps.ProjectLockDep{
+			Kind: deps.ProjectLockKindUB, Version: tt.locked, Commit: "locked123", Hash: hash,
+		}
+		path := filepath.Join(root, deps.ProjectLockFileName)
+		require.NoError(t, deps.WriteProjectLock(path, lock))
+		var calls int
+		opts.NewResolver = func(string) (resolve.Resolver, error) {
+			calls++
+			return &lockedSourceResolver{
+				source: &resolve.Source{FS: lib, ProjectFS: lib, Commit: "locked123"}, cached: true,
+			}, nil
+		}
+		source := projectpkg.Options{
+			Path: opts.FactoryPath, ReplaceUnobin: core, UnobinVersion: opts.CLIVersion,
+			NewResolver: opts.NewResolver,
+		}
+		_, checkErr := projectpkg.CheckSource(source, nil)
+		_, _, graphErr := projectpkg.SourceGraph(source, nil)
+		compileErr := Run(opts)
+		_, statErr := os.Stat(opts.OutDir)
+		fmt.Fprintln(&got, "minimum", tt.minimum, "locked", tt.locked, "indirect", tt.indirect)
+		fmt.Fprintln(&got, "check", checkErr)
+		fmt.Fprintln(&got, "graph", graphErr)
+		fmt.Fprintln(&got, "compile", compileErr)
+		fmt.Fprintln(&got, "resolvers", calls, "output absent", errors.Is(statErr, fs.ErrNotExist))
+	}
+	assert.Equal(t, ubtest.ReadFixture(t, "testdata/locked-versions.txt"), got.String())
+}
+
 func TestLockedCompositeAssetChanges(t *testing.T) {
 	const dir = "testdata/ub/locked-assets/valid"
 	ubtest.Run(t, dir, func(name string, lib []byte) (string, []string) {

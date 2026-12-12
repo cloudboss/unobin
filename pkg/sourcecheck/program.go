@@ -32,7 +32,7 @@ func AnalyzeProgram(
 	}
 	visitorOpts := opts
 	visitorOpts.Resolver = resolver
-	preflight, compatibility, err := preflightImports(refs, visitorOpts, schemas)
+	preflight, compatibility, err := preflightImports(refs, rootConfigDeps, visitorOpts, schemas)
 	if err != nil {
 		return nil, err
 	}

@@ -252,17 +252,9 @@ func run(opts Options, resultOut **Result) error {
 		}
 	}
 
-	var replaceUnobinAbs string
 	coreReplacement := opts.ReplaceUnobin
 	if local := opts.ReplaceGoModules[toolchain.UnobinModulePath]; local != "" {
 		coreReplacement = local
-	}
-	if coreReplacement != "" {
-		abs, err := filepath.Abs(coreReplacement)
-		if err != nil {
-			return err
-		}
-		replaceUnobinAbs = abs
 	}
 
 	absoluteFactoryPath, err := filepath.Abs(factoryPath)
@@ -278,35 +270,21 @@ func run(opts Options, resultOut **Result) error {
 	factorySource.ProjectRelPath = projectRelativePath(projectDir, absoluteFactoryPath)
 	rootSource := rootResolveSource(projectDir, sourceDir)
 	rootSource.LocalPath = filepath.Dir(factoryPath)
-	project, err := readProject(projectDir)
+	inputs, err := deps.ReadSourceInputs(
+		os.DirFS(projectDir), coreReplacement != "", opts.ReplaceGoModules)
 	if err != nil {
 		return err
 	}
-	var replaceMap map[deps.Dependency]string
-	if project != nil {
-		if err := deps.CheckReplacementSentinels(project); err != nil {
-			return err
-		}
-		replaceMap = project.Replace
+	project := inputs.Project
+	replaceMap := project.Replace
+	replaceUnobinAbs, err := projectpkg.UnobinReplacement(projectDir, coreReplacement, replaceMap)
+	if err != nil {
+		return err
 	}
-	if replaceUnobinAbs == "" {
-		if local, ok := replaceMap[deps.Dependency{URL: toolchain.UnobinModulePath}]; ok {
-			abs, err := absReplacePath(projectDir, local)
-			if err != nil {
-				return err
-			}
-			replaceUnobinAbs = abs
-		}
+	projectOptions := projectpkg.Options{
+		LibraryAPIDescriptor: opts.LibraryAPIDescriptor, UnobinVersion: opts.CLIVersion,
 	}
-
-	compatibilityOptions := golibrary.CompatibilityOptions{
-		Descriptor: opts.LibraryAPIDescriptor, UnobinVersion: opts.CLIVersion,
-		CoreReplacement: replaceUnobinAbs, ProjectFile: filepath.Join(projectDir, deps.ProjectFileName),
-	}
-	if project != nil {
-		compatibilityOptions.ToolchainPin = project.UnobinVersion
-	}
-	compatibility, err := golibrary.NewCompatibilityContext(compatibilityOptions)
+	compatibility, err := projectOptions.Compatibility(projectDir, project, replaceUnobinAbs)
 	if err != nil {
 		return err
 	}
@@ -324,7 +302,7 @@ func run(opts Options, resultOut **Result) error {
 	// The project's unobin-version line pins which CLI compiles the
 	// project. A replaced unobin runs the replacement no matter what
 	// the line says, so it proceeds with a notice instead.
-	if project != nil && project.UnobinVersion != "" {
+	if project.UnobinVersion != "" {
 		if replaceUnobinAbs != "" {
 			diagnostic.Report(opts.reporter(), diagnostic.Diagnostic{
 				Code:     "unobin.compile.replaced-toolchain",
@@ -341,11 +319,6 @@ func run(opts Options, resultOut **Result) error {
 	schemas := NewSchemaCacheWithCompatibility(compatibility,
 		UnobinSchemaRoots(opts.stderr(), replaceUnobinAbs, unobinVersion)...)
 
-	projectLock, err := readProjectLock(projectDir)
-	if err != nil {
-		return err
-	}
-
 	newResolver := opts.NewResolver
 	if newResolver == nil {
 		newResolver = NewProjectResolver
@@ -357,7 +330,7 @@ func run(opts Options, resultOut **Result) error {
 	// The guard sits under every replace layer, so a replaced import
 	// never reaches it and an unreplaced one is refused.
 	resolver = projectpkg.WrapUnobinImportGuard(resolver)
-	resolver = WrapProjectLockSources(resolver, projectLock)
+	resolver = WrapProjectLockSources(resolver, inputs.Lock)
 	resolver, err = WrapReplaces(resolver, projectDir, replaceUnobinAbs, replaceMap)
 	if err != nil {
 		return err
@@ -367,19 +340,13 @@ func run(opts Options, resultOut **Result) error {
 		return err
 	}
 
-	repoVersions, err := repoVersions(projectLock)
-	if err != nil {
-		return err
-	}
-	repoVersions = withReplacedVersions(
-		repoVersions, replaceUnobinAbs != "", replaceMap, opts.ReplaceGoModules)
 	generatedOutputPath := ""
 	if opts.OutDir != "-" {
 		generatedOutputPath = opts.OutDir
 	}
 	analysis, err := sourcecheck.AnalyzeProgram(refs, sourcecheck.ImportAnalysisOptions{
 		Resolver:                resolver,
-		Versions:                repoVersions,
+		Versions:                inputs.Versions,
 		SchemaCache:             schemas,
 		Reporter:                opts.reporter(),
 		StackName:               name,
@@ -672,24 +639,6 @@ func ProjectLockVersions(dir string) (map[string]string, error) {
 	return projectpkg.ProjectLockVersions(dir)
 }
 
-func readProjectLock(dir string) (*deps.ProjectLock, error) {
-	projectLock, err := deps.ReadProjectLock(os.DirFS(dir))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return projectLock, nil
-}
-
-func repoVersions(projectLock *deps.ProjectLock) (map[string]string, error) {
-	if projectLock == nil {
-		return nil, nil
-	}
-	return projectLock.RepoVersions()
-}
-
 // NewProjectResolver returns the resolver compile uses to fetch import
 // sources: a local resolver for relative paths and a remote resolver
 // for everything else.
@@ -739,50 +688,6 @@ func projectRoot(dir string) (string, error) {
 		return "", err
 	}
 	return dir, nil
-}
-
-// project reads the project's dependency project, returning nil
-// when there is no project.
-func readProject(dir string) (*deps.Project, error) {
-	m, err := deps.ReadProject(os.DirFS(dir))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return m, nil
-}
-
-// withReplacedVersions gives each replaced repository a placeholder version
-// so the walk treats its import as pinned; the replace resolver serves it
-// locally regardless.
-func withReplacedVersions(
-	versions map[string]string,
-	replaceUnobin bool,
-	replace map[deps.Dependency]string,
-	replaceGoModules map[string]string,
-) map[string]string {
-	if !replaceUnobin && len(replace) == 0 && len(replaceGoModules) == 0 {
-		return versions
-	}
-	if versions == nil {
-		versions = map[string]string{}
-	}
-	if replaceUnobin {
-		versions[toolchain.UnobinModulePath] = replacedVersion
-	}
-	for dep := range replace {
-		if dep.Subdir == "" {
-			versions[dep.URL] = replacedVersion
-		} else {
-			versions[dep.String()] = replacedVersion
-		}
-	}
-	for modulePath := range replaceGoModules {
-		versions[modulePath] = replacedVersion
-	}
-	return versions
 }
 
 // addProjectReplaces records a go.mod replace for every replaced

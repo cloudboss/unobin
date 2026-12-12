@@ -30,7 +30,7 @@ project: {
 }
 ```
 
-`project-lock.ub` records selected versions, commits, hashes, and toolchain facts. Compile reads the lock and reports stale metadata.
+`project-lock.ub` records selected versions, commits, hashes, and toolchain facts. Check, graph, and compile reject a locked version below the minimum in `project.ub`. Run `unobin deps sync` to refresh the lock. A higher locked version is valid.
 
 Compile reads remote Go and UB package source at the locked commit, using the
 commit cache when available. An unavailable commit is an error; compilation
