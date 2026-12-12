@@ -8,6 +8,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/cloudboss/unobin/internal/ubtest"
 )
 
 func TestMarshalAtoms(t *testing.T) {
@@ -363,6 +365,39 @@ func TestMarshalRemainderCollisionPath(t *testing.T) {
 	_, err := Marshal(Container{Body: Manifest{Extra: map[string]any{"kind": "collision"}}})
 	require.ErrorContains(t, err, "body")
 	require.ErrorContains(t, err, "kind")
+}
+
+func TestMarshalFiniteFloatsAtIntegerLimits(t *testing.T) {
+	inside := math.Nextafter(0x1p63, 0)
+	wide := []float64{
+		math.Copysign(0, -1), inside, -inside, 0x1p63, -0x1p63, 1e20, -1e20,
+		math.MaxFloat64, -math.MaxFloat64,
+	}
+	narrow := []float32{
+		1.25, math.Nextafter32(0x1p63, 0), 0x1p63, -0x1p63,
+		math.MaxFloat32, -math.MaxFloat32,
+	}
+	data, err := MarshalIndent([]any{wide, narrow}, "", "  ")
+	require.NoError(t, err)
+	want := ubtest.ReadFixture(t, "testdata/finite-floats.txt")
+	assert.Equal(t, want, string(data)+"\n")
+
+	for _, value := range wide {
+		encoded, err := Marshal(value)
+		require.NoError(t, err)
+		var decoded float64
+		if assert.NoError(t, Unmarshal(encoded, &decoded)) {
+			assert.Equal(t, math.Float64bits(value), math.Float64bits(decoded))
+		}
+	}
+	for _, value := range narrow {
+		encoded, err := Marshal(value)
+		require.NoError(t, err)
+		var decoded float32
+		if assert.NoError(t, Unmarshal(encoded, &decoded)) {
+			assert.Equal(t, math.Float32bits(value), math.Float32bits(decoded))
+		}
+	}
 }
 
 func TestMarshalFloatsAndLargeUint64(t *testing.T) {
