@@ -1,0 +1,11 @@
+resource.a replace map[tag:two] map[]
+resource.x/resource.s update map[tag:{[input.tag]}] map[tag:[input.tag]]
+resource.x eval map[tag:{[resource.a.id]}] map[tag:[resource.a.id]]
+apply <nil>
+resource.a map[tag:two] map[id:gen-2 tag:two] no-op
+resource.x/resource.s map[tag:gen-2] map[id:subnet-1 tag:gen-2] no-op
+resource.x map[tag:gen-2] map[] eval
+resource.x/resource.s: child update failed
+after failure map[id:gen-3 tag:three]
+resource.a no-op map[tag:three] map[tag:three]
+resource.x/resource.s update map[tag:gen-2] map[tag:gen-3]

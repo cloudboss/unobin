@@ -304,11 +304,9 @@ type Plan struct {
 }
 
 // Plan walks the DAG against prior state and returns the planned
-// actions per node. Resources with prior state get their Read method
-// invoked so the plan can report drift; no CRUD methods (Create,
-// Update, Replace, Delete) are called and no actions run. Inputs that
-// reference outputs of nodes about to run are evaluated against the
-// prior state where available.
+// actions per node. It reads resources to detect drift without making
+// changes. Each step publishes its known attributes in dependency
+// order so a composite cannot cache an ID that may change.
 func (e *Executor) Plan(ctx context.Context) (*Plan, error) {
 	if e.Store == nil {
 		return nil, errors.New("executor: Store is required")
@@ -346,12 +344,6 @@ func (e *Executor) Plan(ctx context.Context) (*Plan, error) {
 		if err := e.seedPriorInternalConfigurations(rs, rs.prior, e.Inputs); err != nil {
 			return nil, err
 		}
-	}
-
-	// Seed the EvalContext with prior outputs so downstream evaluation
-	// has something to bind to even when an upstream node would change.
-	if err := e.seedFromPriorState(rs); err != nil {
-		return nil, err
 	}
 
 	sensitivity := e.sensitivityAnalyzer()

@@ -1,0 +1,2 @@
+inputs: { tag: { type: string } }
+resources: { child: w.inner { tag: input.tag } }

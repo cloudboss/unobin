@@ -1,0 +1,20 @@
+resource.a replace map[tag:two] map[]
+resource.x['a/b']/resource.child/resource.s update map[tag:{[input.tag]}] map[tag:[input.tag]]
+resource.x['a/b']/resource.child eval map[tag:{[input.tag]}] map[tag:[input.tag]]
+resource.x['a/b'] eval map[tag:{[resource.a.id]}] map[tag:[resource.a.id]]
+resource.x['fixed']/resource.child/resource.s no-op map[tag:constant] map[]
+resource.x['fixed']/resource.child eval map[tag:constant] map[]
+resource.x['fixed'] eval map[tag:constant] map[]
+apply <nil>
+resource.a map[tag:two] map[id:gen-2 tag:two] no-op
+resource.x['a/b']/resource.child/resource.s map[tag:gen-2] map[id:subnet-1 tag:gen-2] no-op
+resource.x['a/b']/resource.child map[tag:gen-2] map[] eval
+resource.x['a/b'] map[tag:gen-2] map[] eval
+resource.x['fixed']/resource.child/resource.s map[tag:constant] map[id:subnet-1 tag:constant] no-op
+resource.x['fixed']/resource.child map[tag:constant] map[] eval
+resource.x['fixed'] map[tag:constant] map[] eval
+resource.x['a/b']/resource.child/resource.s: child update failed
+after failure map[id:gen-3 tag:three]
+resource.a no-op map[tag:three] map[tag:three]
+resource.x['a/b']/resource.child/resource.s update map[tag:gen-2] map[tag:gen-3]
+resource.x['fixed']/resource.child/resource.s no-op map[tag:constant] map[tag:constant]

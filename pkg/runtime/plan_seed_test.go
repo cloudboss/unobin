@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -15,7 +16,8 @@ import (
 // subnetLike has a tag input and a stable id output; updating it
 // never changes the id, like a cloud subnet whose tags are synced.
 type subnetLike struct {
-	Tag string
+	Tag       string
+	updateErr error
 }
 
 type subnetLikeOutput struct {
@@ -39,6 +41,9 @@ func (r *subnetLike) Read(
 func (r *subnetLike) Update(
 	_ context.Context, _ any, _ Prior[subnetLike, *subnetLikeOutput, any],
 ) (*subnetLikeOutput, error) {
+	if r.updateErr != nil {
+		return nil, r.updateErr
+	}
 	return &subnetLikeOutput{Tag: r.Tag, ID: "subnet-1"}, nil
 }
 
@@ -228,6 +233,86 @@ func TestReplaceSuppressesPriorOutputs(t *testing.T) {
 	ent := snap.Find("resource.it")
 	require.NotNil(t, ent)
 	require.Equal(t, map[string]any{"ref": "gen-2"}, ent.Inputs)
+}
+
+func TestCompositeArgumentsFollowReplacedResources(t *testing.T) {
+	ubtest.Run(t, "testdata/ub/composite-refresh", func(_ string, src []byte) (string, []string) {
+		var gen int64
+		var updateErr error
+		core := &Library{
+			Name: "core",
+			Resources: map[string]ResourceRegistration{
+				"pinned": MakeResourceWith[pinnedResource, *subnetLikeOutput, any](
+					pinnedResourceDefinition(),
+					func() *pinnedResource { return &pinnedResource{gen: &gen} },
+				),
+				"subnet": MakeResourceWith[subnetLike, *subnetLikeOutput, any](
+					testResourceDefinition[subnetLike, *subnetLikeOutput, any](),
+					func() *subnetLike { return &subnetLike{updateErr: updateErr} },
+				),
+			},
+		}
+		inner := syntaxResourceComposite(t, "inner",
+			ubtest.ReadValidFixture(t, "testdata/ub/plan-for-each", "composite-body"))
+		inner.Libraries = map[string]*Library{"core": core}
+		outer := syntaxResourceComposite(t, "outer",
+			ubtest.ReadValidFixture(t, "testdata/ub/plan-seed", "forward-child"))
+		w := &Library{Name: "w", ResourceComposites: map[string]*CompositeType{
+			"inner": inner, "outer": outer,
+		}}
+		outer.Libraries = map[string]*Library{"w": w}
+		info := state.FactoryInfo{Name: "test-stack"}
+		libs := map[string]*Library{"core": core, "w": w}
+		exec := planTestExecutor(t, string(src), libs, newStateStore(t), info)
+		exec.Parallelism = 2
+		exec.Inputs = map[string]any{"t": "one"}
+		applyOnce(t, exec)
+
+		var got strings.Builder
+		exec.Inputs["t"] = "two"
+		plan, err := exec.Plan(t.Context())
+		require.NoError(t, err)
+		for _, step := range plan.Steps {
+			fmt.Fprintln(&got, step.Address, step.Decision, step.Inputs, step.UnresolvedInputs)
+		}
+		_, applyErr := planAndApplyExisting(exec, plan)
+		fmt.Fprintln(&got, "apply", applyErr)
+		snap, err := exec.Store.Current()
+		require.NoError(t, err)
+		next, err := exec.Plan(t.Context())
+		require.NoError(t, err)
+		for _, step := range next.Steps {
+			entry := snap.Find(step.Address)
+			require.NotNil(t, entry)
+			fmt.Fprintln(&got, step.Address, entry.Inputs, entry.Outputs, step.Decision)
+		}
+		if applyErr != nil {
+			return got.String(), nil
+		}
+
+		updateErr = errors.New("child update failed")
+		exec.Inputs["t"] = "three"
+		_, err = planAndApply(exec)
+		require.ErrorIs(t, err, updateErr)
+		fmt.Fprintln(&got, err)
+		partial, err := exec.Store.Current()
+		require.NoError(t, err)
+		fmt.Fprintln(&got, "after failure", partial.Find("resource.a").Outputs)
+		updateErr = nil
+		retry, err := exec.Plan(t.Context())
+		require.NoError(t, err)
+		_, err = planAndApplyExisting(exec, retry)
+		require.NoError(t, err)
+		final, err := exec.Store.Current()
+		require.NoError(t, err)
+		for _, step := range retry.Steps {
+			if !step.Composite {
+				fmt.Fprintln(&got, step.Address, step.Decision,
+					partial.Find(step.Address).Inputs, final.Find(step.Address).Inputs)
+			}
+		}
+		return got.String(), nil
+	})
 }
 
 // A composite's outputs are evaluated during the walk from what its

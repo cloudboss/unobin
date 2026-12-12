@@ -1,42 +1,5 @@
 package runtime
 
-import "errors"
-
-func (e *Executor) seedFromPriorState(rs *runState) error {
-	if rs.prior == nil {
-		return nil
-	}
-	for _, ent := range rs.prior.Entries {
-		if ent.Composite {
-			continue
-		}
-		category := Category(ent.Category)
-		if category != NodeAction && category != NodeResource {
-			continue
-		}
-		if _, _, keyed := splitEntryKey(ent.Address); keyed {
-			continue
-		}
-		scope, err := e.priorEntryScope(rs, ent.Address)
-		if errors.Is(err, ErrEvalNotFound) {
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		if scope == nil {
-			continue
-		}
-		if scope.repeated[declarationAddress(ent.Address)] {
-			continue
-		}
-		if err := seedScopeValue(scope, category, ent.Address, "", ent.Outputs); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 func (e *Executor) notePlannedStep(rs *runState, step *PlanStep) error {
 	if rs.plannedAddresses[step.Address] {
 		return nil
@@ -141,25 +104,6 @@ func knownFields(step *PlanStep, inputs map[string]any) map[string]any {
 		known[name] = value
 	}
 	return known
-}
-
-// Removed instances do not seed values into the live plan's environments.
-func (e *Executor) priorEntryScope(rs *runState, addr string) (*EvalContext, error) {
-	callSite := DirectParent(addr)
-	if callSite == "" {
-		return rs.eval, nil
-	}
-	if _, ok := e.DAG.Nodes[declarationAddress(callSite)]; !ok {
-		return nil, nil
-	}
-	scope, err := e.enclosingScope(rs, addr)
-	if err != nil {
-		if errors.Is(err, ErrInstanceGone) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	return scope, nil
 }
 
 func seedAddress(target map[string]any, addr string, value any) {

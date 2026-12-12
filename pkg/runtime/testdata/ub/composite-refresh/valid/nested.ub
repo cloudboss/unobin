@@ -1,0 +1,8 @@
+inputs: { t: { type: string } }
+resources: {
+  a: core.pinned { tag: input.t }
+  x: w.outer {
+    @for-each: { 'a/b': true, fixed: false }
+    tag: if @each.value then resource.a.id else 'constant'
+  }
+}

@@ -1,0 +1,5 @@
+inputs: { t: { type: string } }
+resources: {
+  a: core.pinned { tag: input.t }
+  x: w.inner { tag: resource.a.id }
+}
