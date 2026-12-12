@@ -152,6 +152,54 @@ func stubRecordingDependencyResolver(
 	return &calls
 }
 
+func TestGetKeepsTheFirstCommitUntilTheNextCommand(t *testing.T) {
+	root := t.TempDir()
+	factory := ubtest.ReadValidFixture(t, "testdata/ub/dependency-candidates", "factory")
+	require.NoError(t, os.WriteFile(filepath.Join(root, "factory.ub"), []byte(factory), 0o644))
+	app := deps.Dependency{URL: "example.com/app"}
+	lib := deps.Dependency{URL: "example.com/lib"}
+	project := &deps.Project{}
+	project.SetRequire(app, "v0.1.0", false)
+	require.NoError(t, deps.WriteProject(filepath.Join(root, deps.ProjectFileName), project))
+
+	first := candidateLibrarySource(t, app.URL, "1.0")
+	first.Commit = "first"
+	moved := *first
+	moved.Commit = "moved"
+	appKey := remoteSourceKey(app.URL, "", "v0.1.0")
+	remotes := map[string]*resolve.Source{
+		appKey:                                 first,
+		remoteSourceKey(lib.URL, "", "v0.2.0"): candidateLibrarySource(t, lib.URL, "2.0"),
+		remoteSourceKey(lib.URL, "", "v0.1.0"): candidateLibrarySource(t, lib.URL, "1.0"),
+	}
+	calls := stubRecordingDependencyResolver(t, remotes, nil)
+	core, err := filepath.Abs("../..")
+	require.NoError(t, err)
+	options := testOptions(Options{Path: root, ReplaceUnobin: core})
+	options.ListTags = func(string) ([]string, error) {
+		return []string{"v0.1.0", "v0.2.0"}, nil
+	}
+	options.Progress = func(progress DependencyProgress) {
+		if progress.Err != nil {
+			remotes[appKey] = &moved
+		}
+	}
+	var got strings.Builder
+	for range 2 {
+		*calls = nil
+		result, err := UpdateDependency(options, lib.String())
+		require.NoError(t, err)
+		lock, err := deps.ReadProjectLock(os.DirFS(root))
+		require.NoError(t, err)
+		require.Len(t, result.Diagnostics, 1)
+		fmt.Fprintln(&got, "reads", strings.Join(*calls, " "))
+		fmt.Fprintln(&got, "skipped", result.Diagnostics[0].Code)
+		fmt.Fprintln(&got, "selected", result.Version, result.SelectedVersion)
+		fmt.Fprintln(&got, "commits", lock.Deps[app.String()].Commit, lock.Deps[lib.String()].Commit)
+	}
+	assert.Equal(t, ubtest.ReadFixture(t, "testdata/candidate-commits.txt"), got.String())
+}
+
 func TestGetTriesCompatibleCandidates(t *testing.T) {
 	tests := []struct {
 		name, query, api, code, alter string

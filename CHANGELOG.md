@@ -21,6 +21,7 @@ This changelog starts with v0.11.1. Earlier releases are listed in the [reposito
 
 ### Fixed
 
+- Keep the first commit resolved for a release across all candidates tried by one `deps get` command.
 - Visit each required version during dependency resolution. A lower version can require a newer release of another project, regardless of the order in which the projects are found.
 - Include computed lookup keys and local references in action and resource dependencies. Limit a dependency to the matching instance only when every read uses its key.
 - Keep composite arguments pending when they depend on a resource that will be replaced. Nested and repeated calls use the new ID during apply.

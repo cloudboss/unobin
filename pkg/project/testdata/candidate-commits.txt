@@ -1,0 +1,8 @@
+reads example.com/app@v0.1.0 example.com/lib@v0.2.0 example.com/lib@v0.1.0
+skipped unobin.library-api.unsupported-major
+selected v0.1.0 v0.1.0
+commits first commit-1.0
+reads example.com/app@v0.1.0 example.com/lib@v0.2.0 example.com/lib@v0.1.0
+skipped unobin.library-api.unsupported-major
+selected v0.1.0 v0.1.0
+commits moved commit-1.0

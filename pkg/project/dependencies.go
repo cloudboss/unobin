@@ -10,6 +10,7 @@ import (
 	"github.com/cloudboss/unobin/pkg/deps"
 	"github.com/cloudboss/unobin/pkg/diagnostic"
 	"github.com/cloudboss/unobin/pkg/filechange"
+	"github.com/cloudboss/unobin/pkg/resolve"
 	"github.com/cloudboss/unobin/pkg/toolchain"
 )
 
@@ -130,13 +131,21 @@ func UpdateDependency(options Options, arg string) (*DependencyResult, error) {
 		floor = project.Requires[dep].Version
 	}
 	notices := []diagnostic.Diagnostic{}
+	var resolver resolve.Resolver
 	var lastFailure error
 	for _, version := range candidates {
 		if floor != "" && semver.Compare(version, floor) < 0 {
 			continue
 		}
+		if resolver == nil {
+			resolver, err = options.resolver(root, options.ReplaceUnobin, project.Replace)
+			if err != nil {
+				return nil, err
+			}
+			resolver = deps.NewTrialResolver(resolver)
+		}
 		prepared, indirect, err := prepareDependencyCandidate(root, projectName, project,
-			imported, projectLock, options, dep, version)
+			imported, projectLock, options, resolver, dep, version)
 		if err != nil {
 			diagnostics := dependencyTrialDiagnostics(err, version, query, floor, nil)
 			if exact || !retryDependencyCandidate(err) {

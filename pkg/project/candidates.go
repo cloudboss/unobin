@@ -18,15 +18,11 @@ func prepareDependencyCandidate(
 	imported map[deps.RemotePackage]bool,
 	lock *deps.ProjectLock,
 	options Options,
+	resolver resolve.Resolver,
 	dependency deps.Dependency,
 	version string,
 ) (*dependencyPreparation, bool, error) {
 	project = cloneDependencyProject(project)
-	resolver, err := options.resolver(root, options.ReplaceUnobin, project.Replace)
-	if err != nil {
-		return nil, false, err
-	}
-	resolver = deps.NewTrialResolver(resolver)
 	directTarget := dependencyOwnsImportedPackage(dependency, imported)
 	if directTarget {
 		project.SetRequire(dependency, version, false)
