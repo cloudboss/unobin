@@ -392,6 +392,25 @@ func TestCheckBinaryReadsOwnership(t *testing.T) {
 	require.ErrorContains(t, testGenerator.CheckBinary(dir, "demo"), "refuse to replace")
 }
 
+func TestPublishBinaryAcceptsRelativeOutputDirectories(t *testing.T) {
+	for _, dir := range []string{"output/", "./output"} {
+		t.Run(dir, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			_, err := Apply(dir, testGenerator, nil)
+			require.NoError(t, err)
+			staged := filepath.Join(dir, "staged")
+			require.NoError(t, os.WriteFile(staged, []byte("binary"), 0o755))
+
+			_, err = testGenerator.PublishBinary(dir, "demo", staged)
+			require.NoError(t, err)
+			body, err := os.ReadFile("output/demo")
+			require.NoError(t, err)
+			require.Equal(t, "binary", string(body))
+			require.NoError(t, testGenerator.CheckBinary("output", "demo"))
+		})
+	}
+}
+
 func TestPublishBinaryPreservesOtherOutputs(t *testing.T) {
 	dir := t.TempDir()
 	_, err := Apply(dir, testGenerator, nil)

@@ -31,6 +31,7 @@ func (g Generator) CheckBinary(dir, name string) error {
 }
 
 func (g Generator) PublishBinary(dir, name, staged string) ([]filechange.Change, error) {
+	dir = filepath.Clean(dir)
 	if err := validatePath(name); err != nil || strings.Contains(name, "/") {
 		return nil, fmt.Errorf("invalid binary name %q", name)
 	}
