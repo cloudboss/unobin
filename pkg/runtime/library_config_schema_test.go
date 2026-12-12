@@ -1,6 +1,9 @@
 package runtime
 
 import (
+	"fmt"
+	"os"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -9,6 +12,30 @@ import (
 	"github.com/cloudboss/unobin/pkg/sdk/cfg"
 	"github.com/cloudboss/unobin/pkg/typecheck"
 )
+
+func TestRequiredNullConfiguration(t *testing.T) {
+	type configuration struct {
+		Empty cfg.Null
+	}
+	ct := &cfg.ConfigurationType[*configuration]{
+		New: func() *configuration { return &configuration{} },
+	}
+	view, err := cfg.View(ct)
+	require.NoError(t, err)
+	lib := &Library{
+		Configuration: ct,
+		Schema:        &LibrarySchema{HasConfiguration: true, ConfigurationFields: view.Fields},
+	}
+	var got strings.Builder
+	for _, raw := range []map[string]any{{}, {"empty": "x"}, {"empty": nil}} {
+		_, sdkErr := cfg.Decode(ct, raw)
+		_, runtimeErr := decodeLibraryConfig(lib, raw)
+		fmt.Fprintln(&got, raw, sdkErr == nil, runtimeErr)
+	}
+	want, err := os.ReadFile("testdata/required-null.txt")
+	require.NoError(t, err)
+	require.Equal(t, string(want), got.String())
+}
 
 func TestLibraryConfigSchemaFromLibrarySchemaUsesSchemaFields(t *testing.T) {
 	fields := []typecheck.ObjectField{

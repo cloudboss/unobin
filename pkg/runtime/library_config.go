@@ -133,7 +133,7 @@ func checkConfigObject(
 			return fmt.Errorf("field %q: required but not provided", field.Name)
 		}
 		if value == nil {
-			if field.Optional {
+			if field.Optional || typecheck.Assignable(field.Type, typecheck.TNull()) {
 				continue
 			}
 			return fmt.Errorf("field %q: required but is null", field.Name)
