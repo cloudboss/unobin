@@ -1,0 +1,6 @@
+GET /b/state/o/factory/slow/current
+GET /b/state
+POST /v1/projects/p/locations/us/keyRings/r/cryptoKeys/k:encrypt
+POST /v1/projects/p/locations/us/keyRings/r/cryptoKeys/k:decrypt
+GET /b/state/o/factory/fast/current
+POST /upload/storage/v1/b/state/o

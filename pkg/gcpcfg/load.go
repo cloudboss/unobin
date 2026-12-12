@@ -17,6 +17,7 @@ import (
 	"golang.org/x/oauth2"
 	apiimpersonate "google.golang.org/api/impersonate"
 	"google.golang.org/api/option"
+	httptransport "google.golang.org/api/transport/http"
 
 	"github.com/cloudboss/unobin/pkg/ptr"
 )
@@ -161,6 +162,29 @@ func (c *ResolvedConfig) ClientOptions(service string) []option.ClientOption {
 	if c.RequestReason != "" {
 		opts = append(opts, option.WithRequestReason(c.RequestReason))
 	}
+	return c.withEndpoint(service, opts)
+}
+
+// HTTPClientOptions applies the request timeout to each HTTP exchange,
+// including the time it takes to read the response body.
+func (c *ResolvedConfig) HTTPClientOptions(
+	ctx context.Context, service string,
+) ([]option.ClientOption, error) {
+	client, _, err := httptransport.NewClient(ctx, c.ClientOptions(service)...)
+	if err != nil {
+		return nil, fmt.Errorf("gcp config: %s HTTP client: %w", service, err)
+	}
+	client.Timeout = c.RequestTimeout
+
+	// The client already sets authentication and request headers. The
+	// generated service still needs its endpoint and universe domain.
+	opts := []option.ClientOption{option.WithHTTPClient(client)}
+	return c.withEndpoint(service, opts), nil
+}
+
+func (c *ResolvedConfig) withEndpoint(
+	service string, opts []option.ClientOption,
+) []option.ClientOption {
 	if c.UniverseDomain != "" {
 		opts = append(opts, option.WithUniverseDomain(c.UniverseDomain))
 	}

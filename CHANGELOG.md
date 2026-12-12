@@ -22,6 +22,7 @@ This changelog starts with v0.11.1. Earlier releases are listed in the [reposito
 
 ### Fixed
 
+- Apply `gcp.request-timeout` to Cloud Storage and Cloud KMS requests, including bucket setup and response downloads.
 - Encode large finite floats with a decimal point so `ub.Unmarshal` can read them back.
 - Reject a cached file whose permissions no longer match the saved asset path, even if its bytes have not changed.
 - Return `-32002` for editor requests before initialization. Ignore early notifications except `exit`.

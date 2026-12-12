@@ -109,11 +109,16 @@ func newGCPKMSEncrypter(config any, body map[string]any) (sdkencrypt.Encrypter, 
 	if err := c.Validate(); err != nil {
 		return nil, err
 	}
-	resolved, err := gcpcfg.Load(context.Background(), c.GCP)
+	ctx := context.Background()
+	resolved, err := gcpcfg.Load(ctx, c.GCP)
 	if err != nil {
 		return nil, fmt.Errorf("gcp-kms encrypter: %w", err)
 	}
-	service, err := cloudkms.NewService(context.Background(), resolved.ClientOptions("kms")...)
+	opts, err := resolved.HTTPClientOptions(ctx, "kms")
+	if err != nil {
+		return nil, fmt.Errorf("gcp-kms encrypter: %w", err)
+	}
+	service, err := cloudkms.NewService(ctx, opts...)
 	if err != nil {
 		return nil, fmt.Errorf("gcp-kms encrypter: %w", err)
 	}

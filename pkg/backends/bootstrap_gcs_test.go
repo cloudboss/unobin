@@ -4,18 +4,22 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/api/option"
 	"google.golang.org/api/storage/v1"
 
+	"github.com/cloudboss/unobin/internal/ubtest"
 	"github.com/cloudboss/unobin/pkg/encrypters"
 	"github.com/cloudboss/unobin/pkg/gcpcfg"
 	sdkstate "github.com/cloudboss/unobin/pkg/sdk/state"
@@ -222,29 +226,16 @@ func TestNewGCSBackendBootstrapsBeforeStateRequests(t *testing.T) {
 		fmt.Fprint(w, `{"error":{"code":404,"message":"missing"}}`)
 	}))
 	defer server.Close()
-	dir := t.TempDir()
-	subject := filepath.Join(dir, "subject-token")
-	require.NoError(t, os.WriteFile(subject, []byte("test"), 0o600))
-	credentials, err := json.Marshal(map[string]any{
-		"type":               "external_account",
-		"audience":           "//iam.googleapis.com/projects/1/locations/global/pools/p/providers/p",
-		"subject_token_type": "urn:ietf:params:oauth:token-type:jwt",
-		"token_url":          server.URL + "/token",
-		"credential_source":  map[string]string{"file": subject},
-	})
-	require.NoError(t, err)
-	credentialsFile := filepath.Join(dir, "credentials.json")
-	require.NoError(t, os.WriteFile(credentialsFile, credentials, 0o600))
 	config := &GCSBackendConfig{
 		Bucket: "state",
 		GCP: &gcpcfg.Configuration{
 			Project: new("acme-prod"), Region: new("us-central1"),
-			CredentialsFile: new(credentialsFile),
+			CredentialsFile: googleTestCredentials(t, server.URL),
 			Endpoints:       new(map[string]string{"storage": server.URL + "/"}),
 		},
 		Bootstrap: &GCSBootstrapConfig{Location: new("US")},
 	}
-	_, err = newGCSBackend(config, "", "stack", encrypters.Noop{})
+	_, err := newGCSBackend(config, "", "stack", encrypters.Noop{})
 	require.ErrorContains(t, err, "factory is required")
 	assert.Empty(t, requests)
 	backend, err := newGCSBackend(config, "factory", "stack", encrypters.Noop{})
@@ -276,6 +267,23 @@ func TestNewGCSBackendUsesEnvProjectViaGCPCfgLoad(t *testing.T) {
 	}))
 	defer server.Close()
 
+	config := &GCSBackendConfig{
+		Bucket: "state",
+		GCP: &gcpcfg.Configuration{
+			CredentialsFile: googleTestCredentials(t, server.URL),
+			Endpoints:       new(map[string]string{"storage": server.URL + "/"}),
+		},
+		Bootstrap: &GCSBootstrapConfig{Location: new("US")},
+	}
+	_, err := newGCSBackend(config, "factory", "stack", encrypters.Noop{})
+	require.NoError(t, err)
+	require.Equal(t, "env-project", gotProject)
+}
+
+func googleTestCredentials(t *testing.T, endpoint string) *string {
+	t.Helper()
+	t.Setenv("GOOGLE_IMPERSONATE_SERVICE_ACCOUNT", "")
+	t.Setenv("GOOGLE_CLOUD_UNIVERSE_DOMAIN", "")
 	dir := t.TempDir()
 	subject := filepath.Join(dir, "subject-token")
 	require.NoError(t, os.WriteFile(subject, []byte("test"), 0o600))
@@ -283,22 +291,91 @@ func TestNewGCSBackendUsesEnvProjectViaGCPCfgLoad(t *testing.T) {
 		"type":               "external_account",
 		"audience":           "//iam.googleapis.com/projects/1/locations/global/pools/p/providers/p",
 		"subject_token_type": "urn:ietf:params:oauth:token-type:jwt",
-		"token_url":          server.URL + "/token",
+		"token_url":          endpoint + "/token",
 		"credential_source":  map[string]string{"file": subject},
 	})
 	require.NoError(t, err)
 	credentialsFile := filepath.Join(dir, "credentials.json")
 	require.NoError(t, os.WriteFile(credentialsFile, credentials, 0o600))
+	return &credentialsFile
+}
 
-	config := &GCSBackendConfig{
-		Bucket: "state",
-		GCP: &gcpcfg.Configuration{
-			CredentialsFile: new(credentialsFile),
-			Endpoints:       new(map[string]string{"storage": server.URL + "/"}),
-		},
-		Bootstrap: &GCSBootstrapConfig{Location: new("US")},
+func TestGoogleRequestDeadlines(t *testing.T) {
+	var mu sync.Mutex
+	var requests strings.Builder
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/token" {
+			fmt.Fprint(w, `{"access_token":"test","token_type":"Bearer","expires_in":3600}`)
+			return
+		}
+		assert.Equal(t, "Bearer test", r.Header.Get("Authorization"))
+		assert.Equal(t, "billing", r.Header.Get("X-Goog-User-Project"))
+		assert.Equal(t, "test timeout", r.Header.Get("X-Goog-Request-Reason"))
+		_, _ = io.Copy(io.Discard, r.Body)
+		mu.Lock()
+		fmt.Fprintln(&requests, r.Method, r.URL.Path)
+		mu.Unlock()
+		if strings.Contains(r.URL.Path, "/fast/") {
+			fmt.Fprintln(w, "revision")
+			return
+		}
+		if strings.HasSuffix(r.URL.Path, "/current") {
+			w.WriteHeader(http.StatusOK)
+			assert.NoError(t, http.NewResponseController(w).Flush())
+		}
+		select {
+		case <-r.Context().Done():
+		case <-time.After(time.Second):
+			fmt.Fprintln(w, "{}")
+		}
+	}))
+	defer server.Close()
+	cfg := &gcpcfg.Configuration{
+		Project:         new("test"),
+		CredentialsFile: googleTestCredentials(t, server.URL),
+		BillingProject:  new("billing"),
+		RequestReason:   new("test timeout"),
+		RequestTimeout:  new("100ms"),
+		Endpoints:       new(map[string]string{"storage": server.URL + "/", "kms": server.URL + "/"}),
 	}
-	_, err = newGCSBackend(config, "factory", "stack", encrypters.Noop{})
+
+	config := &GCSBackendConfig{Bucket: "state", GCP: cfg}
+	store, err := newGCSBackend(config, "factory", "slow", encrypters.Noop{})
 	require.NoError(t, err)
-	require.Equal(t, "env-project", gotProject)
+	_, err = store.CurrentRev()
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
+
+	config.Bootstrap = &GCSBootstrapConfig{Location: new("US")}
+	_, err = newGCSBackend(config, "factory", "slow", encrypters.Noop{})
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
+
+	key := &encrypters.GCPKMSConfig{
+		KeyID: "projects/p/locations/us/keyRings/r/cryptoKeys/k",
+		GCP:   cfg,
+	}
+	enc, err := encrypters.Encrypters()[encrypters.GCPKMSName].New(key, nil)
+	require.NoError(t, err)
+	_, err = enc.Encrypt([]byte("sample"))
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
+	sealed := ubtest.ReadFixture(t, "testdata/kms-envelope.json")
+	_, err = enc.Decrypt([]byte(sealed))
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
+
+	config.Bootstrap = nil
+	cfg.RequestTimeout = new("10s")
+	store, err = newGCSBackend(config, "factory", "fast", encrypters.Noop{})
+	require.NoError(t, err)
+	rev, err := store.CurrentRev()
+	require.NoError(t, err)
+	assert.Equal(t, "revision", rev)
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	_, err = store.Lock(ctx)
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
+	assert.ErrorIs(t, ctx.Err(), context.DeadlineExceeded)
+
+	mu.Lock()
+	defer mu.Unlock()
+	assert.Equal(t, ubtest.ReadFixture(t, "testdata/google-requests.txt"), requests.String())
 }

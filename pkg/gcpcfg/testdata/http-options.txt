@@ -1,0 +1,3 @@
+2m0s https://storage.googleapis.com/storage/v1/
+1m0s https://storage.example.test/storage/v1/
+200ms https://custom.test/

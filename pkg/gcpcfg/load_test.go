@@ -3,16 +3,21 @@ package gcpcfg
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/api/storage/v1"
 	"google.golang.org/api/transport"
+
+	"github.com/cloudboss/unobin/internal/ubtest"
 )
 
 func TestLoadNilUsesAmbientConfiguration(t *testing.T) {
@@ -514,4 +519,37 @@ func writeCredentialsFile(t *testing.T, body []byte) *string {
 	path := filepath.Join(t.TempDir(), "credentials.json")
 	require.NoError(t, os.WriteFile(path, body, 0o600))
 	return &path
+}
+
+func TestHTTPClientTimeoutAndEndpoint(t *testing.T) {
+	isolateGoogleEnv(t)
+	var result strings.Builder
+	for _, tc := range []struct {
+		universe string
+		endpoint string
+		timeout  *string
+	}{
+		{universe: "googleapis.com"},
+		{universe: "example.test", timeout: new("1m")},
+		{universe: "example.test", endpoint: "https://custom.test/", timeout: new("200ms")},
+	} {
+		cfg := &Configuration{
+			CredentialsFile: newTestCredentialsFileWithUniverse(t, tc.universe),
+			RequestTimeout:  tc.timeout,
+			UniverseDomain:  &tc.universe,
+		}
+		if tc.endpoint != "" {
+			cfg.Endpoints = new(map[string]string{"storage": tc.endpoint})
+		}
+		resolved, err := Load(t.Context(), cfg)
+		require.NoError(t, err)
+		opts, err := resolved.HTTPClientOptions(t.Context(), "storage")
+		require.NoError(t, err)
+		client, _, err := transport.NewHTTPClient(t.Context(), opts...)
+		require.NoError(t, err)
+		service, err := storage.NewService(t.Context(), opts...)
+		require.NoError(t, err)
+		fmt.Fprintln(&result, client.Timeout, service.BasePath)
+	}
+	assert.Equal(t, ubtest.ReadFixture(t, "testdata/http-options.txt"), result.String())
 }

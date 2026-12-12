@@ -171,7 +171,11 @@ func newGCSBackend(
 	if err != nil {
 		return nil, fmt.Errorf("gcs backend: %w", err)
 	}
-	service, err := gcstorage.NewService(ctx, resolved.ClientOptions("storage")...)
+	opts, err := resolved.HTTPClientOptions(ctx, "storage")
+	if err != nil {
+		return nil, fmt.Errorf("gcs backend: %w", err)
+	}
+	service, err := gcstorage.NewService(ctx, opts...)
 	if err != nil {
 		return nil, fmt.Errorf("gcs backend: %w", err)
 	}
