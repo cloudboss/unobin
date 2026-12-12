@@ -1,0 +1,9 @@
+resource.item[''] create map[tag:zero]
+output.has-empty eval map[]
+output.items eval map[]
+resource.item['a'] destroy map[tag:one]
+resource.item['b'] destroy map[tag:two]
+map[has-empty:true items:map[:map[id:id-1 tag:zero]]] map[]
+resource.item[''] no-op
+output.has-empty eval
+output.items eval

@@ -118,7 +118,11 @@ func TestUpgradeActionRerunHandlesForEachAndCompositeTargets(t *testing.T) {
 		{Address: "action.notify", Kind: NodeAction, Decision: DecisionSkip, TriggerHash: "h2"},
 	}
 
-	upgradeActionRerun(steps, dag, sl)
+	rs := &runState{scopeLocals: sl}
+	for _, step := range steps {
+		rs.indexStepChanges(step)
+	}
+	(&Executor{DAG: dag}).upgradeActionRerun(rs, steps)
 	assert.Equal(t, DecisionRerun, steps[3].Decision)
 	assert.Empty(t, steps[3].TriggerHash)
 	assert.Equal(t, DecisionRerun, steps[4].Decision)

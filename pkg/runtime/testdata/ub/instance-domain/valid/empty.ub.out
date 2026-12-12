@@ -1,0 +1,5 @@
+output.items eval map[]
+resource.item['a'] destroy map[tag:one]
+resource.item['b'] destroy map[tag:two]
+map[items:map[]] map[]
+output.items eval

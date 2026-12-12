@@ -710,7 +710,7 @@ func (e *Executor) reclassifyResourceApply(
 func instanceScope(
 	rs *runState, node *Node, parent *EvalContext, address, instKey string,
 ) (*EvalContext, error) {
-	if instKey == "" {
+	if node.ForEach == nil {
 		return parent, nil
 	}
 	instances, err := forEachInstancesFor(rs, address, node.ForEach, parent)

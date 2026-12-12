@@ -1,0 +1,4 @@
+resources: {
+  item: core.thing { @for-each: input.items, tag: @each.value }
+  summary: core.thing { tag: @core.to-json(@core.has-key(resource.item, 'b')) }
+}

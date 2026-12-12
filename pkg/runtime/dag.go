@@ -12,8 +12,9 @@ import (
 // DAG describes dependencies between unexpanded declarations. Its node and
 // edge addresses retain composite call prefixes and omit iteration keys.
 type DAG struct {
-	Nodes map[string]*Node
-	Edges map[string][]string
+	Nodes    map[string]*Node
+	Edges    map[string][]string
+	repeated map[string][]*Node
 }
 
 // BuildSyntaxDAG builds the dependency graph from a typed factory or
@@ -30,6 +31,12 @@ func buildDAG(nodes []*Node, rootLocals map[string]lang.Expr) *DAG {
 	}
 	for _, n := range nodes {
 		g.Nodes[n.Address] = n
+		if n.ForEach != nil {
+			if g.repeated == nil {
+				g.repeated = make(map[string][]*Node)
+			}
+			g.repeated[n.Composite] = append(g.repeated[n.Composite], n)
+		}
 	}
 	for _, n := range g.Nodes {
 		if g.Nodes[n.Composite].IsComposite() {

@@ -158,10 +158,11 @@ func possibleExpressionOrigins(
 				lifetimes |= value.lifetimes
 			}
 			key := segment.Name
-			if text, ok := segment.Index.(*lang.StringLit); ok {
+			text, literal := segment.Index.(*lang.StringLit)
+			if literal {
 				key = text.Value
 			}
-			if key != "" && value.kind == valueObject {
+			if (key != "" || literal) && value.kind == valueObject {
 				value = value.members[key]
 				continue
 			}

@@ -55,7 +55,7 @@ func (e *Executor) newValueScope(
 	if boundary != nil && inputs != nil {
 		inputs = rebaseDisplayRefs(inputs, "input")
 	}
-	return &EvalContext{
+	scope := &EvalContext{
 		inputValue:           inputs,
 		callerInputValue:     callerInputs,
 		nonpersistentLookups: nonpersistentLookupSet(e.DAG),
@@ -67,5 +67,20 @@ func (e *Executor) newValueScope(
 		Assets:               assets,
 		AssetCache:           e.AssetCache,
 		locals:               newLocalScopeFromMap(locals),
-	}, nil
+	}
+	if e.DAG != nil {
+		parent := ""
+		if boundary != nil {
+			parent = boundary.Address
+		}
+		if nodes := e.DAG.repeated[parent]; len(nodes) > 0 {
+			scope.repeated = make(map[string]bool, len(nodes))
+			for _, node := range nodes {
+				scope.repeated[node.Address] = true
+				target := scopeMapForCategory(scope, node.Category())
+				seedAddress(target, node.Address, map[string]any{})
+			}
+		}
+	}
+	return scope, nil
 }

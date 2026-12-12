@@ -1,0 +1,6 @@
+resources: {
+  item: core.thing { @for-each: input.items, tag: @each.value }
+}
+actions: {
+  notify: core.echo { echo: @core.to-json(@core.has-key(resource.item, 'b')) }
+}

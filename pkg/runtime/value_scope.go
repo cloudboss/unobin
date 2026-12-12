@@ -70,12 +70,13 @@ func seedScopeValue(
 		}
 		scope.valueRoots[cat] = existing
 	}
+	keyed := key != "" || scope.repeated[declarationAddress(address)]
 	fullPath := path
-	if key != "" {
+	if keyed {
 		fullPath = append(append([]string(nil), path...), key)
 	}
 	displayPrefix := cat + "." + strings.Join(path, ".")
-	if key != "" {
+	if keyed {
 		displayPrefix = instanceAddress(displayPrefix, key)
 	}
 	value = rebaseDisplayRefs(value, displayPrefix)
@@ -84,7 +85,7 @@ func seedScopeValue(
 		return err
 	}
 	scope.valueRoots[cat] = setValuePath(scope.valueRoots[cat], fullPath, value)
-	if key == "" {
+	if !keyed {
 		seedAddress(target, address, plain)
 	} else {
 		seedAddressInstance(target, address, key, plain)

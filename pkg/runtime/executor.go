@@ -244,17 +244,11 @@ type runState struct {
 	pendingReads     []*pendingRead
 	pendingReadDecls map[string]bool
 
-	// plannedByDeclaration indexes the steps Plan's walk has emitted so
-	// far by template address, so a later node can ask whether an
-	// upstream it names has changes pending. The walk is topological,
-	// so a node's upstreams are always indexed before it plans. Apply
-	// and Refresh leave this nil.
-	plannedByDeclaration map[string][]*PlanStep
-	plannedAddresses     map[string]bool
-	changingParents      map[string]bool
-	changingDecls        map[string]bool
-	changingDeclParents  map[string]bool
-	scopeLocals          *scopeLocals
+	plannedAddresses    map[string]bool
+	changingAddresses   map[string]bool
+	changingDecls       map[string]bool
+	changingDeclParents map[string]bool
+	scopeLocals         *scopeLocals
 
 	// dependsOn maps each persisted step address to the addresses of
 	// the other entries it depends on, in instance form. ApplyPlan
@@ -416,7 +410,7 @@ func (e *Executor) ensureCompositeScope(rs *runState, callSite string) (*EvalCon
 	}
 	setAddr, instKey := splitInstanceAddress(callSite)
 	bodyScope := parent
-	if instKey != "" {
+	if boundary.ForEach != nil {
 		instances, err := forEachInstancesFor(rs, setAddr, boundary.ForEach, parent)
 		if err != nil {
 			return nil, diagnostic.Context(
@@ -495,11 +489,12 @@ func (rs *runState) indexStepChanges(step *PlanStep) {
 		return
 	}
 	if isUpstreamChange(step.Decision) || step.mayChangeOutputs {
-		if rs.changingParents == nil {
-			rs.changingParents = map[string]bool{}
+		if rs.changingAddresses == nil {
+			rs.changingAddresses = map[string]bool{}
 		}
-		for parent := DirectParent(step.Address); parent != ""; parent = DirectParent(parent) {
-			rs.changingParents[parent] = true
+		for addr := step.Address; addr != ""; addr = DirectParent(addr) {
+			rs.changingAddresses[addr] = true
+			rs.changingAddresses[declarationAddress(addr)] = true
 		}
 	}
 	if changesOutputs(step) {

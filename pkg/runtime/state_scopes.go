@@ -131,7 +131,7 @@ func (e *Executor) stateScopeInputs(
 	scope := parent
 	declaration, key := splitInstanceAddress(address)
 	missingEach := false
-	if key != "" {
+	if boundary.ForEach != nil {
 		instances, err := forEachInstancesFor(rs, declaration, boundary.ForEach, parent)
 		if err != nil && !errors.Is(err, ErrEvalNotFound) {
 			return nil, err

@@ -1924,7 +1924,11 @@ func TestUpgradeActionRerunFollowsLocal(t *testing.T) {
 				{Address: "resource.one", Kind: NodeResource, Decision: tc.upstream},
 				{Address: "action.notify", Kind: NodeAction, Decision: DecisionSkip},
 			}
-			upgradeActionRerun(steps, dag, sl)
+			rs := &runState{scopeLocals: sl}
+			for _, step := range steps {
+				rs.indexStepChanges(step)
+			}
+			(&Executor{DAG: dag}).upgradeActionRerun(rs, steps)
 			require.Equal(t, tc.want, steps[1].Decision)
 		})
 	}

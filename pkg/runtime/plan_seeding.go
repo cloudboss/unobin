@@ -14,6 +14,9 @@ func (e *Executor) seedFromPriorState(rs *runState) error {
 		if category != NodeAction && category != NodeResource {
 			continue
 		}
+		if _, _, keyed := splitEntryKey(ent.Address); keyed {
+			continue
+		}
 		scope, err := e.priorEntryScope(rs, ent.Address)
 		if errors.Is(err, ErrEvalNotFound) {
 			continue
@@ -24,8 +27,10 @@ func (e *Executor) seedFromPriorState(rs *runState) error {
 		if scope == nil {
 			continue
 		}
-		tmpl, instKey := splitInstanceAddress(ent.Address)
-		if err := seedScopeValue(scope, category, tmpl, instKey, ent.Outputs); err != nil {
+		if scope.repeated[declarationAddress(ent.Address)] {
+			continue
+		}
+		if err := seedScopeValue(scope, category, ent.Address, "", ent.Outputs); err != nil {
 			return err
 		}
 	}
@@ -39,14 +44,9 @@ func (e *Executor) notePlannedStep(rs *runState, step *PlanStep) error {
 	if err := e.seedStepAttrs(rs, step); err != nil {
 		return err
 	}
-	if rs.plannedByDeclaration == nil {
-		rs.plannedByDeclaration = map[string][]*PlanStep{}
-	}
 	if rs.plannedAddresses == nil {
 		rs.plannedAddresses = map[string]bool{}
 	}
-	declaration := declarationAddress(step.Address)
-	rs.plannedByDeclaration[declaration] = append(rs.plannedByDeclaration[declaration], step)
 	rs.plannedAddresses[step.Address] = true
 	rs.indexStepChanges(step)
 	return nil

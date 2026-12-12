@@ -2,6 +2,8 @@ package runtime
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -10,6 +12,45 @@ import (
 	"github.com/cloudboss/unobin/internal/ubtest"
 	"github.com/cloudboss/unobin/pkg/sdk/state"
 )
+
+func TestRepeatedResourceDomain(t *testing.T) {
+	const dir = "testdata/ub/instance-domain/valid"
+	ubtest.Run(t, dir, func(name string, src []byte) (string, []string) {
+		libs := dataPlanModules(nil, nil)
+		libs["core"].Actions = testModules()["core"].Actions
+		info := state.FactoryInfo{Name: "test", Version: "v0", ContentRevision: "c0"}
+		exec := planTestExecutor(t, string(src), libs, newStateStore(t), info)
+		items := map[string]any{"a": "one", "b": "two"}
+		exec.Inputs = map[string]any{"items": items}
+		applyOnce(t, exec)
+		switch name {
+		case "empty":
+			clear(items)
+		case "empty-key":
+			items = map[string]any{"": "zero"}
+		case "paired-actions":
+			items["a"] = "changed"
+		default:
+			delete(items, "b")
+		}
+		exec.Inputs = map[string]any{"items": items}
+		plan, err := exec.Plan(t.Context())
+		require.NoError(t, err)
+		var got strings.Builder
+		for _, step := range plan.Steps {
+			fmt.Fprintln(&got, step.Address, step.Decision, step.Inputs)
+		}
+		result, err := planAndApplyExisting(exec, plan)
+		require.NoError(t, err)
+		fmt.Fprintln(&got, result.Outputs, result.Actions)
+		next, err := exec.Plan(t.Context())
+		require.NoError(t, err)
+		for _, step := range next.Steps {
+			fmt.Fprintln(&got, step.Address, step.Decision)
+		}
+		return got.String(), nil
+	})
+}
 
 func countingInstancesLibrary(evals *int64) map[string]*Library {
 	return map[string]*Library{

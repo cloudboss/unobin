@@ -180,7 +180,7 @@ func (e *Executor) refreshCompositeScopeInputs(
 	}
 	setAddr, instKey := splitInstanceAddress(callSite)
 	bodyScope := parent
-	if instKey != "" {
+	if boundary.ForEach != nil {
 		instances, err := forEachInstancesFor(rs, setAddr, boundary.ForEach, parent)
 		if err != nil {
 			return err

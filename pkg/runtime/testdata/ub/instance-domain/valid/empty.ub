@@ -1,0 +1,6 @@
+resources: {
+  item: core.thing { @for-each: input.items, tag: @each.value }
+}
+outputs: {
+  items: { value: resource.item }
+}

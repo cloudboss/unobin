@@ -1,0 +1,6 @@
+resource.item['a'] no-op map[tag:one]
+resource.summary update map[tag:false]
+resource.item['b'] destroy map[tag:two]
+map[] map[]
+resource.item['a'] no-op
+resource.summary no-op

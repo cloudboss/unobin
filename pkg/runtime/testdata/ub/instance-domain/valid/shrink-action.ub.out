@@ -1,0 +1,6 @@
+resource.item['a'] no-op map[tag:one]
+action.notify rerun map[echo:false]
+resource.item['b'] destroy map[tag:two]
+map[] map[notify:map[echo:false len:5]]
+resource.item['a'] no-op
+action.notify skip

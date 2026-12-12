@@ -358,7 +358,6 @@ func (e *Executor) Plan(ctx context.Context) (*Plan, error) {
 	var constraintErrs []error
 	if !e.Destroy {
 		rs.planning = true
-		rs.plannedByDeclaration = map[string][]*PlanStep{}
 		rs.scopeLocals = newScopeLocals(e.rootLocalExprs(), e.DAG.Nodes)
 		for _, addr := range rs.order {
 			node := e.DAG.Nodes[addr]
@@ -394,7 +393,7 @@ func (e *Executor) Plan(ctx context.Context) (*Plan, error) {
 		if err := e.finishPendingReads(ctx, rs); err != nil {
 			return nil, err
 		}
-		upgradeActionRerun(plan.Steps, e.DAG, rs.scopeLocals)
+		e.upgradeActionRerun(rs, plan.Steps)
 	}
 
 	if len(constraintErrs) > 0 {
@@ -779,7 +778,7 @@ func (e *Executor) compositeHasUpstreamChange(rs *runState, address string) bool
 	if rs == nil {
 		return false
 	}
-	return rs.changingParents[address]
+	return rs.changingAddresses[address]
 }
 
 // planOneAction plans a single action instance against the given scope
@@ -860,60 +859,38 @@ func (e *Executor) actionHasUpstreamChange(rs *runState, n *Node, addr string) b
 		sl = newScopeLocals(e.rootLocalExprs(), e.DAG.Nodes)
 	}
 	refs := refsWithLocalsInScope(n.Body, sl.forScope(n.Composite), e.DAG.Nodes, n.Composite)
-	actionKeys := keyPath(addr)
+	keys := keyPath(addr)
+	var paired map[string]bool
+	if len(keys) == 1 {
+		paired = pairKeyDeps(n.Body, e.DAG.Nodes, n.Composite)
+	}
 	for _, ref := range refs {
-		for _, step := range rs.plannedByDeclaration[ref] {
-			if !keyPathsAgree(actionKeys, keyPath(step.Address)) {
-				continue
+		if paired[ref] {
+			ref = instanceAddress(ref, keys[0].key)
+		} else {
+			for _, pos := range keys {
+				ref = rewriteAddress(ref, pos.at, instanceAddress(pos.at, pos.key))
 			}
-			if isUpstreamChange(step.Decision) || step.mayChangeOutputs {
-				return true
-			}
+		}
+		if rs.changingAddresses[ref] {
+			return true
 		}
 	}
 	return false
 }
 
-// upgradeActionRerun walks plan steps in order and turns a Skip action
-// into a Rerun when any of its references points to a step whose
-// decision implies an upstream change. A reference made through a local
-// counts: the local is followed to the upstream it reads. Changes inside
-// composite boundaries propagate to enclosing composites, and for-each
-// instances propagate to their declaration address.
-func upgradeActionRerun(steps []*PlanStep, dag *DAG, sl *scopeLocals) {
-	changed := make(map[string]bool, len(steps))
-	markChanged := func(addr string) {
-		changed[addr] = true
-		changed[declarationAddress(addr)] = true
-		for parent := DirectParent(addr); parent != ""; parent = DirectParent(parent) {
-			changed[parent] = true
-			changed[declarationAddress(parent)] = true
-		}
-	}
-	for _, step := range steps {
-		if isUpstreamChange(step.Decision) || step.mayChangeOutputs {
-			markChanged(step.Address)
-		}
-	}
+func (e *Executor) upgradeActionRerun(rs *runState, steps []*PlanStep) {
 	for _, step := range steps {
 		if step.Kind != NodeAction || step.Decision != DecisionSkip {
 			continue
 		}
-		node := dag.Nodes[declarationAddress(step.Address)]
-		if node == nil {
-			continue
-		}
-		for _, ref := range refsWithLocalsInScope(
-			node.Body, sl.forScope(node.Composite), dag.Nodes, node.Composite,
-		) {
-			if changed[ref] {
-				step.Decision = DecisionRerun
-				step.TriggerHash = ""
-				step.regeneratesOutputs = true
-				step.mayChangeOutputs = true
-				markChanged(step.Address)
-				break
-			}
+		node := e.DAG.Nodes[declarationAddress(step.Address)]
+		if node != nil && e.actionHasUpstreamChange(rs, node, step.Address) {
+			step.Decision = DecisionRerun
+			step.TriggerHash = ""
+			step.regeneratesOutputs = true
+			step.mayChangeOutputs = true
+			rs.indexStepChanges(step)
 		}
 	}
 }

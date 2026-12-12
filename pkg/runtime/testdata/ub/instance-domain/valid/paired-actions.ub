@@ -1,0 +1,6 @@
+resources: {
+  item: core.thing { @for-each: input.items, tag: @each.value }
+}
+actions: {
+  notify: core.echo { @for-each: input.items, echo: resource.item[@each.key].tag }
+}
