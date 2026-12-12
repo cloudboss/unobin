@@ -32,7 +32,11 @@ unobin compile --profile local -o ./build --build
 ./build/appdeploy schema state --format json
 ```
 
-The linked factory revision includes the generated entry point and its selected dependencies, so changing profiles changes the verified revision.
+The revision includes the files recorded by the generator and the inputs Go selects
+for the build. Changing profiles changes the verified revision. An unrelated,
+build-excluded Go file in the output directory has no effect. Local module paths
+are normalized for dependency resolution. When a package embeds a file, the
+revision includes its exact bytes, even for an embedded `go.mod`.
 
 The output directory contains an executable named after the factory directory:
 

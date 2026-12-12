@@ -1,0 +1,26 @@
+{
+  "format-version": 1,
+  "generator": "unobin.factory",
+  "version": "1",
+  "files": [
+    {
+      "path": "factory.assets",
+      "digest": "738d23d5d0d268b9806fc36a8ecb7bbccfe8a3ccf9c5a3008097728124ebd6f1",
+      "mode": 420,
+      "preserve": false
+    },
+    {
+      "path": "go.mod",
+      "digest": "078d0e178141706c371f7bcab69764e8ba7e5ab6a5b9ef479ed671a60a2d7312",
+      "mode": 420,
+      "preserve": false,
+      "managed": true
+    },
+    {
+      "path": "main.go",
+      "digest": "859634c27a160afa6a687ed91dab8d635a53ea8842374f8582ee35bda51b96bf",
+      "mode": 420,
+      "preserve": false
+    }
+  ]
+}

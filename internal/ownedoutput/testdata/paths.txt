@@ -1,0 +1,2 @@
+a.go
+internal/file.go

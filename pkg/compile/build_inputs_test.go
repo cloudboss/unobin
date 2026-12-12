@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -372,4 +373,41 @@ func TestBuildRevisionTracksModuleBytesEmbeddedByGo(t *testing.T) {
 	assert.Equal(t, inputs[0].digests[key], inputs[1].digests[key])
 	assert.NotEqual(t, inputs[0].Revision, inputs[1].Revision)
 	assert.ErrorContains(t, inputs[0].verify(goBin, dir), "package:example.com/inputs/helper/go.mod")
+}
+
+func TestBuildRevisionUsesOwnedOutputsAndSelectedSources(t *testing.T) {
+	t.Setenv("CGO_ENABLED", "0")
+	goBin, root := buildInputFixture(t)
+	dir := filepath.Join(root, "factory")
+	before, err := readBuildInputs(goBin, dir)
+	require.NoError(t, err)
+
+	source := ubtest.ReadFixture(t, filepath.Join(root, "library", "ignored.go"))
+	for _, name := range []string{"ignored.go", "nested/library.go", "nested/go.sum"} {
+		path := filepath.Join(dir, name)
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+		require.NoError(t, os.WriteFile(path, []byte(source), 0o644))
+	}
+	after, err := readBuildInputs(goBin, dir)
+	require.NoError(t, err)
+	assert.Equal(t, before.Revision, after.Revision)
+	assert.NoError(t, before.verify(goBin, dir))
+
+	selected := strings.Replace(source, "//go:build ignore", "", 1)
+	selected = strings.Replace(selected, "func main()", "func extra()", 1)
+	path := filepath.Join(dir, "extra.go")
+	require.NoError(t, os.WriteFile(path, []byte(selected), 0o644))
+	used, err := readBuildInputs(goBin, dir)
+	require.NoError(t, err)
+	assert.NotEqual(t, before.Revision, used.Revision)
+	var keys []string
+	for key := range used.digests {
+		if strings.HasPrefix(key, "factory/") ||
+			strings.HasPrefix(key, "package:example.com/inputs/factory/") {
+			keys = append(keys, key)
+		}
+	}
+	slices.Sort(keys)
+	want := ubtest.ReadFixture(t, "testdata/build-inventory.txt")
+	assert.Equal(t, want, strings.Join(keys, "\n")+"\n")
 }

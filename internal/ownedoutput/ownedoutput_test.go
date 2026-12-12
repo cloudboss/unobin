@@ -12,6 +12,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/cloudboss/unobin/internal/ubtest"
 	"github.com/cloudboss/unobin/pkg/filechange"
 )
 
@@ -329,4 +330,23 @@ func outputFiles(t *testing.T, dir string) map[string]string {
 		return err
 	}))
 	return files
+}
+
+func TestPathsRejectsLinksAndUnknownManifests(t *testing.T) {
+	dir := t.TempDir()
+	file := generatedFile("internal/file.go", "content")
+	_, err := Apply(dir, testGenerator, []File{file, generatedFile("a.go", "first")})
+	require.NoError(t, err)
+	extra := filepath.Join(dir, "extra.go")
+	require.NoError(t, os.WriteFile(extra, file.Content, 0o644))
+	paths, err := testGenerator.Paths(dir)
+	require.NoError(t, err)
+	require.Equal(t, ubtest.ReadFixture(t, "testdata/paths.txt"), strings.Join(paths, "\n")+"\n")
+	_, err = Factory.Paths(dir)
+	require.ErrorContains(t, err, "unsupported format or generator")
+	path := filepath.Join(dir, "internal", "file.go")
+	require.NoError(t, os.Remove(path))
+	require.NoError(t, os.Symlink(extra, path))
+	_, err = testGenerator.Paths(dir)
+	require.ErrorContains(t, err, "symlink")
 }

@@ -25,6 +25,8 @@ type Generator struct {
 	Version string
 }
 
+var Factory = Generator{Name: "unobin.factory", Version: "1"}
+
 type File struct {
 	Path    string
 	Content []byte
@@ -36,6 +38,21 @@ type File struct {
 	RemoveIfUnchanged bool
 	// Managed allows tooling edits and replaces the file on each generation.
 	Managed bool
+}
+
+func (g Generator) Paths(dir string) ([]string, error) {
+	manifest, err := readManifest(dir, g)
+	if err != nil {
+		return nil, err
+	}
+	paths := make([]string, 0, len(manifest.Files))
+	for _, file := range manifest.Files {
+		if err := checkPath(dir, file.Path); err != nil {
+			return nil, err
+		}
+		paths = append(paths, file.Path)
+	}
+	return paths, nil
 }
 
 func Apply(dir string, generator Generator, files []File) ([]filechange.Change, error) {

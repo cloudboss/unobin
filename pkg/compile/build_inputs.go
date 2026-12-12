@@ -515,20 +515,18 @@ func (inventory *buildInputInventory) readNativeFiles(pkg buildPackage) error {
 }
 
 func (inventory *buildInputInventory) readGenerated(dir string) error {
-	return filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.IsDir() {
+	paths, err := ownedoutput.Factory.Paths(dir)
+	if err != nil {
+		return fmt.Errorf("read generated build inputs: %w", err)
+	}
+	for _, path := range paths {
+		file := buildFile{
+			path:           filepath.Join(dir, filepath.FromSlash(path)),
+			moduleMetadata: path == "go.mod",
+		}
+		if err := inventory.readFile("factory/"+path, file); err != nil {
 			return err
 		}
-		name := entry.Name()
-		if name != "go.mod" && name != "go.sum" && name != "factory.assets" &&
-			!strings.HasSuffix(name, ".go") {
-			return nil
-		}
-		rel, err := filepath.Rel(dir, path)
-		if err != nil {
-			return err
-		}
-		file := buildFile{path: path, moduleMetadata: rel == "go.mod"}
-		return inventory.readFile("factory/"+filepath.ToSlash(rel), file)
-	})
+	}
+	return nil
 }

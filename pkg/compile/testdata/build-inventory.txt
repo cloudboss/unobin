@@ -1,0 +1,5 @@
+factory/factory.assets
+factory/go.mod
+factory/main.go
+package:example.com/inputs/factory/extra.go
+package:example.com/inputs/factory/main.go

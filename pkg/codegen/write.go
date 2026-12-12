@@ -88,8 +88,7 @@ func WriteSource(
 		ownedoutput.File{Path: "go.mod", Content: lib, Mode: 0o644, Managed: true},
 		ownedoutput.File{Path: "go.sum", Mode: 0o644, Managed: true},
 	)
-	changes, err := ownedoutput.Apply(dir,
-		ownedoutput.Generator{Name: "unobin.factory", Version: "1"}, files)
+	changes, err := ownedoutput.Apply(dir, ownedoutput.Factory, files)
 	return finishWriteSource(changes, err)
 }
 
