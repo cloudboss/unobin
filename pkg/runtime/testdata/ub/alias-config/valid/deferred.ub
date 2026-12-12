@@ -1,0 +1,8 @@
+library-configs: {
+  old: { endpoint: 'id-east' }
+  new: { endpoint: resource.src.id }
+}
+resources: {
+  src: base.echo { value: 'west' }
+  one: new.thing { name: 'same', size: 1 }
+}

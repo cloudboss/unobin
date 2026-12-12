@@ -361,6 +361,9 @@ func (e *Executor) applyResource(
 	if err != nil {
 		return err
 	}
+	if step.DeferredConfig != "" && !sameBinding(step.Binding, bindingForNode(prep.node)) {
+		return fmt.Errorf("resource binding differs from the plan; plan again")
+	}
 	if err := rejectTemporaryValue(step.Address, prep.inputValue); err != nil {
 		return err
 	}
@@ -406,34 +409,14 @@ func (e *Executor) applyResource(
 	if step.Decision != DecisionCreate {
 		missing := false
 		if step.DeferredConfig != "" {
-			readRT, readAlias, readCfg := rt, prep.node.Alias, cfg
-			if step.PriorBinding != nil && !sameBinding(step.PriorBinding, step.Binding) {
-				readRT, readAlias, err = e.resourceRegistrationForBinding(rs, step.Address, step.PriorBinding)
-				if err != nil {
-					return err
-				}
-				readCfg, err = e.configForStateAddress(rs, step.Address, readAlias)
-				if err != nil {
-					return err
-				}
-			}
-			observed, err := e.readObserved(ctx, readRT, readAlias, readCfg, resourcePrior{
-				Inputs: step.PriorInputs, Outputs: step.PriorOutputs,
-				Configuration: priorConfig,
-			})
-			if err != nil && !errors.Is(err, ErrNotFound) {
+			missing, err = e.readDeferredResource(ctx, rs, step, rt, prep.node.Alias, cfg,
+				resourcePrior{
+					Inputs:        step.PriorInputs,
+					Outputs:       step.PriorOutputs,
+					Configuration: priorConfig,
+				})
+			if err != nil {
 				return diagnostic.Context("deferred read", err)
-			}
-			missing = errors.Is(err, ErrNotFound)
-			if !missing {
-				expected, err := e.stableIDForObservation(
-					readRT, step.PriorInputs, step.PriorOutputs, observed,
-				)
-				if err != nil {
-					return diagnostic.Context("deferred read", err)
-				}
-				step.ExpectedStableID = expected
-				step.ObservedOutputs = observed
 			}
 		}
 		decision := DecisionCreate
@@ -515,7 +498,7 @@ func (e *Executor) applyResource(
 			if err != nil {
 				return err
 			}
-			priorCfg, err := e.configForStateAddress(rs, step.Address, priorAlias)
+			priorCfg, err := e.priorBindingConfiguration(rs, step, priorAlias)
 			if err != nil {
 				return err
 			}
@@ -640,6 +623,47 @@ func (e *Executor) applyResource(
 	return nil
 }
 
+func (e *Executor) readDeferredResource(
+	ctx context.Context, rs *runState, step *PlanStep, rt ResourceRegistration, alias string,
+	cfg any, prior resourcePrior,
+) (bool, error) {
+	pr := pendingRead{step: step, readRT: rt, alias: alias, readConfig: cfg, prior: prior}
+	binding := step.PriorBinding
+	if binding != nil && !sameBinding(binding, step.Binding) {
+		if sameResourceImplementationKind(binding, step.Binding) {
+			pr.fallbackBinding = binding
+			step.PriorBinding = nil
+		} else {
+			var err error
+			pr.readRT, pr.alias, err = e.resourceRegistrationForBinding(rs, step.Address, binding)
+			if err != nil {
+				return false, err
+			}
+			pr.readConfig, err = e.priorBindingConfiguration(rs, step, pr.alias)
+			if err != nil {
+				return false, err
+			}
+		}
+	}
+	observed, err := e.readResourceTarget(ctx, rs, &pr)
+	if errors.Is(err, ErrNotFound) {
+		return true, nil
+	}
+	if err != nil {
+		if pr.fallbackBinding != nil && step.PriorBinding != nil {
+			return false, diagnostic.Context("prior binding", err)
+		}
+		return false, err
+	}
+	expected, err := e.stableIDForObservation(pr.readRT, prior.Inputs, prior.Outputs, observed)
+	if err != nil {
+		return false, err
+	}
+	step.ExpectedStableID = expected
+	step.ObservedOutputs = observed
+	return false, nil
+}
+
 func resourceDecisionAllowed(step *PlanStep, decision Decision, reasons []string) bool {
 	if len(step.AllowedDecisions) == 0 {
 		return decision == step.Decision && slices.Equal(reasons, step.ReplacementReasons)
@@ -670,7 +694,9 @@ func (e *Executor) reclassifyResourceApply(
 	step *PlanStep,
 	cfg any,
 ) (Decision, []string, error) {
-	if step.PriorBinding != nil && !sameBinding(step.PriorBinding, step.Binding) {
+	bindingChanged := step.PriorBinding != nil && !sameBinding(step.PriorBinding, step.Binding)
+	if bindingChanged && (step.DeferredConfig == "" ||
+		!sameResourceImplementationKind(step.PriorBinding, step.Binding)) {
 		return DecisionReplace, []string{"binding"}, nil
 	}
 	priorConfig, err := step.PriorConfiguration.PublicMap()
@@ -693,6 +719,9 @@ func (e *Executor) reclassifyResourceApply(
 	reasons, err := rt.ReplacementReasons(receiver, cfg, prior)
 	if err != nil {
 		return "", nil, err
+	}
+	if bindingChanged {
+		reasons = append(reasons, "binding")
 	}
 	slices.Sort(reasons)
 	reasons = slices.Compact(reasons)

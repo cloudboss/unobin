@@ -1,0 +1,18 @@
+current no-op [] [] [] map[]
+current old 0 0 new 1 0 0 saved new map[endpoint:id-west] <nil>
+prior replace [] [binding] [] map[endpoint:id-east]
+prior old 2 1 new 1 1 0 saved new map[endpoint:id-west] <nil>
+absent create [] [] [] map[]
+absent old 1 0 new 1 1 0 saved new map[endpoint:id-west] <nil>
+unavailable old 1 0 new 1 0 0 saved old map[] resource.one: prior read: read denied
+unapproved replace [] [binding] [] map[endpoint:id-east]
+unapproved old 1 0 new 1 0 0 saved old map[] resource.one: resource resource.one decision changed since the plan was computed; plan again
+changed replace [] [binding] [] map[endpoint:id-east]
+changed old 1 0 new 1 0 0 saved old map[] resource.one: configuration for old changed; plan again
+$["endpoint"]: public value changed
+pending replace [] [binding] [] map[endpoint:id-east]
+pending old 1 0 new 1 0 0 saved old map[] plan: resource.one requires a prior binding and resolved configuration
+different-alias replace [] [binding] [] map[endpoint:id-east]
+different-alias old 1 0 new 1 0 0 saved old map[] resource.one prior binding differs from state; plan again
+renamed replace [] [binding] [] map[endpoint:id-east]
+renamed old 2 1 new 1 1 0 saved new map[endpoint:id-west] <nil>

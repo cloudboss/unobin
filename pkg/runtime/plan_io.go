@@ -71,6 +71,18 @@ func (pf *PlanFile) validateResourceSteps(prior *state.Snapshot) error {
 		if step == nil || step.Kind != NodeResource || step.Composite || step.Nonpersistent {
 			return fmt.Errorf("missing resource step for %q", entry.Address)
 		}
+		binding := entry.Binding
+		if step.PriorBinding != nil && !sameBinding(step.PriorBinding, binding) {
+			return fmt.Errorf("%s prior binding differs from state; plan again", entry.Address)
+		}
+		if step.DeferredConfig != "" {
+			if step.Decision == DecisionCreate {
+				return fmt.Errorf("%s requires a read before creation; plan again", entry.Address)
+			}
+			if !sameBinding(step.Binding, binding) && step.PriorBinding == nil {
+				return fmt.Errorf("%s missing prior binding; plan again", entry.Address)
+			}
+		}
 	}
 	return nil
 }
@@ -294,6 +306,14 @@ func validatePlanStepProjections(s *PlanStep) error {
 		}
 		if s.PriorConfiguration.ContainsPending() {
 			return fmt.Errorf("%s prior-configuration cannot contain pending values", s.Address)
+		}
+	}
+	if p := s.PriorTargetConfiguration; p != nil {
+		if err := p.Validate(); err != nil {
+			return fmt.Errorf("%s prior-target-configuration: %w", s.Address, err)
+		}
+		if s.PriorBinding == nil || p.Kind != state.ProjectionObject || p.ContainsPending() {
+			return fmt.Errorf("%s requires a prior binding and resolved configuration", s.Address)
 		}
 	}
 	return nil

@@ -16,22 +16,18 @@ import (
 // runPendingReads fans them out across workers; finalizePendingReads then
 // sets each step's Decision and ObservedOutputs from the result.
 type pendingRead struct {
-	step             *PlanStep
-	readRT           ResourceRegistration
-	classifyRT       ResourceRegistration
-	receiver         any
-	alias            string
-	readConfig       any
-	desiredCfg       any
-	prior            resourcePrior
-	inputsSame       bool
-	observed         map[string]any
-	err              error
-	fallbackBinding  *state.Binding
-	fallbackRT       ResourceRegistration
-	fallbackAlias    string
-	fallbackObserved map[string]any
-	fallbackErr      error
+	step            *PlanStep
+	readRT          ResourceRegistration
+	classifyRT      ResourceRegistration
+	receiver        any
+	alias           string
+	readConfig      any
+	desiredCfg      any
+	prior           resourcePrior
+	inputsSame      bool
+	observed        map[string]any
+	err             error
+	fallbackBinding *state.Binding
 }
 
 // planOneResource plans a single resource instance against the given
@@ -162,25 +158,30 @@ func (e *Executor) planOneResource(
 	step.mayChangeOutputs = implementationChanged || !inputsSame || len(unresolved) > 0
 	step.regeneratesOutputs = len(step.ReplacementReasons) > 0 ||
 		len(step.PendingReplacementReasons) > 0
-	if configPending {
-		step.DeferredConfig = configAddr
-		setResourceDecision(step, inputsSame)
-		return step, nil
-	}
 	readConfig := e.configFor(rs, n, addr)
-	if implementationChanged {
-		readConfig, err = e.configForStateAddress(rs, addr, priorAlias)
+	if implementationChanged || bindingChanged && configPending {
+		readConfig, err = e.priorBindingConfiguration(rs, step, priorBinding.Alias)
 		if err != nil {
 			if _, prepErr := e.preparePriorConfigurations(
 				rs.operation.ctx, rs, rs.prior, e.Inputs, true, []*state.Entry{prior},
 			); prepErr != nil {
 				return nil, prepErr
 			}
-			readConfig, err = e.configForStateAddress(rs, addr, priorAlias)
+			readConfig, err = e.priorBindingConfiguration(rs, step, priorBinding.Alias)
 			if err != nil {
 				return nil, err
 			}
 		}
+	}
+	if configPending {
+		if bindingChanged && !implementationChanged {
+			step.PriorBinding = priorBinding
+			step.PendingReplacementReasons = append(step.PendingReplacementReasons, "binding")
+			slices.Sort(step.PendingReplacementReasons)
+		}
+		step.DeferredConfig = configAddr
+		setResourceDecision(step, inputsSame)
+		return step, nil
 	}
 	if rs.pendingReadDecls == nil {
 		rs.pendingReadDecls = map[string]bool{}
@@ -215,6 +216,43 @@ func fallbackBinding(
 	return cloneBinding(prior)
 }
 
+func (e *Executor) readResourceTarget(
+	ctx context.Context, rs *runState, pr *pendingRead,
+) (map[string]any, error) {
+	observed, err := e.readObserved(ctx, pr.readRT, pr.alias, pr.readConfig, pr.prior)
+	if !errors.Is(err, ErrNotFound) || pr.fallbackBinding == nil {
+		return observed, err
+	}
+	pr.step.PriorBinding = cloneBinding(pr.fallbackBinding)
+	rt, alias, err := e.resourceRegistrationForBinding(rs, pr.step.Address, pr.fallbackBinding)
+	if err != nil {
+		return nil, priorBindingUnavailableError(pr.fallbackBinding, err)
+	}
+	config, err := e.priorBindingConfiguration(rs, pr.step, alias)
+	if err != nil {
+		return nil, err
+	}
+	pr.readRT = rt
+	return e.readObserved(ctx, rt, alias, config, pr.prior)
+}
+
+func (e *Executor) priorBindingConfiguration(
+	rs *runState, step *PlanStep, alias string,
+) (any, error) {
+	config, projection, err := e.priorTargetConfiguration(rs, step.Address, alias)
+	if err != nil {
+		return nil, err
+	}
+	if !rs.applying {
+		step.PriorTargetConfiguration = projection
+	} else if err := compareConfigurationProjections(
+		step.PriorTargetConfiguration, projection,
+	); err != nil {
+		return nil, fmt.Errorf("configuration for %s changed; plan again\n%w", alias, err)
+	}
+	return config, nil
+}
+
 func (e *Executor) runPendingReads(ctx context.Context, rs *runState) error {
 	if len(rs.pendingReads) == 0 {
 		return nil
@@ -231,40 +269,12 @@ func (e *Executor) runPendingReads(ctx context.Context, rs *runState) error {
 		wg.Go(func() {
 			defer func() { <-sem }()
 			pr.observed, pr.err = guard("reading this resource", true, func() (map[string]any, error) {
-				return e.readObserved(
-					ctx,
-					pr.readRT,
-					pr.alias,
-					pr.readConfig,
-					pr.prior,
-				)
+				return e.readResourceTarget(ctx, rs, pr)
 			})
-			if !errors.Is(pr.err, ErrNotFound) || pr.fallbackBinding == nil {
-				return
-			}
-			pr.fallbackRT, pr.fallbackAlias, pr.fallbackObserved, pr.fallbackErr =
-				e.readPriorBinding(ctx, rs, pr)
 		})
 	}
 	wg.Wait()
 	return nil
-}
-
-func (e *Executor) readPriorBinding(
-	ctx context.Context,
-	rs *runState,
-	pr *pendingRead,
-) (ResourceRegistration, string, map[string]any, error) {
-	rt, alias, err := e.resourceRegistrationForBinding(rs, pr.step.Address, pr.fallbackBinding)
-	if err != nil {
-		return nil, "", nil, priorBindingUnavailableError(pr.fallbackBinding, err)
-	}
-	config, err := e.configForStateAddress(rs, pr.step.Address, alias)
-	if err != nil {
-		return nil, "", nil, priorBindingUnavailableError(pr.fallbackBinding, err)
-	}
-	observed, err := e.readObserved(ctx, rt, alias, config, pr.prior)
-	return rt, alias, observed, err
 }
 
 func priorBindingUnavailableError(binding *state.Binding, err error) error {
@@ -339,28 +349,9 @@ func (e *Executor) finalizePendingReads(rs *runState) error {
 }
 
 func (e *Executor) finalizeResourceRead(pr *pendingRead) error {
-	if errors.Is(pr.err, ErrNotFound) && pr.fallbackBinding != nil {
-		switch {
-		case errors.Is(pr.fallbackErr, ErrNotFound):
-			pr.step.Decision = DecisionCreate
-			pr.step.ReplacementReasons = nil
-			pr.step.PendingReplacementReasons = nil
-			pr.step.AllowedDecisions = nil
-			pr.step.regeneratesOutputs = true
-			pr.step.mayChangeOutputs = true
-			return nil
-		case pr.fallbackErr != nil:
-			return diagnostic.Context("prior read", pr.fallbackErr)
-		default:
-			pr.err = nil
-			pr.readRT = pr.fallbackRT
-			pr.alias = pr.fallbackAlias
-			pr.observed = pr.fallbackObserved
-			pr.step.PriorBinding = cloneBinding(pr.fallbackBinding)
-			pr.step.ReplacementReasons = append(pr.step.ReplacementReasons, "binding")
-		}
-	}
 	if errors.Is(pr.err, ErrNotFound) {
+		pr.step.PriorBinding = nil
+		pr.step.PriorTargetConfiguration = nil
 		pr.step.Decision = DecisionCreate
 		pr.step.ReplacementReasons = nil
 		pr.step.PendingReplacementReasons = nil
@@ -370,6 +361,9 @@ func (e *Executor) finalizeResourceRead(pr *pendingRead) error {
 		return nil
 	}
 	if pr.err != nil {
+		if pr.fallbackBinding != nil && pr.step.PriorBinding != nil {
+			return diagnostic.Context("prior read", pr.err)
+		}
 		return diagnostic.Context("read", pr.err)
 	}
 	pr.step.ObservedOutputs = pr.observed
@@ -405,6 +399,8 @@ func (e *Executor) finalizeResourceRead(pr *pendingRead) error {
 		pr.step.ReplacementReasons = append(pr.step.ReplacementReasons, reasons...)
 		slices.Sort(pr.step.ReplacementReasons)
 		pr.step.ReplacementReasons = slices.Compact(pr.step.ReplacementReasons)
+	} else {
+		pr.step.ReplacementReasons = []string{"binding"}
 	}
 	setResourceDecision(pr.step, pr.inputsSame)
 	if pr.step.Decision == DecisionReplace {

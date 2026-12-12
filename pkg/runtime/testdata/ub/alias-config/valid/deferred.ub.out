@@ -1,0 +1,25 @@
+current replace [create no-op update replace] [] [binding] map[endpoint:id-east]
+current old 0 0 new 1 0 0 saved new map[endpoint:id-west] <nil>
+prior replace [create no-op update replace] [] [binding] map[endpoint:id-east]
+prior old 2 1 new 1 1 0 saved new map[endpoint:id-west] <nil>
+absent replace [create no-op update replace] [] [binding] map[endpoint:id-east]
+absent old 1 0 new 1 1 0 saved new map[endpoint:id-west] <nil>
+unavailable replace [create no-op update replace] [] [binding] map[endpoint:id-east]
+unavailable old 1 0 new 1 0 0 saved old map[] resource.one: deferred read: prior binding: read denied
+unapproved replace [create no-op update replace] [] [binding] map[endpoint:id-east]
+unapproved old 1 0 new 1 0 0 saved old map[] resource.one: resource resource.one decision changed since the plan was computed; plan again
+changed replace [create no-op update replace] [] [binding] map[endpoint:id-east]
+changed old 0 0 new 1 0 0 saved old map[] resource.one: deferred read: prior binding: configuration for old changed; plan again
+$["endpoint"]: public value changed
+unrecorded replace [create no-op update replace] [] [binding] map[endpoint:id-east]
+unrecorded old 0 0 new 0 0 0 saved old map[] resource.one missing prior binding; plan again
+pending replace [create no-op update replace] [] [binding] map[endpoint:id-east]
+pending old 0 0 new 0 0 0 saved old map[] plan: resource.one requires a prior binding and resolved configuration
+forced-create replace [create no-op update replace] [] [binding] map[endpoint:id-east]
+forced-create old 0 0 new 0 0 0 saved old map[] resource.one requires a read before creation; plan again
+different-alias replace [create no-op update replace] [] [binding] map[endpoint:id-east]
+different-alias old 0 0 new 0 0 0 saved old map[] resource.one prior binding differs from state; plan again
+renamed replace [create replace] [name] [binding] map[endpoint:id-east]
+renamed old 2 1 new 1 1 0 saved new map[endpoint:id-west] <nil>
+hidden replace [create no-op update replace] [] [binding] map[endpoint:id-east]
+hidden old 0 0 new 0 0 0 saved old map[] resource.one: resource binding differs from the plan; plan again

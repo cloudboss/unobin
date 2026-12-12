@@ -109,7 +109,6 @@ func TestFinalizeResourceReadFallbackNotFoundClearsPendingFields(t *testing.T) {
 		step:            step,
 		err:             ErrNotFound,
 		fallbackBinding: &state.Binding{Alias: "old"},
-		fallbackErr:     ErrNotFound,
 	}
 	require.NoError(t, e.finalizeResourceRead(pr))
 	assert.Equal(t, DecisionCreate, step.Decision)

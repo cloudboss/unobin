@@ -1,0 +1,3 @@
+resources: {
+  one: old.thing { name: 'before', size: 1 }
+}

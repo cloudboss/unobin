@@ -191,8 +191,10 @@ type PlanStep struct {
 	// can show a changed field as `old -> new` rather than the new value
 	// alone. Nil for a create, where there is no prior to compare against.
 	PriorInputs map[string]any `json:"prior-inputs,omitempty"`
-	// PriorConfiguration is the durable configuration projection saved with the prior target.
-	PriorConfiguration *state.Projection `json:"prior-configuration,omitempty"`
+	// The provider receives the saved configuration in Prior. Calls through
+	// the old binding use the configuration approved for that binding in the plan.
+	PriorConfiguration       *state.Projection `json:"prior-configuration,omitempty"`
+	PriorTargetConfiguration *state.Projection `json:"prior-target-configuration,omitempty"`
 
 	PriorBinding    *state.Binding `json:"prior-binding,omitempty"`
 	PriorOutputs    map[string]any `json:"prior-outputs,omitempty"`

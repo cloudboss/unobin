@@ -19,6 +19,7 @@ This changelog starts with v0.11.1. Earlier releases are listed in the [reposito
 
 ### Fixed
 
+- Check the old alias when a resource lookup through a new alias misses, even when its configuration becomes available only during apply.
 - Stop a deletion if the public library configuration differs from the destroy plan. Temporary credentials can still rotate.
 - Read large plans and snapshots, including existing revisions. Reject excessive nesting before publishing a file and identify provider operations that finished before a state write failed.
 - Report directory sync failures after publishing files. Refresh identifies its own state writes before releasing the lock.

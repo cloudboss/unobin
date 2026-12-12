@@ -308,6 +308,96 @@ func TestResourceAliasChangeCurrentReadNoOps(t *testing.T) {
 	}, ent.Binding)
 }
 
+func TestAliasChangeResolvesBothBindings(t *testing.T) {
+	initial := applyPlanFixture(t, "resource-alias-change-current-read-1")
+	ubtest.Run(t, "testdata/ub/alias-config", func(name string, src []byte) (string, []string) {
+		var got strings.Builder
+		missing := func(any) (any, error) { return nil, ErrNotFound }
+		for _, scenario := range []string{
+			"current", "prior", "absent", "unavailable", "unapproved", "changed",
+			"unrecorded", "pending", "forced-create", "different-alias", "renamed", "hidden",
+		} {
+			old, current := &resourceCounters{}, &resourceCounters{}
+			if scenario != "current" {
+				current.readFn = missing
+			}
+			switch scenario {
+			case "absent":
+				old.readFn = missing
+			case "unavailable":
+				old.readFn = func(any) (any, error) { return nil, errors.New("read denied") }
+			case "unrecorded", "forced-create", "hidden":
+				if name == "valid/known" {
+					continue
+				}
+			}
+			libs := aliasChangeModules(old, current)
+			configs := configuredLibraries()
+			libs["base"] = configs["base"]
+			for _, alias := range []string{"old", "new"} {
+				libs[alias].Configuration = configs["fix"].Configuration
+			}
+			store := newStateStore(t)
+			info := state.FactoryInfo{Name: "test-stack"}
+			first := initial
+			if scenario == "renamed" {
+				first = applyPlanFixture(t, "alias-before-rename")
+			}
+			applyOnce(t, planTestExecutor(t, first, libs, store, info))
+			info.ContentRevision = "new"
+			exec := planTestExecutor(t, string(src), libs, store, info)
+			plan, err := exec.Plan(t.Context())
+			if err == nil {
+				step := findStep(t, plan, "resource.one")
+				target, err := step.PriorTargetConfiguration.PublicMap()
+				require.NoError(t, err)
+				fmt.Fprintln(&got, scenario, step.Decision, step.AllowedDecisions,
+					step.ReplacementReasons, step.PendingReplacementReasons, target)
+				switch scenario {
+				case "unapproved":
+					step.AllowedDecisions = []Decision{DecisionCreate}
+				case "unrecorded", "hidden":
+					if scenario == "hidden" {
+						step.Binding = step.PriorBinding
+					}
+					step.PriorBinding = nil
+					step.PriorTargetConfiguration = nil
+				case "pending":
+					step.PriorTargetConfiguration = &state.Projection{
+						Kind:    state.ProjectionPending,
+						Allowed: []state.Classification{state.ClassificationPublic},
+						Prerequisites: []state.Prerequisite{
+							{Address: "resource.src", View: "desired"},
+						},
+					}
+				case "forced-create":
+					step.Decision = DecisionCreate
+				case "different-alias":
+					step.PriorBinding = &state.Binding{Alias: "other", Export: "thing"}
+				case "changed":
+					step.PriorTargetConfiguration, err = state.ProjectPublicMap(
+						map[string]any{"endpoint": "different"},
+					)
+					require.NoError(t, err)
+				}
+			}
+			if err == nil {
+				_, err = planAndApplyExisting(exec, plan)
+			}
+			snap, readErr := store.Current()
+			require.NoError(t, readErr)
+			entry := snap.Find("resource.one")
+			require.NotNil(t, entry)
+			config, readErr := entry.Configuration.PublicMap()
+			require.NoError(t, readErr)
+			fmt.Fprintln(&got, scenario, "old", old.reads, old.deletes,
+				"new", current.reads, current.creates, current.updates,
+				"saved", entry.Binding.Alias, config, err)
+		}
+		return got.String(), nil
+	})
+}
+
 func TestResourceAliasChangePriorReadReplaces(t *testing.T) {
 	oldC := &resourceCounters{}
 	newC := &resourceCounters{
