@@ -16,6 +16,7 @@
       "waitFiles": ["run-view-graph.json"],
       "env": {
         "BROWSER": "$WORKSPACE/files/capture-run-view",
+        "no_proxy": "localhost,127.0.0.1,::1",
         "RUN_VIEW_GRAPH": "$WORKSPACE/run-view-graph.json"
       },
       "stdout": "want/apply-ui.stdout",
@@ -33,6 +34,7 @@
       "waitFiles": ["run-view-graph-json.json"],
       "env": {
         "BROWSER": "$WORKSPACE/files/capture-run-view",
+        "no_proxy": "localhost,127.0.0.1,::1",
         "RUN_VIEW_GRAPH": "$WORKSPACE/run-view-graph-json.json"
       },
       "stdout": "want/apply-ui-json.stdout",

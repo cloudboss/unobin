@@ -1,6 +1,7 @@
 package vscode_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -302,8 +303,10 @@ func textMatePatternMatches(t *testing.T, pattern, source string) bool {
 	script := "process.stdout.write(String(" +
 		"new RegExp(process.argv[1]).test(process.argv[2])))"
 	cmd := exec.Command(node, "-e", script, pattern, source)
-	out, err := cmd.CombinedOutput()
-	require.NoError(t, err, string(out))
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	require.NoError(t, err, stderr.String())
 	value, err := strconv.ParseBool(string(out))
 	require.NoError(t, err)
 	return value

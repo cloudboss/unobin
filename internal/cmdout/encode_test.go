@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"strings"
 	"testing"
 	"time"
 )
@@ -67,12 +68,20 @@ func TestEncodingGolden(t *testing.T) {
 		EmptyList: []string{},
 		EmptyMap:  map[string]any{},
 	}
+	jsonOutput := func(text string) string {
+		// Both JSON spellings of the replacement character decode to the same string.
+		return strings.ReplaceAll(text, "\uFFFD", `\ufffd`)
+	}
 	result := encodingGolden{}
 	for _, format := range []Format{FormatJSON, FormatUnobin, FormatText, "unknown"} {
 		output, err := EncodeDocument(format, document)
+		text := string(output)
+		if format == FormatJSON {
+			text = jsonOutput(text)
+		}
 		result.Documents = append(result.Documents, encodedGolden{
 			Format: format,
-			Output: string(output),
+			Output: text,
 			Error:  cmdoutErrorString(err),
 		})
 	}
@@ -91,13 +100,13 @@ func TestEncodingGolden(t *testing.T) {
 	var success bytes.Buffer
 	err := WriteDocument(&success, FormatJSON, document)
 	result.Writes = append(result.Writes, writeGolden{
-		Name: "success", Output: success.String(), Error: cmdoutErrorString(err),
+		Name: "success", Output: jsonOutput(success.String()), Error: cmdoutErrorString(err),
 	})
 
 	short := &shortWriter{}
 	err = WriteDocument(short, FormatJSON, document)
 	result.Writes = append(result.Writes, writeGolden{
-		Name: "short write", Output: short.String(), Error: cmdoutErrorString(err),
+		Name: "short write", Output: jsonOutput(short.String()), Error: cmdoutErrorString(err),
 	})
 
 	failed := &failingWriter{}
