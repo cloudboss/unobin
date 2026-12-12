@@ -2,8 +2,11 @@ package compile
 
 import (
 	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -16,6 +19,68 @@ import (
 	"github.com/cloudboss/unobin/pkg/resolve"
 	"github.com/cloudboss/unobin/pkg/toolchain"
 )
+
+func TestLockedCompositeAssetChanges(t *testing.T) {
+	const dir = "testdata/ub/locked-assets/valid"
+	ubtest.Run(t, dir, func(name string, lib []byte) (string, []string) {
+		root := t.TempDir()
+		opts := compileResultOptions(root)
+		factory := ubtest.ReadValidFixture(t, "testdata/ub/locked-sources", "factory")
+		require.NoError(t, os.WriteFile(opts.FactoryPath, []byte(factory), 0o644))
+		project := []byte(ubtest.ReadValidFixture(
+			t, "testdata/ub/wrap-replaces", "empty-project"))
+		projectPath := filepath.Join(root, deps.ProjectFileName)
+		require.NoError(t, os.WriteFile(projectPath, project, 0o644))
+		fsys := fstest.MapFS{
+			deps.ProjectFileName: {Data: project},
+			"library.ub":         {Data: lib},
+			"run.sh":             {Data: []byte("echo one\n"), Mode: 0o644},
+			"data":               {Mode: fs.ModeDir | 0o755},
+		}
+		hash, err := deps.HashUBProject(fsys)
+		require.NoError(t, err)
+		lock := deps.NewProjectLock()
+		lock.ToolchainVersion = opts.CLIVersion
+		lock.Deps["example.com/shared"] = &deps.ProjectLockDep{
+			Kind: deps.ProjectLockKindUB, Version: "v1.0.0", Commit: "locked123", Hash: hash,
+		}
+		encoded, err := deps.EncodeProjectLock(lock)
+		require.NoError(t, err)
+		lockPath := filepath.Join(root, deps.ProjectLockFileName)
+		require.NoError(t, os.WriteFile(lockPath, encoded, 0o644))
+		backend := &lockedSourceResolver{
+			source: &resolve.Source{FS: fsys, ProjectFS: fsys, Commit: "locked123"}, cached: true,
+		}
+		opts.NewResolver = func(string) (resolve.Resolver, error) { return backend, nil }
+		result, err := RunResult(opts)
+		require.NoError(t, err)
+		require.FileExists(t, result.AssetsPath)
+		fsys["run.sh"].Mode = 0o600
+		unchanged, err := deps.HashUBProject(fsys)
+		require.NoError(t, err)
+		require.Equal(t, hash, unchanged)
+
+		switch name {
+		case "root":
+			fsys["run.sh"].Data = []byte("echo two\n")
+		case "script":
+			fsys["run.sh"].Mode = 0o755
+		case "directory":
+			fsys["data/empty"] = &fstest.MapFile{Mode: fs.ModeDir | 0o755}
+		}
+		check, err := deps.Verify(lock, backend)
+		require.NoError(t, err)
+		_, compileErr := RunResult(opts)
+		var got strings.Builder
+		fmt.Fprintln(&got, "checked", check.Checked)
+		for _, mismatch := range check.Mismatches {
+			fmt.Fprintln(&got, mismatch.ID, mismatch.Message)
+		}
+		rejected := compileErr != nil && strings.Contains(compileErr.Error(), "hash mismatch")
+		fmt.Fprintln(&got, "compile rejected hash mismatch", rejected)
+		return got.String(), nil
+	})
+}
 
 func TestProjectLockUBSourcesUseCacheAndVerifyHash(t *testing.T) {
 	fsys := fstest.MapFS{

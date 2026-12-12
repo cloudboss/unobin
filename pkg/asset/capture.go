@@ -36,7 +36,7 @@ func Capture(
 		if declaration.Source == nil {
 			return nil, fmt.Errorf("asset %q has no source", declaration.Name.Name)
 		}
-		sourcePath, err := resolveAssetSource(boundary.baseDir, declaration.Source.Value)
+		sourcePath, err := ResolveSourcePath(boundary.baseDir, declaration.Source.Value)
 		if err != nil {
 			return nil, fmt.Errorf("asset %q: %w", declaration.Name.Name, err)
 		}
@@ -131,7 +131,7 @@ func validateDeclarationNames(declarations []syntax.AssetDecl) error {
 	return nil
 }
 
-func resolveAssetSource(baseDir, value string) (string, error) {
+func ResolveSourcePath(baseDir, value string) (string, error) {
 	if value == "" {
 		return "", fmt.Errorf("source path is empty")
 	}
@@ -531,7 +531,7 @@ func capturedEntryFromMode(path string, mode fs.FileMode) (CapturedEntry, error)
 	if err := validateCapturedMode(path, mode); err != nil {
 		return CapturedEntry{}, err
 	}
-	normalized, err := normalizeMode(mode)
+	normalized, err := NormalizeMode(mode)
 	if err != nil {
 		return CapturedEntry{}, fmt.Errorf("%s: %w", path, err)
 	}
@@ -546,7 +546,7 @@ func validateCapturedMode(path string, mode fs.FileMode) error {
 	if mode&fs.ModeSymlink != 0 {
 		return fmt.Errorf("%s: symlink is not supported", path)
 	}
-	if _, err := normalizeMode(mode); err != nil {
+	if _, err := NormalizeMode(mode); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
 	return nil

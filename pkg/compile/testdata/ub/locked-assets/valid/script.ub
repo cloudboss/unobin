@@ -1,0 +1,4 @@
+box: data-source {
+  assets: { script: './run.sh' }
+  outputs: { value: { value: asset.script.mode } }
+}

@@ -51,7 +51,7 @@ func TestNormalizeMode(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := normalizeMode(tt.mode)
+			got, err := NormalizeMode(tt.mode)
 			require.NoError(t, err)
 			require.Equal(t, tt.want, got)
 		})
@@ -75,7 +75,7 @@ func TestNormalizeModeRejectsUnsupportedModes(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := normalizeMode(tt.mode)
+			_, err := NormalizeMode(tt.mode)
 			require.Error(t, err)
 		})
 	}

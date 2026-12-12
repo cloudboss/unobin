@@ -191,7 +191,7 @@ func (a *Asset) Entries() []*Entry {
 	return entries
 }
 
-func normalizeMode(mode fs.FileMode) (string, error) {
+func NormalizeMode(mode fs.FileMode) (string, error) {
 	if mode&(fs.ModeSetuid|fs.ModeSetgid|fs.ModeSticky) != 0 {
 		return "", fmt.Errorf("unsupported special permission bits in %s", mode)
 	}

@@ -1,0 +1,3 @@
+checked 1
+example.com/shared content hash differs from project-lock.ub
+compile rejected hash mismatch true

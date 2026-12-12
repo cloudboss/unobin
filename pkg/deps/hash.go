@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/cloudboss/unobin/pkg/asset"
 	"github.com/cloudboss/unobin/pkg/lang/syntax"
 	"github.com/cloudboss/unobin/pkg/projectmarker"
 )
@@ -24,7 +25,14 @@ func HashUBProject(fsys fs.FS) (string, error) {
 		return "", err
 	}
 	h := sha256.New()
-	for _, p := range paths {
+	for _, p := range slices.Sorted(maps.Keys(paths)) {
+		if mode := paths[p]; mode != "" {
+			fmt.Fprintf(h, "asset %s\n%d\n", mode, len(p))
+			if mode == "directory" {
+				fmt.Fprintln(h, p)
+				continue
+			}
+		}
 		body, err := fs.ReadFile(fsys, p)
 		if err != nil {
 			return "", err
@@ -35,9 +43,9 @@ func HashUBProject(fsys fs.FS) (string, error) {
 	return "sha256:" + hex.EncodeToString(h.Sum(nil)), nil
 }
 
-func ubProjectHashPaths(fsys fs.FS) ([]string, error) {
-	seen := map[string]bool{}
-	var assetDirs []string
+func ubProjectHashPaths(fsys fs.FS) (map[string]string, error) {
+	seen := map[string]string{}
+	var assetPaths []string
 	err := fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -72,20 +80,24 @@ func ubProjectHashPaths(fsys fs.FS) ([]string, error) {
 			return err
 		}
 		if include {
-			seen[p] = true
-			assetDirs = append(assetDirs, assets...)
+			seen[p] = ""
+			assetPaths = append(assetPaths, assets...)
 		}
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	for _, assetPath := range assetDirs {
+	slices.Sort(assetPaths)
+	for _, assetPath := range assetPaths {
+		if seen[assetPath] != "" {
+			continue
+		}
 		if err := collectAssetHashPaths(fsys, assetPath, seen); err != nil {
 			return nil, err
 		}
 	}
-	return slices.Sorted(maps.Keys(seen)), nil
+	return seen, nil
 }
 
 func hiddenPath(p string) bool {
@@ -113,13 +125,8 @@ func inspectUBHashFile(fsys fs.FS, p string) (bool, []string, error) {
 	baseDir := pathpkg.Dir(p)
 	addAssets := func(decls []syntax.AssetDecl) {
 		for _, decl := range decls {
-			raw := strings.TrimSpace(decl.Source.Value)
-			if raw == "" || strings.HasPrefix(raw, "/") {
-				continue
-			}
-			joined := pathpkg.Clean(pathpkg.Join(baseDir, raw))
-			if joined == "." || joined == ".." || strings.HasPrefix(joined, "../") ||
-				!fs.ValidPath(joined) {
+			joined, err := asset.ResolveSourcePath(baseDir, decl.Source.Value)
+			if err != nil || !fs.ValidPath(joined) {
 				continue
 			}
 			assets = append(assets, joined)
@@ -136,20 +143,13 @@ func inspectUBHashFile(fsys fs.FS, p string) (bool, []string, error) {
 	return true, assets, nil
 }
 
-func collectAssetHashPaths(fsys fs.FS, target string, seen map[string]bool) error {
-	info, err := fs.Stat(fsys, target)
+func collectAssetHashPaths(fsys fs.FS, target string, seen map[string]string) error {
+	_, err := fs.Stat(fsys, target)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil
 		}
 		return err
-	}
-	if info.Mode()&fs.ModeSymlink != 0 {
-		return fmt.Errorf("%s: symlink is not supported", target)
-	}
-	if !info.IsDir() {
-		seen[target] = true
-		return nil
 	}
 	return fs.WalkDir(fsys, target, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -158,9 +158,18 @@ func collectAssetHashPaths(fsys fs.FS, target string, seen map[string]bool) erro
 		if d.Type()&fs.ModeSymlink != 0 {
 			return fmt.Errorf("%s: symlink is not supported", p)
 		}
-		if !d.IsDir() {
-			seen[p] = true
+		info, err := d.Info()
+		if err != nil {
+			return err
 		}
+		mode, err := asset.NormalizeMode(info.Mode())
+		if err != nil {
+			return fmt.Errorf("%s: %w", p, err)
+		}
+		if d.IsDir() {
+			mode = "directory"
+		}
+		seen[p] = mode
 		return nil
 	})
 }

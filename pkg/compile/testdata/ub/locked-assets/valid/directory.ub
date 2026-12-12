@@ -1,0 +1,4 @@
+box: data-source {
+  assets: { files: './data' }
+  outputs: { value: { value: asset.files.content-sha256 } }
+}
