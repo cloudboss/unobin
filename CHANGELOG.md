@@ -18,6 +18,7 @@ This changelog starts with v0.11.1. Earlier releases are listed in the [reposito
 
 ### Fixed
 
+- Factory builds refuse to replace scripts, symlinks, and unrelated binaries at the output path.
 - Dependency locks include root directory assets, empty directories, and executable modes.
   Run `unobin deps sync` to update locks for UB dependencies that declare assets.
 - Accept explicit null values for required `cfg.Null` configuration fields.

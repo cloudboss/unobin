@@ -579,6 +579,9 @@ func runGoBuild(
 	manifest []golibrary.PackageMetadata,
 ) (goBuildResult, error) {
 	result := goBuildResult{Files: []filechange.Change{}}
+	if err := checkFactoryBinary(dir, binaryName); err != nil {
+		return result, err
+	}
 	goBin, err := toolchain.Ensure(stderr)
 	if err != nil {
 		return result, err
@@ -621,7 +624,12 @@ func runGoBuild(
 			return diagnostic.Context("go build failed", err)
 		}
 		return nil
-	}, func() error { return inputs.verify(goBin, dir) })
+	}, func() error {
+		if err := inputs.verify(goBin, dir); err != nil {
+			return err
+		}
+		return checkFactoryBinary(dir, binaryName)
+	})
 	result.Files = append(result.Files, changes...)
 	if err != nil {
 		return result, err

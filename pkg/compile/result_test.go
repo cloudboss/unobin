@@ -14,6 +14,7 @@ import (
 	"github.com/cloudboss/unobin/pkg/asset"
 	"github.com/cloudboss/unobin/pkg/filechange"
 	"github.com/cloudboss/unobin/pkg/resolve"
+	"github.com/cloudboss/unobin/pkg/toolchain"
 )
 
 type compileResultGolden struct {
@@ -40,6 +41,50 @@ type compileResultViewGolden struct {
 	Built           bool                `json:"built"`
 	BinaryPath      string              `json:"binary-path"`
 	Files           []filechange.Change `json:"files"`
+}
+
+func TestBuildPreservesAuthoredFileAtBinaryPath(t *testing.T) {
+	opts := compileResultOptions(compileResultRoot(t))
+	root, err := filepath.Abs("../..")
+	require.NoError(t, err)
+	opts.ReplaceUnobin = root
+	opts.CLIVersion = "dev"
+	opts.GoVersion = toolchain.Go.Version
+	opts.BuildProfile = "local"
+	_, err = RunResult(opts)
+	require.NoError(t, err)
+	opts.Build = true
+	path := filepath.Join(opts.OutDir, opts.StackName)
+	original, err := os.ReadFile("testdata/deploy.sh")
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(path, original, 0o755))
+	checkPreserved := func() {
+		t.Helper()
+		_, err := RunResult(opts)
+		require.ErrorContains(t, err, "refuse to replace")
+		got, readErr := os.ReadFile(path)
+		require.NoError(t, readErr)
+		require.Equal(t, original, got)
+	}
+	checkPreserved()
+	require.NoError(t, os.Remove(path))
+	first, err := RunResult(opts)
+	require.NoError(t, err)
+	require.Equal(t, path, first.BinaryPath)
+	opts.Version = "v1.2.4"
+	next, err := RunResult(opts)
+	require.NoError(t, err)
+	require.Contains(t, next.Files, filechange.Change{Path: path, Action: filechange.ActionUpdated})
+	require.NoError(t, os.WriteFile(path, original, 0o755))
+	checkPreserved()
+	require.NoError(t, os.Remove(path))
+	target := filepath.Join(t.TempDir(), "script")
+	require.NoError(t, os.WriteFile(target, original, 0o755))
+	require.NoError(t, os.Symlink(target, path))
+	checkPreserved()
+	link, err := os.Readlink(path)
+	require.NoError(t, err)
+	require.Equal(t, target, link)
 }
 
 func TestRunResultGolden(t *testing.T) {
