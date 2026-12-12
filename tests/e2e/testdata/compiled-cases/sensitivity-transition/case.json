@@ -1,0 +1,23 @@
+{
+  "name": "sensitivity-transition",
+  "factoryPath": "src",
+  "libraryPath": "example.com/unobin/e2e/sensitivity-transition",
+  "build": true,
+  "stateSeed": "seed/state.json",
+  "commands": [
+    {
+      "name": "plan",
+      "args": ["plan", "--ascii", "-c", "stacks/dev.ub", "-o", "plan.ubp"],
+      "stdout": "want/plan.stdout",
+      "stderr": "want/plan.stderr"
+    },
+    {
+      "name": "apply",
+      "args": ["apply", "--allow-unencrypted-plan", "--format", "json", "plan.ubp"],
+      "stdout": "want/apply.stdout",
+      "normalize": "json"
+    }
+  ],
+  "stateSummary": "want/state-summary.json",
+  "deterministic": true
+}

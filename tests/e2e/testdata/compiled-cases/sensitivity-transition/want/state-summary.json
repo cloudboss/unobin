@@ -1,0 +1,62 @@
+{
+  "format-version": 3,
+  "factory": {
+    "name": "sensitivity-transition",
+    "version": "v0.0.0",
+    "content-revision": "<revision>"
+  },
+  "stack": "dev",
+  "entries": [
+    {
+      "address": "resource.replace",
+      "category": "resource",
+      "composite": false,
+      "binding": {
+        "alias": "e2e",
+        "library-path": "example.com/unobin/e2elib",
+        "kind": "file"
+      },
+      "schema-version": 1,
+      "sensitive-inputs": [
+        "content"
+      ],
+      "inputs": {
+        "content": "next-private-input",
+        "create-parents": true,
+        "mode": 420,
+        "path": "files/new.txt"
+      },
+      "outputs": {
+        "content": "next-private-input",
+        "exists": true,
+        "path": "files/new.txt",
+        "sha256": "5ed92bf512e4703e2ac61cf7eff2c44050643c0fb3a8ed3d55202db3f8ca77ca",
+        "size": 18
+      }
+    },
+    {
+      "address": "resource.update",
+      "category": "resource",
+      "composite": false,
+      "binding": {
+        "alias": "e2e",
+        "library-path": "example.com/unobin/e2elib",
+        "kind": "file"
+      },
+      "schema-version": 1,
+      "inputs": {
+        "content": "fixed",
+        "create-parents": true,
+        "mode": 420,
+        "path": "files/update.txt"
+      },
+      "outputs": {
+        "content": "fixed",
+        "exists": true,
+        "path": "files/update.txt",
+        "sha256": "992a93455c71fedd36ac9bbc439952c041cf61445958472af479269b8d873513",
+        "size": 5
+      }
+    }
+  ]
+}

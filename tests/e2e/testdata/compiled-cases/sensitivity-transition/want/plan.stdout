@@ -1,0 +1,19 @@
+Drift detected (1):
+  ~ resource.update
+      content: <sensitive> -> 'live\n'
+      sha256: <sensitive> -> '7a0c3ac0d35f7d3b985ef0e678fab3f36ef28c158cc62d095183e9589d084ae5'
+      size: 14 -> 5
+
+  (replace) resource.replace
+      content: 'previous\n' -> <sensitive>
+      create-parents: true
+      mode: 420
+      path: <sensitive> -> 'files/new.txt'  (forces replacement)
+  (update)  resource.update
+      content: <sensitive> -> 'fixed'
+      create-parents: true
+      mode: 420
+      path: 'files/update.txt'
+      tags: <sensitive> -> null
+
+Plan: 0 to create, 1 to update, 1 to replace, 0 to destroy, 0 to rerun.

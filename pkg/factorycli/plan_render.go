@@ -185,6 +185,13 @@ func renderStepInputs(out io.Writer, pad string, step *runtime.PlanStep) {
 	}
 }
 
+func wasSensitive(field string, prior, current []string) bool {
+	if prior == nil {
+		prior = current
+	}
+	return slices.Contains(prior, field)
+}
+
 func stepInputKeys(step *runtime.PlanStep) []string {
 	if step.Decision == runtime.DecisionDestroy || len(step.PriorInputs) == 0 {
 		return sortedMapKeys(step.Inputs)
@@ -209,11 +216,17 @@ func stepInputKeys(step *runtime.PlanStep) []string {
 // `old -> new`; an unchanged field, or a create with no prior, shows
 // the new value alone.
 func renderInputValue(step *runtime.PlanStep, field string) string {
-	sensitive := slices.Contains(step.SensitiveInputs, field)
+	sensitive := wasSensitive(field, step.PriorSensitiveInputs, step.SensitiveInputs)
 	newVal := newInputValue(step, field)
 	prior, ok := step.PriorInputs[field]
 	cur, hasCur := step.Inputs[field]
-	if !ok || (hasCur && sameJSONValue(prior, cur)) {
+	if !ok {
+		return newVal
+	}
+	if hasCur && sameJSONValue(prior, cur) {
+		if sensitive {
+			return sensitivePlaceholder
+		}
 		return newVal
 	}
 	priorVal := sensitivePlaceholder
@@ -444,8 +457,10 @@ func printDriftStep(out io.Writer, s *runtime.PlanStep) {
 	for _, key := range driftedFields(s) {
 		prior := sensitivePlaceholder
 		observed := sensitivePlaceholder
-		if !slices.Contains(s.SensitiveOutputs, key) {
+		if !wasSensitive(key, s.PriorSensitiveOutputs, s.SensitiveOutputs) {
 			prior = formatValue(s.PriorOutputs[key])
+		}
+		if !slices.Contains(s.SensitiveOutputs, key) {
 			observed = formatValue(s.ObservedOutputs[key])
 		}
 		fmt.Fprintf(out, "      %s: %s -> %s\n", key, prior, observed)

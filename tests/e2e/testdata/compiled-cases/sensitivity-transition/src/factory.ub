@@ -1,0 +1,24 @@
+factory: {
+  imports: { e2e: 'example.com/unobin/e2elib' }
+
+  inputs: {
+    e2e-config: {
+      type: library-config('example.com/unobin/e2elib')
+      default: { base-dir: '.', event-log-path: 'events.ndjson', nested: {} }
+    }
+    secret: { type: string, @sensitive: true }
+  }
+
+  library-configs: { e2e: input.e2e-config }
+
+  resources: {
+    update: e2e.file {
+      path:    'files/update.txt'
+      content: 'fixed'
+    }
+    replace: e2e.file {
+      path:    'files/new.txt'
+      content: input.secret
+    }
+  }
+}

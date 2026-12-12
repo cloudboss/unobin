@@ -233,6 +233,11 @@ type PlanStep struct {
 	// propagation through its body.
 	SensitiveOutputs []string `json:"sensitive-outputs,omitempty"`
 
+	// Omitted lists use the current flags. An explicit empty list means
+	// that the previous values were public.
+	PriorSensitiveInputs  []string `json:"prior-sensitive-inputs,omitzero"`
+	PriorSensitiveOutputs []string `json:"prior-sensitive-outputs,omitzero"`
+
 	// regeneratesOutputs marks steps that may create a new object. Updates
 	// instead use mayChangeOutputs to keep computed outputs pending.
 	regeneratesOutputs bool
@@ -377,6 +382,14 @@ func (e *Executor) Plan(ctx context.Context) (*Plan, error) {
 				declaration := e.DAG.Nodes[declarationAddress(step.Address)]
 				step.SensitiveInputs = sensitivity.stepSensitiveInputs(declaration)
 				step.SensitiveOutputs = sensitivity.sensitiveOutputs(declaration)
+				if prior := rs.priorEntry(step.Address); prior != nil {
+					if !slices.Equal(prior.SensitiveInputs, step.SensitiveInputs) {
+						step.PriorSensitiveInputs = append([]string{}, prior.SensitiveInputs...)
+					}
+					if !slices.Equal(prior.SensitiveOutputs, step.SensitiveOutputs) {
+						step.PriorSensitiveOutputs = append([]string{}, prior.SensitiveOutputs...)
+					}
+				}
 				plan.Steps = append(plan.Steps, step)
 				liveAddresses[step.Address] = true
 				if err := e.notePlannedStep(rs, step); err != nil {

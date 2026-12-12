@@ -1,0 +1,15 @@
+Drift detected (1):
+  ~ resource.node['one']
+      new: 'public' -> <sensitive>
+      old: <sensitive> -> 'fixed'
+
+  (update)  resource.node  (for-each, 1 instance)
+    (update)  ['one']
+        changed: <sensitive> -> 'fixed'
+        hidden: 'public' -> <sensitive>
+        kept: <sensitive>
+        removed: <sensitive> -> null
+  (update)  resource.public
+      token: 'visible' -> <sensitive>
+
+Plan: 0 to create, 2 to update, 0 to replace, 0 to destroy, 0 to rerun.
