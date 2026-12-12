@@ -22,7 +22,9 @@ func TestRepeatedResourceDomain(t *testing.T) {
 		exec := planTestExecutor(t, string(src), libs, newStateStore(t), info)
 		items := map[string]any{"a": "one", "b": "two"}
 		exec.Inputs = map[string]any{"items": items}
+		exec.Parallelism = 1
 		applyOnce(t, exec)
+		exec.Parallelism = 0
 		switch name {
 		case "empty":
 			clear(items)
