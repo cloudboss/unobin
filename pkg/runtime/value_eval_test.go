@@ -3,6 +3,7 @@ package runtime
 import (
 	"fmt"
 	"math"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -166,4 +167,21 @@ func TestEvalContextReadsDirectResourcesWhenUnseeded(t *testing.T) {
 	got, err := val.ordinary()
 	require.NoError(t, err)
 	require.Equal(t, "direct-id", got)
+}
+
+func TestEvaluateIntegerLimits(t *testing.T) {
+	ubtest.Run(t, "testdata/ub/integer-limits", func(_ string, src []byte) (string, []string) {
+		body := syntaxFactoryBody(t, string(src))
+		var values strings.Builder
+		var diags []string
+		for _, local := range body.Locals {
+			got, err := Eval(local.Value, &EvalContext{})
+			if err != nil {
+				diags = append(diags, local.Name.Name+" "+err.Error())
+				continue
+			}
+			fmt.Fprintf(&values, "%s %T %v\n", local.Name.Name, got, got)
+		}
+		return values.String(), diags
+	})
 }

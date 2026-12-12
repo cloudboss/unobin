@@ -197,7 +197,7 @@ func fnSum(collection any) (any, error) {
 	var total int64
 	for _, item := range list {
 		n := item.(int64)
-		if n > 0 && total > math.MaxInt64-n || n < 0 && total < math.MinInt64-n {
+		if addOverflows(total, n) {
 			return nil, errors.New("sum: integer overflow")
 		}
 		total += n

@@ -10,6 +10,7 @@ This changelog starts with v0.11.1. Earlier releases are listed in the [reposito
 
 ### Changed
 
+- Report integer overflow for addition, subtraction, multiplication, and negation, as for division and `@core.sum`.
 - Reuse the last apply checkpoint when it already contains the final state and there are no root outputs.
 - Plan independent instances of a repeated data source in parallel up to the worker limit. A named lock keeps the reads sequential.
 - Use Go 1.27.5 for the CLI, factory builds, and benchmarks.

@@ -136,7 +136,10 @@ func evaluatePrefix(expr *lang.Prefix, scope *EvalContext) (*evaluatedValue, err
 	case "-":
 		switch scalar := operand.scalar.(type) {
 		case int64:
-			result = -scalar
+			result, err = arithInt("-", 0, scalar)
+			if err != nil {
+				return nil, err
+			}
 		case float64:
 			result = -scalar
 		default:

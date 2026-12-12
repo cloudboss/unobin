@@ -130,24 +130,43 @@ func evalArith(op string, a, b any) (any, error) {
 	return arithFloat(op, af, bf)
 }
 
+func addOverflows(a, b int64) bool {
+	return b > 0 && a > math.MaxInt64-b || b < 0 && a < math.MinInt64-b
+}
+
 func arithInt(op string, a, b int64) (any, error) {
 	switch op {
 	case "+":
+		if addOverflows(a, b) {
+			break
+		}
 		return a + b, nil
 	case "-":
+		if b > 0 && a < math.MinInt64+b || b < 0 && a > math.MaxInt64+b {
+			break
+		}
 		return a - b, nil
 	case "*":
-		return a * b, nil
+		if a == math.MinInt64 && b == -1 {
+			break
+		}
+		product := a * b
+		if b != 0 && product/b != a {
+			break
+		}
+		return product, nil
 	case "/":
 		if b == 0 {
 			return nil, fmt.Errorf("eval: division by zero")
 		}
 		if a == math.MinInt64 && b == -1 {
-			return nil, fmt.Errorf("eval: integer overflow")
+			break
 		}
 		return a / b, nil
+	default:
+		return nil, fmt.Errorf("eval: unknown arithmetic operator %q", op)
 	}
-	return nil, fmt.Errorf("eval: unknown arithmetic operator %q", op)
+	return nil, errors.New("eval: integer overflow")
 }
 
 func arithFloat(op string, a, b float64) (any, error) {

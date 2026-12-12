@@ -1,0 +1,15 @@
+locals: {
+  add-positive: 9223372036854775807 + 1
+  add-negative: -9223372036854775808 + -1
+  subtract-positive: 9223372036854775807 - -1
+  subtract-negative: -9223372036854775808 - 1
+  subtract-min: 0 - -9223372036854775808
+  multiply-positive: 9223372036854775807 * 2
+  multiply-negative: -9223372036854775808 * 2
+  multiply-mixed: 9223372036854775807 * -2
+  multiply-negatives: -3037000500 * -3037000500
+  multiply-min: -9223372036854775808 * -1
+  multiply-reversed: -1 * -9223372036854775808
+  divide: -9223372036854775808 / -1
+  negate: -(-9223372036854775808)
+}

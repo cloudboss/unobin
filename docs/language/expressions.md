@@ -92,6 +92,11 @@ input.tls?.cert ?? 'self-signed'
 
 Infix operators must have even spacing. Write `a - b` or `a + b`, not `a -b` or `a+ b`. Due to kebab-casing in identifiers, `a-b` would be evaluated as an identifier, not subtraction.
 
+Integer arithmetic uses signed 64-bit values. Addition, subtraction, multiplication,
+division, and negation fail if the result is outside that range. For example,
+`9223372036854775807 + 1` reports integer overflow. When either operand is a
+float, the calculation uses floating-point arithmetic.
+
 ## Function calls
 
 Functions are qualified by their import alias. Builtins use the `@core` namespace:
