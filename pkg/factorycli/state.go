@@ -169,21 +169,29 @@ func gcStateMetadataContext(
 	if err != nil {
 		return nil, err
 	}
-	if revs == nil {
-		revs = []string{}
-	}
 	current, err := currentStateRevision(metadata.Store)
 	if err != nil {
 		return nil, err
 	}
 
+	if current == nil && len(revs) > 0 {
+		return nil, errors.New("cannot delete snapshots without a current revision")
+	}
 	keepSet := map[string]bool{}
 	if current != nil {
+		if *current == "" || !slices.Contains(revs, *current) {
+			return nil, fmt.Errorf("current revision %q is missing from the snapshot list", *current)
+		}
 		keepSet[*current] = true
 	}
-	cutoff := max(len(revs)-keep, 0)
-	for _, r := range revs[cutoff:] {
-		keepSet[r] = true
+	for _, rev := range slices.Backward(revs) {
+		if keep <= 0 {
+			break
+		}
+		if !keepSet[rev] {
+			keepSet[rev] = true
+			keep--
+		}
 	}
 
 	var deleted int

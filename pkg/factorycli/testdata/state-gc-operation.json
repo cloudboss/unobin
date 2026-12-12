@@ -120,6 +120,86 @@
       ],
       "deletes": [],
       "unlock-calls": 1
+    },
+    {
+      "name": "missing current",
+      "result": null,
+      "error": "cannot delete snapshots without a current revision",
+      "diagnostics": [
+        {
+          "code": "unobin.error",
+          "severity": "error",
+          "message": "cannot delete snapshots without a current revision"
+        }
+      ],
+      "deletes": [],
+      "unlock-calls": 1
+    },
+    {
+      "name": "dangling current",
+      "result": null,
+      "error": "current revision \"gone\" is missing from the snapshot list",
+      "diagnostics": [
+        {
+          "code": "unobin.error",
+          "severity": "error",
+          "message": "current revision \"gone\" is missing from the snapshot list"
+        }
+      ],
+      "deletes": [],
+      "unlock-calls": 1
+    },
+    {
+      "name": "current and history",
+      "result": {
+        "kind": "state-gc-result",
+        "format-version": 1,
+        "factory": {
+          "name": "appdeploy",
+          "version": "",
+          "content-revision": "",
+          "library-path": null
+        },
+        "stack": "dev",
+        "ok": true,
+        "deleted": 1,
+        "kept": 2,
+        "current": "rev-3",
+        "failed-revision": null,
+        "diagnostics": []
+      },
+      "error": "",
+      "diagnostics": [],
+      "deletes": [
+        "rev-1"
+      ],
+      "unlock-calls": 1
+    },
+    {
+      "name": "older current",
+      "result": {
+        "kind": "state-gc-result",
+        "format-version": 1,
+        "factory": {
+          "name": "appdeploy",
+          "version": "",
+          "content-revision": "",
+          "library-path": null
+        },
+        "stack": "dev",
+        "ok": true,
+        "deleted": 1,
+        "kept": 2,
+        "current": "rev-1",
+        "failed-revision": null,
+        "diagnostics": []
+      },
+      "error": "",
+      "diagnostics": [],
+      "deletes": [
+        "rev-2"
+      ],
+      "unlock-calls": 1
     }
   ]
 }

@@ -36,6 +36,7 @@ func TestStateGCOperationGolden(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
 		revisions  []string
+		keep       int
 		current    string
 		currentErr error
 		deleteErr  map[string]error
@@ -55,12 +56,22 @@ func TestStateGCOperationGolden(t *testing.T) {
 			current: "rev-2", unlockErr: errors.New("unlock failed"),
 		},
 		{name: "unlock without deletion", unlockErr: errors.New("unlock failed")},
+		{name: "missing current", revisions: []string{"rev-1"}},
+		{name: "dangling current", revisions: []string{"rev-1"}, current: "gone"},
+		{
+			name: "current and history", revisions: []string{"rev-1", "rev-2", "rev-3"},
+			current: "rev-3", keep: 1,
+		},
+		{
+			name: "older current", revisions: []string{"rev-1", "rev-2", "rev-3"},
+			current: "rev-1", keep: 1,
+		},
 	} {
 		store := &stateGCBackend{
 			revisions: tc.revisions, current: tc.current, currentErr: tc.currentErr,
 			deleteErr: tc.deleteErr, deletes: []string{}, lock: &stateGCLock{err: tc.unlockErr},
 		}
-		mutation, err := gcStateMetadata(stateMetadata{Store: store, Stack: "dev"}, 0)
+		mutation, err := gcStateMetadata(stateMetadata{Store: store, Stack: "dev"}, tc.keep)
 		var document *stateGCResult
 		if mutation != nil {
 			value := buildStateGCResult(
