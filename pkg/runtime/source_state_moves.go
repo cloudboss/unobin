@@ -186,7 +186,7 @@ func (e *Executor) compositeEntryMovePrefixes(
 		if !entryMoveHasAddressPrefix(n.Address, toTemplate) || n.Address == toTemplate {
 			continue
 		}
-		toNode, err := entryMoveTargetNode(e.DAG, spec.To)
+		toNode, err := EntryMoveTargetNode(e.DAG, spec.To)
 		if err != nil {
 			return nil, err
 		}

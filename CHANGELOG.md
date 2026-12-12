@@ -18,6 +18,7 @@ This changelog starts with v0.11.1. Earlier releases are listed in the [reposito
 
 ### Fixed
 
+- Check iteration keys at every state move destination and preserve composite arguments when a moved lookup fails.
 - Apply saved inputs and reject duplicate steps or missing managed resources before writing state.
 - Keep the current snapshot in addition to the requested history and stop cleanup if the current revision is missing.
 - Preserve sensitive output names during refresh and reject changes to resource identity during refresh and reconciliation.

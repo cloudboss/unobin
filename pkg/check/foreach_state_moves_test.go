@@ -1,6 +1,9 @@
 package check
 
 import (
+	"fmt"
+	"os"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -67,4 +70,22 @@ func TestCollapseStateMoveCheckAndDestinationExists(t *testing.T) {
 	assert.True(t, stateMoveDestinationExists(dag, c))
 	assert.False(t, stateMoveDestinationExists(dag, a))
 	assert.False(t, stateMoveDestinationExists(nil, c))
+
+	child := "resource.c/resource.item"
+	dag.Nodes[child] = &runtime.Node{
+		Address: child, Kind: runtime.NodeResource, Composite: "resource.c",
+		ForEach: &lang.ArrayLit{},
+	}
+	var got strings.Builder
+	for _, target := range []string{
+		"resource.c['blue']", child, child + "['']", child + `['a\']b']`,
+		"resource.c['blue']/resource.item['x']",
+	} {
+		ref, err := stateref.Parse(target)
+		require.NoError(t, err)
+		fmt.Fprintln(&got, target, stateMoveDestinationExists(dag, ref))
+	}
+	want, err := os.ReadFile("testdata/move-targets.txt")
+	require.NoError(t, err)
+	require.Equal(t, string(want), got.String())
 }

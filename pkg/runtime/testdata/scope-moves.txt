@@ -1,0 +1,1 @@
+[{data-source.app/resource.child data-source.moved/resource.child} {data-source.app data-source.moved}]

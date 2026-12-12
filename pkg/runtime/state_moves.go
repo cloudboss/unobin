@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/cloudboss/unobin/pkg/sdk/state"
+	"github.com/cloudboss/unobin/pkg/stateref"
 )
 
 type EntryMoveSpec struct {
@@ -59,7 +60,7 @@ func ApplyEntryMoves(
 	}
 	targetNodes := make(map[string]*Node, len(moves))
 	for i := range moves {
-		n, err := entryMoveTargetNode(dag, moves[i].To)
+		n, err := EntryMoveTargetNode(dag, moves[i].To)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -128,7 +129,7 @@ func ApplyEntryMoves(
 		if !move.Prefix || snap.FindScope(move.From.Address) == nil {
 			continue
 		}
-		if hasMovedEntryUnderPrefix(originals, move.From.Address) {
+		if exactMoves[move.From.Address] != "" {
 			continue
 		}
 		results = append(results, EntryMoveResult{From: move.From, To: move.To})
@@ -176,15 +177,6 @@ func checkScopeMoveConflicts(snap *state.Snapshot, scopeChanges map[int]string) 
 		targets[to] = true
 	}
 	return nil
-}
-
-func hasMovedEntryUnderPrefix(originals map[int]EntryRef, prefix string) bool {
-	for _, orig := range originals {
-		if entryMoveHasAddressPrefix(orig.Address, prefix) {
-			return true
-		}
-	}
-	return false
 }
 
 func ensureMovedEntryScopes(out *state.Snapshot, dag *DAG, changes map[int]EntryRef) {
@@ -503,7 +495,7 @@ func validateEntryMoveTargets(
 	changes map[int]EntryRef,
 ) error {
 	for idx, to := range changes {
-		n, err := entryMoveTargetNode(dag, to)
+		n, err := EntryMoveTargetNode(dag, to)
 		if err != nil {
 			return err
 		}
@@ -514,19 +506,26 @@ func validateEntryMoveTargets(
 	return nil
 }
 
-func entryMoveTargetNode(dag *DAG, ref EntryRef) (*Node, error) {
-	if dag == nil {
+func EntryMoveTargetNode(dag *DAG, ref EntryRef) (*Node, error) {
+	parsed, err := stateref.ParseStateRef(ref.Address)
+	if err != nil || dag == nil {
 		return nil, fmt.Errorf("state move %s: destination is not in this factory", ref.String())
 	}
-	n := dag.Nodes[declarationAddress(ref.Address)]
-	if n == nil || !entryMoveNodeMatchesRef(n, ref) {
-		return nil, fmt.Errorf("state move %s: destination is not in this factory", ref.String())
+	var address string
+	var node *Node
+	for _, segment := range parsed.Segments {
+		keyed := segment.Key != nil
+		segment.Key = nil
+		if address != "" {
+			address += "/"
+		}
+		address += segment.String()
+		node = dag.Nodes[address]
+		if node == nil || (node.ForEach != nil) != keyed {
+			return nil, fmt.Errorf("state move %s: destination is not in this factory", ref.String())
+		}
 	}
-	return n, nil
-}
-
-func entryMoveNodeMatchesRef(n *Node, ref EntryRef) bool {
-	return n != nil && declarationAddress(ref.Address) == n.Address
+	return node, nil
 }
 
 func validateEntryMoveTarget(ent *state.Entry, n *Node) error {
@@ -576,7 +575,7 @@ func migrateMovedEntry(
 	if ent.Composite || ent.Category != string(NodeResource) {
 		return nil
 	}
-	n, err := entryMoveTargetNode(dag, to)
+	n, err := EntryMoveTargetNode(dag, to)
 	if err != nil {
 		return err
 	}

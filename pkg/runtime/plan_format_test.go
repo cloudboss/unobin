@@ -133,7 +133,13 @@ func TestApplyEntryMovesRewritesScopeCatalog(t *testing.T) {
 		To:   EntryRef{Address: "data-source.new"},
 	}}, EntryMoveStrict)
 	require.NoError(t, err)
-	require.Len(t, results, 1)
+	require.Equal(t, []EntryMoveResult{
+		{
+			From: EntryRef{Address: "data-source.old/resource.vm"},
+			To:   EntryRef{Address: "data-source.new/resource.vm"},
+		},
+		{From: EntryRef{Address: "data-source.old"}, To: EntryRef{Address: "data-source.new"}},
+	}, results)
 	require.NotNil(t, moved.Find("data-source.new/resource.vm"))
 	sc := moved.FindScope("data-source.new")
 	require.NotNil(t, sc)

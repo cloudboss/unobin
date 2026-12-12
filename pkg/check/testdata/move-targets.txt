@@ -1,0 +1,5 @@
+resource.c['blue'] false
+resource.c/resource.item false
+resource.c/resource.item[''] true
+resource.c/resource.item['a\']b'] true
+resource.c['blue']/resource.item['x'] false

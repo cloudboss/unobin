@@ -97,21 +97,6 @@ func collapseStateMoveCheck(
 }
 
 func stateMoveDestinationExists(dag *runtime.DAG, ref stateref.EntryRef) bool {
-	if dag == nil {
-		return false
-	}
-	n := dag.Nodes[stateMoveTemplateAddress(ref.Address)]
-	if n == nil {
-		return false
-	}
-	_, ok := runtime.EntryRefFromNode(n)
-	return ok
-}
-
-func stateMoveTemplateAddress(addr string) string {
-	decl, err := stateref.DeclarationAddress(addr)
-	if err != nil {
-		return addr
-	}
-	return decl
+	_, err := runtime.EntryMoveTargetNode(dag, ref)
+	return err == nil
 }

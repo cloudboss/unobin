@@ -210,7 +210,7 @@ func stateMutationGoldenCase(
 	t.Helper()
 	current, currentErr := store.CurrentRev()
 	require.NoError(t, currentErr)
-	snapshot, currentErr := store.Current()
+	snapshot, currentErr := store.Backend.Current()
 	require.NoError(t, currentErr)
 	entries := make([]string, 0, len(snapshot.Entries))
 	for _, entry := range snapshot.Entries {
@@ -259,6 +259,10 @@ type stateMutationBackend struct {
 	commitBeforeSetError bool
 	unlockErr            error
 	unlockCalls          int
+}
+
+func (b *stateMutationBackend) Current() (*state.Snapshot, error) {
+	return nil, errors.New("unexpected second current snapshot lookup")
 }
 
 func (b *stateMutationBackend) SetCurrent(revision string) error {

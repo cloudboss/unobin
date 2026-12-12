@@ -36,11 +36,6 @@ func TestCheckLocalCycleGraphDoesNotTaintNonCyclicLocals(t *testing.T) {
 	assert.Equal(t, []string{`local "a" is part of a cycle`}, rc2.errs.Messages())
 }
 
-func TestStateMoveTemplateAddressHandlesBracketQuoteInKey(t *testing.T) {
-	got := stateMoveTemplateAddress(`resource.bucket['a\']b']/resource.item['k']`)
-	assert.Equal(t, "resource.bucket/resource.item", got)
-}
-
 func TestTypeFromLangInputResolvesNestedLibraryConfig(t *testing.T) {
 	schema := runtime.LibraryConfigSchema{
 		Path:     "example.com/aws",

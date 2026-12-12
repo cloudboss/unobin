@@ -27,16 +27,19 @@ func (l *lockOrderLock) Unlock() error {
 	return nil
 }
 
-func (s *lockOrderStore) Stack() string                      { return "dev" }
-func (s *lockOrderStore) Current() (*state.Snapshot, error)  { return nil, state.ErrNoCurrent }
-func (s *lockOrderStore) Get(string) (*state.Snapshot, error) { return nil, state.ErrNoCurrent }
+func (s *lockOrderStore) Stack() string                     { return "dev" }
+func (s *lockOrderStore) Current() (*state.Snapshot, error) { return nil, state.ErrNoCurrent }
+func (s *lockOrderStore) Get(rev string) (*state.Snapshot, error) {
+	s.events = append(s.events, "get "+rev)
+	return &state.Snapshot{}, nil
+}
 func (s *lockOrderStore) Write(*state.Snapshot) (string, error) {
 	return "", errors.New("unused")
 }
-func (s *lockOrderStore) SetCurrent(string) error         { return nil }
-func (s *lockOrderStore) List() ([]string, error)         { return nil, nil }
-func (s *lockOrderStore) Delete(string) error             { return nil }
-func (s *lockOrderStore) ForceUnlock() error              { return nil }
+func (s *lockOrderStore) SetCurrent(string) error { return nil }
+func (s *lockOrderStore) List() ([]string, error) { return nil, nil }
+func (s *lockOrderStore) Delete(string) error     { return nil }
+func (s *lockOrderStore) ForceUnlock() error      { return nil }
 func (s *lockOrderStore) Lock(context.Context) (state.Lock, error) {
 	s.events = append(s.events, "lock")
 	return &lockOrderLock{store: s}, nil
@@ -56,7 +59,7 @@ func TestRunLockedStateMutationChecksRevisionBeforeUnlock(t *testing.T) {
 	recovered, err := runLockedStateMutation(
 		context.Background(),
 		store,
-		func() (*string, error) {
+		func(*state.Snapshot) (*string, error) {
 			store.rev = "rev-2"
 			return nil, errors.New("ambiguous write failure")
 		},
@@ -68,6 +71,7 @@ func TestRunLockedStateMutationChecksRevisionBeforeUnlock(t *testing.T) {
 	assert.Equal(t, []string{
 		"lock",
 		"current-while-locked",
+		"get rev-1",
 		"current-while-locked",
 		"unlock",
 	}, store.events)

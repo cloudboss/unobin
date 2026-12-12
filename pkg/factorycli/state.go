@@ -342,7 +342,7 @@ func moveStateMetadata(
 func runLockedStateMutation[T any](
 	ctx context.Context,
 	store state.Backend,
-	run func() (*T, error),
+	run func(*state.Snapshot) (*T, error),
 	recoverResult func(rev string) *T,
 ) (result *T, err error) {
 	release, err := runtime.AcquireStateLock(ctx, store)
@@ -364,7 +364,14 @@ func runLockedStateMutation[T any](
 		}
 		err = release(err)
 	}()
-	return run()
+	if startingRevision == nil {
+		return nil, state.ErrNoCurrent
+	}
+	snap, err := store.Get(*startingRevision)
+	if err != nil {
+		return nil, err
+	}
+	return run(snap)
 }
 
 func moveStateMetadataContext(
@@ -376,11 +383,7 @@ func moveStateMetadataContext(
 	to runtime.EntryRef,
 ) (*stateMoveMutation, error) {
 	movedCount := 0
-	return runLockedStateMutation(ctx, metadata.Store, func() (*stateMoveMutation, error) {
-		snap, err := metadata.Store.Current()
-		if err != nil {
-			return nil, err
-		}
+	run := func(snap *state.Snapshot) (*stateMoveMutation, error) {
 		next, moved, err := runtime.ApplyEntryMoves(
 			snap,
 			dag,
@@ -404,7 +407,8 @@ func moveStateMetadataContext(
 			Stack: metadata.Stack, From: from.String(), To: to.String(),
 			Moved: len(moved), StateRev: rev,
 		}, nil
-	}, func(rev string) *stateMoveMutation {
+	}
+	return runLockedStateMutation(ctx, metadata.Store, run, func(rev string) *stateMoveMutation {
 		return &stateMoveMutation{
 			Stack: metadata.Stack, From: from.String(), To: to.String(),
 			Moved: movedCount, StateRev: rev,
@@ -509,11 +513,7 @@ func removeStateMetadataContext(
 	metadata stateMetadata,
 	ref runtime.EntryRef,
 ) (*stateRemoveMutation, error) {
-	return runLockedStateMutation(ctx, metadata.Store, func() (*stateRemoveMutation, error) {
-		snap, err := metadata.Store.Current()
-		if err != nil {
-			return nil, err
-		}
+	run := func(snap *state.Snapshot) (*stateRemoveMutation, error) {
 		if err := removeSnapshotTarget(snap, ref); err != nil {
 			return nil, err
 		}
@@ -532,7 +532,8 @@ func removeStateMetadataContext(
 		return &stateRemoveMutation{
 			Stack: metadata.Stack, Address: ref.String(), StateRev: rev,
 		}, nil
-	}, func(rev string) *stateRemoveMutation {
+	}
+	return runLockedStateMutation(ctx, metadata.Store, run, func(rev string) *stateRemoveMutation {
 		return &stateRemoveMutation{
 			Stack: metadata.Stack, Address: ref.String(), StateRev: rev,
 		}

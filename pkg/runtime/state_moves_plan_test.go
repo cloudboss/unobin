@@ -3,6 +3,8 @@ package runtime
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os"
 	"strings"
 	"testing"
 
@@ -12,6 +14,48 @@ import (
 	"github.com/cloudboss/unobin/internal/ubtest"
 	"github.com/cloudboss/unobin/pkg/sdk/state"
 )
+
+func TestScopeOnlyMovePreservesArgumentsOnApplyError(t *testing.T) {
+	h := &npHarness{}
+	libs := newNPLibraries(h, "1.2")
+	attachNPComposite(t, libs, "local", "lifecycle-local-auth-body")
+	store := newStateStore(t)
+	initExec := buildNPExecutor(t, "lifecycle-local-auth", libs, store, nil, "data-source.app")
+	mustPlanAndApply(t, initExec)
+	before, err := store.Current()
+	require.NoError(t, err)
+	require.Nil(t, before.Find("data-source.app"))
+	require.NotNil(t, before.FindScope("data-source.app"))
+	moved := buildNPExecutor(t, "lifecycle-local-auth-moved", libs, store, nil, "data-source.moved")
+	plan, err := moved.Plan(t.Context())
+	require.NoError(t, err)
+	b, err := EncodePlan(plan)
+	require.NoError(t, err)
+	pf, err := DecodePlan(b)
+	require.NoError(t, err)
+	h.mu.Lock()
+	h.lookupFail = errors.New("auth service unavailable")
+	h.mu.Unlock()
+	_, err = moved.ApplyPlan(t.Context(), pf)
+	require.ErrorContains(t, err, "auth service unavailable")
+	after, err := store.Current()
+	require.NoError(t, err)
+	require.NotNil(t, after.Find("data-source.moved/resource.child"))
+	require.NotNil(t, after.FindScope("data-source.moved"))
+	h.mu.Lock()
+	h.lookupFail = nil
+	h.mu.Unlock()
+	destroy := buildNPExecutor(t, "lifecycle-empty", libs, store, nil)
+	destroy.Destroy = true
+	_, err = destroy.Plan(t.Context())
+	require.NoError(t, err, "destroy after the move and removal from source")
+	require.Equal(t, before.FindScope("data-source.app").Arguments,
+		after.FindScope("data-source.moved").Arguments)
+	want, err := os.ReadFile("testdata/scope-moves.txt")
+	require.NoError(t, err)
+	require.Equal(t, string(want), fmt.Sprintln(pf.StateMoves))
+	require.Nil(t, after.FindScope("data-source.app"))
+}
 
 func stateMoveFixture(t testing.TB, name string) string {
 	t.Helper()
