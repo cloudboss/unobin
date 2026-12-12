@@ -26,7 +26,8 @@ This changelog starts with v0.11.1. Earlier releases are listed in the [reposito
 - Accept explicit null values for required `cfg.Null` configuration fields.
 - Respect lookup timeouts and compare saved observations exactly, including empty results and large integer IDs.
 - Plan and apply the same iteration keys, including empty maps and empty string keys. Rerun paired actions only for changed instances.
-- Reduce allocations for sibling asset directories, repeated resources and steps that share a lock.
+- Reduce execution time and total bytes allocated for sibling asset directories, repeated resources, and steps that share a lock.
+  In the [collection benchmarks](benchmarks/results/collection-scaling/20261212T034552Z-collection-scaling/comparison.txt), archiving 1,024 sibling directories on one CPU uses 96% fewer bytes and makes 1.3% more allocations.
 - Check iteration keys at every state move destination and preserve composite arguments when a moved lookup fails.
 - Apply saved inputs and reject duplicate steps or missing managed resources before writing state.
 - Keep the current snapshot in addition to the requested history and stop cleanup if the current revision is missing.
