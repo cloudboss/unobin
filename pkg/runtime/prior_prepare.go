@@ -637,7 +637,7 @@ func (e *Executor) preparePriorDataInstance(
 	if !ok {
 		return fmt.Errorf("%s: library %q is not imported", instAddr, node.Alias)
 	}
-	if err := prepareDesiredInputsForLibrary(node, lib, inputs, nil); err != nil {
+	if err := priorRS.prepareDesiredInputsForLibrary(node, lib, inputs, nil); err != nil {
 		return diagnostic.Context(instAddr, err)
 	}
 	dt, ok := lib.DataSources[node.Export()]

@@ -2,6 +2,8 @@ package runtime
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -11,6 +13,42 @@ import (
 	"github.com/cloudboss/unobin/pkg/sdk/state"
 	"github.com/cloudboss/unobin/pkg/state/local"
 )
+
+func TestDefaultLiteralReuse(t *testing.T) {
+	ubtest.Run(t, "testdata/ub/default-literals", func(name string, src []byte) (string, []string) {
+		file, err := lang.ParseSource(name+".ub", src)
+		require.NoError(t, err)
+		literal, err := lang.FormatExpr(file.Body.Fields[0].Value)
+		require.NoError(t, err)
+		specs := []lang.DefaultSpec{{Field: "input.options", Value: literal}}
+		var got strings.Builder
+		var first lang.Expr
+		for _, prefix := range []string{"", "next "} {
+			var cache defaultLiterals
+			for _, key := range []string{"a", "b"} {
+				inputs := map[string]any{}
+				require.NoError(t, cache.overlayDefaults(inputs, specs, nil))
+				expr := cache.expressions[literal]
+				require.NotNil(t, expr)
+				if key == "a" {
+					if first != nil {
+						require.NotSame(t, first, expr)
+					}
+					first = expr
+				} else {
+					require.Same(t, first, expr)
+				}
+				value := inputs["options"].(map[string]any)
+				if prefix == "" && key == "a" {
+					value["child"].(map[string]any)["enabled"] = false
+					value["labels"].([]any)[0] = "changed"
+				}
+				fmt.Fprintln(&got, prefix+key, value)
+			}
+		}
+		return got.String(), nil
+	})
+}
 
 func TestOverlayDefaults(t *testing.T) {
 	value := func(field, value string) lang.DefaultSpec {
@@ -151,7 +189,8 @@ func TestOverlayDefaults(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := overlayDefaults(tt.inputs, tt.specs, tt.unresolved)
+			var cache defaultLiterals
+			err := cache.overlayDefaults(tt.inputs, tt.specs, tt.unresolved)
 			if tt.wantErr != "" {
 				require.Error(t, err)
 				require.Contains(t, err.Error(), tt.wantErr)

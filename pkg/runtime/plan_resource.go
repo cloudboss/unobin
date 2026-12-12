@@ -48,7 +48,7 @@ func (e *Executor) planOneResource(
 	if err != nil {
 		return nil, err
 	}
-	if err := e.prepareDesiredInputs(n, display, unresolved); err != nil {
+	if err := e.prepareDesiredInputs(rs, n, display, unresolved); err != nil {
 		return nil, err
 	}
 	var prior *state.Entry
@@ -105,7 +105,7 @@ func (e *Executor) planOneResource(
 		priorInputs = map[string]any{}
 	}
 	if !implementationChanged {
-		if err := e.applyInputDefaults(n, priorInputs, nil); err != nil {
+		if err := e.applyInputDefaults(rs, n, priorInputs, nil); err != nil {
 			return nil, err
 		}
 	}

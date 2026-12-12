@@ -4,9 +4,32 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+	"sync"
 
 	"github.com/cloudboss/unobin/pkg/lang"
 )
+
+type defaultLiterals struct {
+	mu          sync.Mutex
+	expressions map[string]lang.Expr
+}
+
+func (d *defaultLiterals) parse(src string) (lang.Expr, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if expr, ok := d.expressions[src]; ok {
+		return expr, nil
+	}
+	expr, err := lang.ParseExpr("default", []byte(src))
+	if err != nil {
+		return nil, err
+	}
+	if d.expressions == nil {
+		d.expressions = map[string]lang.Expr{}
+	}
+	d.expressions[src] = expr
+	return expr, nil
+}
 
 // LiteralConstraintInputs evaluates a node body without stack or upstream
 // values. Objects and lists retain their known parts, and omitted fields
@@ -32,7 +55,8 @@ func LiteralConstraintInputs(
 			}
 		}
 	}
-	return values, overlayDefaults(values, specs, nil)
+	var cache defaultLiterals
+	return values, cache.overlayDefaults(values, specs, nil)
 }
 
 // applyInputDefaults fills the node type's declared defaults into the
@@ -41,12 +65,12 @@ func LiteralConstraintInputs(
 // taking a default. A node without a library record or declared
 // defaults changes nothing.
 func (e *Executor) applyInputDefaults(
-	n *Node, inputs map[string]any, unresolved map[string][]string,
+	rs *runState, n *Node, inputs map[string]any, unresolved map[string][]string,
 ) error {
-	return applyInputDefaultsForLibrary(n, e.librariesFor(n)[n.Alias], inputs, unresolved)
+	return rs.applyInputDefaultsForLibrary(n, e.librariesFor(n)[n.Alias], inputs, unresolved)
 }
 
-func applyInputDefaultsForLibrary(
+func (rs *runState) applyInputDefaultsForLibrary(
 	n *Node, lib *Library, inputs map[string]any, unresolved map[string][]string,
 ) error {
 	if lib == nil {
@@ -59,7 +83,7 @@ func applyInputDefaultsForLibrary(
 	if err := rejectNullForNonPointerDefaults(n, lib, inputs, specs); err != nil {
 		return err
 	}
-	return overlayDefaults(inputs, specs, unresolved)
+	return rs.defaults.overlayDefaults(inputs, specs, unresolved)
 }
 
 func rejectNullForNonPointerDefaults(
@@ -206,7 +230,7 @@ func nullableDefaultFieldType(t reflect.Type) bool {
 // invented; an Optional marker fills nothing. The literal source in a
 // spec evaluates with an empty context, and one that does not reduce
 // reports an error naming the field.
-func overlayDefaults(
+func (d *defaultLiterals) overlayDefaults(
 	inputs map[string]any, specs []lang.DefaultSpec, unresolved map[string][]string,
 ) error {
 	for _, s := range specs {
@@ -237,7 +261,7 @@ func overlayDefaults(
 		if _, ok := target[leaf]; ok {
 			continue
 		}
-		val, err := evalDefaultLiteral(path, s.Value)
+		val, err := d.evalDefaultLiteral(path, s.Value)
 		if err != nil {
 			return err
 		}
@@ -247,8 +271,8 @@ func overlayDefaults(
 }
 
 // evalDefaultLiteral reduces a default's literal source to its value.
-func evalDefaultLiteral(field, src string) (any, error) {
-	expr, err := lang.ParseExpr("default", []byte(src))
+func (d *defaultLiterals) evalDefaultLiteral(field, src string) (any, error) {
+	expr, err := d.parse(src)
 	if err != nil {
 		return nil, fmt.Errorf("default for %q: %w", field, err)
 	}

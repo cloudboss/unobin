@@ -259,6 +259,7 @@ type runState struct {
 	priorConfigProjections map[string]*state.Projection
 	configErrors           map[string]error
 
+	defaults          defaultLiterals
 	constraintMu      sync.Mutex
 	parsedConstraints map[string][]lang.ConstraintEntry
 

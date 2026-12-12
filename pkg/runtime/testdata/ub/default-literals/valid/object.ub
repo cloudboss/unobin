@@ -1,0 +1,4 @@
+options: {
+  labels: ['one', 'two']
+  child: { enabled: true }
+}

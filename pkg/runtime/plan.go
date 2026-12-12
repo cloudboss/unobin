@@ -818,7 +818,7 @@ func (e *Executor) planOneAction(
 	if err != nil {
 		return nil, err
 	}
-	if err := e.prepareDesiredInputs(n, display, unresolved); err != nil {
+	if err := e.prepareDesiredInputs(rs, n, display, unresolved); err != nil {
 		return nil, err
 	}
 	inputs := withoutPending(display, unresolved)
@@ -935,7 +935,7 @@ func (e *Executor) planOneData(
 		return nil, err
 	}
 	if !nonpersistent {
-		if err := e.prepareDesiredInputs(n, inputs, unresolved); err != nil {
+		if err := e.prepareDesiredInputs(rs, n, inputs, unresolved); err != nil {
 			return nil, err
 		}
 	}
@@ -965,7 +965,7 @@ func (e *Executor) planOneData(
 			if err != nil {
 				return nil, err
 			}
-			if err := e.prepareDesiredInputs(n, step.constraintInputs, unresolved); err != nil {
+			if err := e.prepareDesiredInputs(rs, n, step.constraintInputs, unresolved); err != nil {
 				return nil, err
 			}
 		}
@@ -977,7 +977,7 @@ func (e *Executor) planOneData(
 		if err != nil {
 			return nil, err
 		}
-		if err := e.prepareDesiredInputs(n, liveInputs, nil); err != nil {
+		if err := e.prepareDesiredInputs(rs, n, liveInputs, nil); err != nil {
 			return nil, err
 		}
 	}
