@@ -1,0 +1,123 @@
+{
+  "work-package": "collection-scaling",
+  "description": "Directory archives, repeated resource values and shared scheduler locks",
+  "kind": "micro",
+  "fixtures": [
+    "pkg/runtime/collection_benchmark_test.go",
+    "pkg/runtime/apply_schedule_test.go",
+    "pkg/asset/collection_benchmark_test.go"
+  ],
+  "parameters": {
+    "sizes": "16,512,1024",
+    "scheduler-parallelism": "32",
+    "files-per-directory": "1"
+  },
+  "packages": [
+    "./pkg/runtime",
+    "./pkg/asset"
+  ],
+  "benchmark": "^Benchmark(SharedLock|RepeatedValues|SiblingDirectories)$",
+  "cases": [
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkSharedLock/16",
+      "units": [
+        "sec/op",
+        "B/op",
+        "allocs/op"
+      ]
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkSharedLock/512",
+      "units": [
+        "sec/op",
+        "B/op",
+        "allocs/op"
+      ]
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkSharedLock/1024",
+      "units": [
+        "sec/op",
+        "B/op",
+        "allocs/op"
+      ]
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkRepeatedValues/16",
+      "units": [
+        "sec/op",
+        "B/op",
+        "allocs/op"
+      ]
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkRepeatedValues/512",
+      "units": [
+        "sec/op",
+        "B/op",
+        "allocs/op"
+      ]
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/runtime",
+      "name": "BenchmarkRepeatedValues/1024",
+      "units": [
+        "sec/op",
+        "B/op",
+        "allocs/op"
+      ]
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/asset",
+      "name": "BenchmarkSiblingDirectories/16",
+      "units": [
+        "sec/op",
+        "B/op",
+        "allocs/op"
+      ]
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/asset",
+      "name": "BenchmarkSiblingDirectories/512",
+      "units": [
+        "sec/op",
+        "B/op",
+        "allocs/op"
+      ]
+    },
+    {
+      "package": "github.com/cloudboss/unobin/pkg/asset",
+      "name": "BenchmarkSiblingDirectories/1024",
+      "units": [
+        "sec/op",
+        "B/op",
+        "allocs/op"
+      ]
+    }
+  ],
+  "samples": 10,
+  "benchtime": "2s",
+  "cpus": [
+    1,
+    4
+  ],
+  "setup": "Create names, inputs and independent output steps outside timing. Time a new scope, scheduler or asset collection per iteration. Check every resource value and the complete captured inventory after timing. Use the scheduler test driver with one shared lock.",
+  "cache-policy": "Warm Go build cache and one warmup iteration. Use default GC and no external services.",
+  "primary-unit": "B/op",
+  "primary-direction": "lower",
+  "tests": [
+    [
+      "go",
+      "test",
+      "-count=1",
+      "./pkg/runtime",
+      "./pkg/asset",
+      "./internal/ubtest"
+    ]
+  ]
+}
