@@ -50,7 +50,11 @@ func TestOutputResultsFormatGolden(t *testing.T) {
 }
 
 func TestOutputMasksRemovedSensitiveSnapshotOutput(t *testing.T) {
+	want, err := os.ReadFile("testdata/masked-output.stdout")
+	require.NoError(t, err)
 	info, cfgPath := setupCommandWorkspace(t)
+	_, _, err = runFactoryCommand(info, "pin", "-c", cfgPath)
+	require.NoError(t, err)
 	snap := sdkstate.NewSnapshot(
 		sdkstate.FactoryInfo{Name: info.FactoryName, Version: "v1", ContentRevision: "rev1"},
 		"dev",
@@ -70,5 +74,11 @@ func TestOutputMasksRemovedSensitiveSnapshotOutput(t *testing.T) {
 
 	out, _, err = runFactoryCommand(info, "output", "-c", cfgPath, "removed-secret")
 	require.NoError(t, err)
-	require.Equal(t, "<sensitive>\n", out)
+	require.Equal(t, string(want), out)
+
+	_, _, err = runFactoryCommand(info, "refresh", "-c", cfgPath)
+	require.NoError(t, err)
+	out, _, err = runFactoryCommand(info, "output", "-c", cfgPath, "removed-secret")
+	require.NoError(t, err)
+	require.Equal(t, string(want), out)
 }

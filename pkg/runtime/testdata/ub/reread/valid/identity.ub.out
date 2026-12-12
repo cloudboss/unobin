@@ -1,0 +1,3 @@
+reconciled map[generation:1 id:object-1]
+refresh resource.one: stable ID changed from "object-1" to "object-2"
+recorded map[generation:1 id:object-1]

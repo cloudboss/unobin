@@ -18,6 +18,7 @@ This changelog starts with v0.11.1. Earlier releases are listed in the [reposito
 
 ### Fixed
 
+- Preserve sensitive output names during refresh and reject changes to resource identity during refresh and reconciliation.
 - Refresh expired Tree-sitter download redirects after HTTP 618 failures in CI.
 - Wait for complete browser capture files before checking compiled UI test results.
 - Save library configuration defaults in plans and state so later plans compare against the values resources received.

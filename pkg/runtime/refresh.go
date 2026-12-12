@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"sync"
 
 	"github.com/cloudboss/unobin/pkg/diagnostic"
@@ -121,10 +122,8 @@ func (e *Executor) Refresh(ctx context.Context) (result *RefreshResult, err erro
 	if err := e.applyRefreshPersistenceTransitions(rs, priorRS); err != nil {
 		return nil, err
 	}
-	if rs.prior.Outputs != nil {
-		rs.next.Outputs = make(map[string]any, len(rs.prior.Outputs))
-		maps.Copy(rs.next.Outputs, rs.prior.Outputs)
-	}
+	rs.next.Outputs = maps.Clone(rs.prior.Outputs)
+	rs.next.SensitiveOutputs = slices.Clone(rs.prior.SensitiveOutputs)
 
 	rev, err := e.persist(rs)
 	if err != nil {
@@ -173,6 +172,11 @@ func (e *Executor) refreshLeaf(
 		return nil, true, nil
 	}
 	if err != nil {
+		return nil, false, err
+	}
+	if _, err := e.stableIDForObservation(
+		rt, migrated.Inputs, migrated.Outputs, observed,
+	); err != nil {
 		return nil, false, err
 	}
 	return &state.Entry{

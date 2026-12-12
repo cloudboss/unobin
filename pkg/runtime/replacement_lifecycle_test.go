@@ -2,12 +2,15 @@ package runtime
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"testing"
 
-	"github.com/cloudboss/unobin/pkg/sdk/state"
 	"github.com/stretchr/testify/require"
+
+	"github.com/cloudboss/unobin/internal/ubtest"
+	"github.com/cloudboss/unobin/pkg/sdk/state"
 )
 
 type stableDriftResource struct {
@@ -169,4 +172,24 @@ func TestChangedStableIDStopsPlanning(t *testing.T) {
 	_, err := stableDriftExecutor(t, capture, store).Plan(context.Background())
 	require.ErrorContains(t, err, `stable ID changed from "object-1" to "object-2"`)
 	require.Equal(t, int64(0), atomic.LoadInt64(&capture.deletes))
+}
+
+func TestStableIDOnReread(t *testing.T) {
+	ubtest.Run(t, "testdata/ub/reread", func(_ string, src []byte) (string, []string) {
+		c := &stableDriftCapture{}
+		libs := stableDriftModules(c)
+		libs["core"].Actions = testModules()["core"].Actions
+		store := newStateStore(t)
+		info := state.FactoryInfo{Name: "test", Version: "v0", ContentRevision: "c0"}
+		exec := planTestExecutor(t, string(src), libs, store, info)
+		c.setObserved(&stableDriftOutput{ID: "object-2", Generation: 2})
+		applyOnce(t, exec)
+		snap, err := store.Current()
+		require.NoError(t, err)
+		_, refreshErr := exec.Refresh(t.Context())
+		after, err := store.Current()
+		require.NoError(t, err)
+		return fmt.Sprintf("reconciled %v\nrefresh %v\nrecorded %v\n",
+			snap.Find("resource.one").Outputs, refreshErr, after.Find("resource.one").Outputs), nil
+	})
 }

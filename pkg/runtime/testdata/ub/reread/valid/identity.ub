@@ -1,0 +1,2 @@
+resources: { one: core.inc { name: 'new', size: 1 } }
+actions: { notify: core.echo { echo: resource.one.id } }
