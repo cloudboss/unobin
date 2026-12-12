@@ -3,6 +3,7 @@ package lsp
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,6 +16,56 @@ import (
 	"github.com/cloudboss/unobin/pkg/lsp/protocol"
 	"github.com/cloudboss/unobin/pkg/resolve"
 )
+
+func TestCompositeDefinitionsReuseUnchangedFiles(t *testing.T) {
+	root, path, text, library := definitionProject(t)
+	dir := filepath.Dir(library)
+	sibling := ubtest.ReadValidFixture(t, "testdata/ub/definition", "cached-package-library")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "sibling.ub"), []byte(sibling), 0o644))
+	session := NewSession("dev")
+	session.projects = NewProjectCache(root)
+	uri := PathToFileURI(library)
+	openText := ubtest.ReadFixture(t, library)
+	web := ubtest.ReadValidFixture(t, "testdata/ub/definition", "web")
+	invalid := readDiagnosticFixture(t, "invalid/parse-error")
+	position := positionInText(text, "bundle.web", "web")
+	var got strings.Builder
+	var last []parsedCompositeFile
+	record := func(event string) {
+		t.Helper()
+		locations, rpcErr := DefinitionForText(path, text, position, session.projects)
+		require.Nil(t, rpcErr)
+		fmt.Fprintln(&got, event, "targets", len(locations))
+		if len(locations) != 0 {
+			require.Equal(t, uri, locations[0].URI)
+		}
+		files, err := session.projects.compositeFiles(dir)
+		require.NoError(t, err)
+		for _, file := range files {
+			reused := false
+			for _, previous := range last {
+				if previous.file == file.file {
+					reused = true
+				}
+			}
+			fmt.Fprintln(&got, filepath.Base(file.path), len(file.file.Library.Exports), reused)
+		}
+		last = files
+	}
+	record("disk")
+	require.Nil(t, openDocument(t, session, uri, 1, openText))
+	record("open")
+	record("repeat")
+	require.Nil(t, changeDocument(t, session, uri, 2, web))
+	record("edit")
+	require.Nil(t, changeDocument(t, session, uri, 3, invalid))
+	record("invalid")
+	require.Nil(t, closeDocument(t, session, uri))
+	record("close")
+	require.Nil(t, openDocument(t, session, uri, 1, web))
+	record("reopen")
+	require.Equal(t, ubtest.ReadFixture(t, "testdata/composite-files.txt"), got.String())
+}
 
 func TestDefinitionInputName(t *testing.T) {
 	root, factoryPath, factorySource, _ := definitionProject(t)

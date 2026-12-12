@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/cloudboss/unobin/internal/ubtest"
 	"github.com/cloudboss/unobin/pkg/lsp/protocol"
 )
 
@@ -78,6 +79,39 @@ func TestHoverAssetMetadataCacheInvalidation(t *testing.T) {
 	require.Nil(t, rpcErr)
 	require.NotNil(t, after)
 	require.NotEqual(t, before.Contents.Value, after.Contents.Value)
+}
+
+func TestAssetHoverReadsTheFileAgainAfterClose(t *testing.T) {
+	root, path, source := assetEditorProject(t, "factory")
+	session, _ := newDiagnosticSession(t)
+	uri := PathToFileURI(path)
+	pos := positionInText(source, "asset.file", "file")
+	_, other, otherSource := assetEditorProject(t, "factory")
+	otherURI := PathToFileURI(other)
+	require.Nil(t, openDocument(t, session, otherURI, 1, otherSource))
+	otherHover, rpcErr := requestHover(t, session, otherURI, pos)
+	require.Nil(t, rpcErr)
+	require.NotNil(t, otherHover)
+	require.Len(t, session.projects.assetSets, 1)
+	var got strings.Builder
+	hover := func() {
+		t.Helper()
+		result, rpcErr := requestHover(t, session, uri, pos)
+		require.Nil(t, rpcErr)
+		require.NotNil(t, result)
+		got.WriteString(result.(*protocol.Hover).Contents.Value)
+		got.WriteByte('\n')
+	}
+	require.Nil(t, openDocument(t, session, uri, 1, source))
+	hover()
+	require.Len(t, session.projects.assetSets, 2)
+	require.Nil(t, closeDocument(t, session, uri))
+	require.Len(t, session.projects.assetSets, 1)
+	updated := ubtest.ReadFixture(t, filepath.Join(root, "data", "tree", "nested", "file.txt"))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "data", "file.txt"), []byte(updated), 0o644))
+	require.Nil(t, openDocument(t, session, uri, 1, source))
+	hover()
+	require.Equal(t, ubtest.ReadFixture(t, "testdata/reopened-asset.txt"), got.String())
 }
 
 func TestHoverAssetCacheSurvivesUnrelatedEdits(t *testing.T) {

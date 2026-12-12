@@ -15,7 +15,7 @@ type editorFiles struct {
 	fs.FS
 	projects *ProjectCache
 	importer string
-	files    map[string]string
+	files    map[string]*Document
 }
 
 func (c *ProjectCache) updateDocument(doc *Document, closed bool) []*Document {
@@ -94,9 +94,9 @@ func (c *ProjectCache) projectFiles(dir string) *editorFiles {
 	for _, name := range []string{deps.ProjectFileName, deps.ProjectLockFileName} {
 		if doc := c.documents[filepath.Join(dir, name)]; doc != nil {
 			if view.files == nil {
-				view.files = make(map[string]string)
+				view.files = make(map[string]*Document)
 			}
-			view.files[name] = doc.Text
+			view.files[name] = doc
 		}
 	}
 	return view
@@ -121,9 +121,9 @@ func (c *ProjectCache) editorFiles(dir, importer string, base fs.FS) *editorFile
 			continue
 		}
 		if view.files == nil {
-			view.files = make(map[string]string)
+			view.files = make(map[string]*Document)
 		}
-		view.files[filepath.Base(path)] = doc.Text
+		view.files[filepath.Base(path)] = doc
 	}
 	return view
 }
@@ -133,8 +133,8 @@ func (f *editorFiles) LocalSourceFS(dir string) fs.FS {
 }
 
 func (f *editorFiles) ReadFile(name string) ([]byte, error) {
-	if text, ok := f.files[name]; ok {
-		return []byte(text), nil
+	if doc, ok := f.files[name]; ok {
+		return []byte(doc.Text), nil
 	}
 	return fs.ReadFile(f.FS, name)
 }

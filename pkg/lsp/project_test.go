@@ -10,9 +10,9 @@ import (
 	"github.com/cloudboss/unobin/pkg/asset"
 	"github.com/cloudboss/unobin/pkg/deps"
 	"github.com/cloudboss/unobin/pkg/goschema"
+	"github.com/cloudboss/unobin/pkg/libraryapi"
 	"github.com/cloudboss/unobin/pkg/projectmarker"
 	"github.com/cloudboss/unobin/pkg/resolve"
-	"github.com/cloudboss/unobin/pkg/libraryapi"
 )
 
 func TestProjectCacheUsesNearestMarker(t *testing.T) {
@@ -299,7 +299,9 @@ func TestProjectCachePreservesGoIndexOnUBSave(t *testing.T) {
 
 	first, err := cache.ProjectForPath(factory)
 	require.NoError(t, err)
-	cache.compositeDirs[root] = []parsedCompositeFile{{path: factory}}
+	_, err = cache.compositeFiles(root)
+	require.NoError(t, err)
+	require.Contains(t, cache.compositeDirs, root)
 	cache.cacheAssetSet(factory+"\x00a\x00file.txt", &asset.Set{})
 
 	cache.InvalidatePath(factory)

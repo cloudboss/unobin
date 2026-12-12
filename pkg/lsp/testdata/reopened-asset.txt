@@ -1,0 +1,8 @@
+asset.file
+kind: file
+mode: 0644
+content-sha256: c7df2279c7807d1aeeda2e53c5b0938a5251a9a0a1e5d88ed0c371a0d62f7b64
+asset.file
+kind: file
+mode: 0644
+content-sha256: 814d2537660c204249d58d13e473a5baf7dc9bfb6823e86be0bb91648e1b41ec

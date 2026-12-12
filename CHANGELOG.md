@@ -21,6 +21,7 @@ This changelog starts with v0.11.1. Earlier releases are listed in the [reposito
 
 ### Fixed
 
+- Refresh asset digests when reopening a factory. Reuse parsed library files in editor lookups until a file changes.
 - Use open `project.ub` and `project-lock.ub` text in the editor. Refresh factory diagnostics on edits and restore the saved versions on close.
 - Reject locked dependency versions below the minimum in `project.ub` before checking, graphing, or compiling source.
 - Use the same local replacement for dependency updates and locking. Keep the minimum version of the project that owns the import.

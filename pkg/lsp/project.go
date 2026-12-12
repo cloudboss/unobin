@@ -28,7 +28,7 @@ type Project struct {
 	Marker        projectmarker.Marker
 	DepsProject   *deps.Project
 	ProjectLock   *deps.ProjectLock
-	openMetadata  map[string]string
+	openMetadata  map[string]*Document
 	versions      map[string]string
 	Resolver      *ImportResolver
 	GoIndex       *goschema.SourceIndexCache
@@ -43,11 +43,16 @@ type ProjectCache struct {
 	remoteFactory  func() (cachedRemoteSource, error)
 	schemaRoots    []goschema.ModuleRoot
 	assetSets      map[string]*asset.Set
-	compositeDirs  map[string][]parsedCompositeFile
+	compositeDirs  map[string]compositeDirectory
 	analysisGate   chan struct{}
 	editMu         sync.Mutex
 	documents      map[string]*Document
 	imports        map[string]map[string]bool
+}
+
+type compositeDirectory struct {
+	documents map[string]*Document
+	files     []parsedCompositeFile
 }
 
 type parsedCompositeFile struct {
@@ -107,7 +112,7 @@ func newProjectCacheWithRemoteAndSchemaRoots(
 		remoteFactory: remoteFactory,
 		schemaRoots:   uniqueModuleRoots(schemaRoots),
 		assetSets:     map[string]*asset.Set{},
-		compositeDirs: map[string][]parsedCompositeFile{},
+		compositeDirs: map[string]compositeDirectory{},
 		analysisGate:  make(chan struct{}, 1),
 		documents:     make(map[string]*Document),
 		imports:       make(map[string]map[string]bool),
@@ -230,9 +235,19 @@ func (c *ProjectCache) compositeFiles(dir string) ([]parsedCompositeFile, error)
 	}
 	clean := filepath.Clean(dir)
 	filesys := c.editorFiles(clean, "", os.DirFS(clean))
-	if c != nil && len(filesys.files) == 0 {
+	var previous map[string]parsedCompositeFile
+	if c != nil {
 		if cached, ok := c.compositeDirs[clean]; ok {
-			return cached, nil
+			if maps.Equal(cached.documents, filesys.files) {
+				return cached.files, nil
+			}
+			previous = make(map[string]parsedCompositeFile, len(cached.files))
+			for _, file := range cached.files {
+				name := filepath.Base(file.path)
+				if cached.documents[name] == filesys.files[name] {
+					previous[name] = file
+				}
+			}
 		}
 	}
 	matches, err := fs.Glob(filesys, "*.ub")
@@ -241,6 +256,10 @@ func (c *ProjectCache) compositeFiles(dir string) ([]parsedCompositeFile, error)
 	}
 	files := make([]parsedCompositeFile, 0, len(matches))
 	for _, name := range matches {
+		if parsed, ok := previous[name]; ok {
+			files = append(files, parsed)
+			continue
+		}
 		path := filepath.Join(clean, name)
 		text, err := fs.ReadFile(filesys, name)
 		if err != nil {
@@ -256,16 +275,26 @@ func (c *ProjectCache) compositeFiles(dir string) ([]parsedCompositeFile, error)
 			file: file,
 		})
 	}
-	if c != nil && len(filesys.files) == 0 {
+	if c != nil {
 		if c.compositeDirs == nil {
-			c.compositeDirs = map[string][]parsedCompositeFile{}
+			c.compositeDirs = map[string]compositeDirectory{}
 		}
 		if len(c.compositeDirs) >= maxCachedCompositeDirs {
 			clear(c.compositeDirs)
 		}
-		c.compositeDirs[clean] = files
+		c.compositeDirs[clean] = compositeDirectory{documents: filesys.files, files: files}
 	}
 	return files, nil
+}
+
+func (c *ProjectCache) discardDocumentAssets(path string) {
+	clean := filepath.Clean(path)
+	for key := range c.assetSets {
+		doc, _, _ := strings.Cut(key, "\x00")
+		if doc == clean {
+			delete(c.assetSets, key)
+		}
+	}
 }
 
 func (c *ProjectCache) cachedAssetSet(key string) *asset.Set {
@@ -280,15 +309,7 @@ func (c *ProjectCache) cacheAssetSet(key string, set *asset.Set) {
 		return
 	}
 	docPrefix, _, _ := strings.Cut(key, "\x00")
-	for existing := range c.assetSets {
-		if existing == key {
-			continue
-		}
-		existingPrefix, _, _ := strings.Cut(existing, "\x00")
-		if existingPrefix == docPrefix {
-			delete(c.assetSets, existing)
-		}
-	}
+	c.discardDocumentAssets(docPrefix)
 	if len(c.assetSets) >= maxCachedAssetSets {
 		clear(c.assetSets)
 	}

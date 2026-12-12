@@ -302,6 +302,14 @@ func (s *Session) handleDidClose(
 		return err
 	}
 	doc, open := s.documents.Get(close.TextDocument.URI)
+	if open {
+		if !s.projects.acquireAnalysis(ctx) {
+			s.mu.Unlock()
+			return requestCanceled()
+		}
+		s.projects.discardDocumentAssets(doc.Path)
+		s.projects.releaseAnalysis()
+	}
 	s.documents.Close(close.TextDocument.URI)
 	delete(s.analyses, close.TextDocument.URI)
 	var publishErr *protocol.ResponseError
