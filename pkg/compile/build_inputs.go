@@ -62,7 +62,7 @@ func readBuildInputs(goBin, dir string) (buildInputs, error) {
 		overlays:    map[string]string{},
 		nativeRoots: map[string]bool{},
 		seenModules: map[string]bool{},
-		fileDigests: map[fileDigestKey][32]byte{},
+		fileDigests: map[buildFile][32]byte{},
 	}
 	for _, pkg := range packages {
 		if pkg.Module != nil && pkg.Module.local() {
@@ -296,9 +296,9 @@ func readBuildContext(goBin, dir string) (map[string]string, error) {
 	return context, nil
 }
 
-type fileDigestKey struct {
-	path  string
-	goMod bool
+type buildFile struct {
+	path           string
+	moduleMetadata bool
 }
 
 type buildInputInventory struct {
@@ -308,7 +308,7 @@ type buildInputInventory struct {
 	overlays     map[string]string
 	nativeRoots  map[string]bool
 	seenModules  map[string]bool
-	fileDigests  map[fileDigestKey][32]byte
+	fileDigests  map[buildFile][32]byte
 }
 
 func (inventory *buildInputInventory) add(key string, body []byte) {
@@ -337,22 +337,21 @@ func (inventory *buildInputInventory) normalize(value string) string {
 	return value
 }
 
-func (inventory *buildInputInventory) readFile(key, path string) error {
-	cleanPath := filepath.Clean(path)
-	if replacement, exists := inventory.overlays[cleanPath]; exists {
+func (inventory *buildInputInventory) readFile(key string, file buildFile) error {
+	file.path = filepath.Clean(file.path)
+	if replacement, exists := inventory.overlays[file.path]; exists {
 		if replacement == "" {
 			return nil
 		}
-		path = replacement
+		file.path = filepath.Clean(replacement)
 	}
-	isGoMod := filepath.Base(path) == "go.mod" || strings.HasSuffix(key, "/go.mod")
-	cacheKey := fileDigestKey{path: filepath.Clean(path), goMod: isGoMod}
-	if digest, ok := inventory.fileDigests[cacheKey]; ok {
+	if digest, ok := inventory.fileDigests[file]; ok {
 		inventory.digests[key] = digest
 		return nil
 	}
 	var digest [32]byte
-	if isGoMod {
+	path := file.path
+	if file.moduleMetadata {
 		body, err := os.ReadFile(path)
 		if err != nil {
 			return fmt.Errorf("read build input %s: %w", key, err)
@@ -392,9 +391,9 @@ func (inventory *buildInputInventory) readFile(key, path string) error {
 		copy(digest[:], h.Sum(nil))
 	}
 	if inventory.fileDigests == nil {
-		inventory.fileDigests = map[fileDigestKey][32]byte{}
+		inventory.fileDigests = map[buildFile][32]byte{}
 	}
-	inventory.fileDigests[cacheKey] = digest
+	inventory.fileDigests[file] = digest
 	inventory.digests[key] = digest
 	return nil
 }
@@ -450,7 +449,8 @@ func (inventory *buildInputInventory) readPackage(pkg buildPackage) error {
 			}
 			if pkg.Module.local() {
 				key := "module:" + moduleID + "/go.mod"
-				if err := inventory.readFile(key, pkg.Module.GoMod); err != nil {
+				file := buildFile{path: pkg.Module.GoMod, moduleMetadata: true}
+				if err := inventory.readFile(key, file); err != nil {
 					return err
 				}
 			}
@@ -476,7 +476,8 @@ func (inventory *buildInputInventory) readPackage(pkg buildPackage) error {
 	}
 	for _, name := range files {
 		key := "package:" + pkg.ImportPath + "/" + filepath.ToSlash(name)
-		if err := inventory.readFile(key, filepath.Join(pkg.Dir, name)); err != nil {
+		file := buildFile{path: filepath.Join(pkg.Dir, name)}
+		if err := inventory.readFile(key, file); err != nil {
 			return err
 		}
 	}
@@ -507,7 +508,7 @@ func (inventory *buildInputInventory) readNativeFiles(pkg buildPackage) error {
 				return err
 			}
 			key := "native:" + pkg.Module.Path + "/" + filepath.ToSlash(rel)
-			return inventory.readFile(key, path)
+			return inventory.readFile(key, buildFile{path: path})
 		}
 		return nil
 	})
@@ -527,6 +528,7 @@ func (inventory *buildInputInventory) readGenerated(dir string) error {
 		if err != nil {
 			return err
 		}
-		return inventory.readFile("factory/"+filepath.ToSlash(rel), path)
+		file := buildFile{path: path, moduleMetadata: rel == "go.mod"}
+		return inventory.readFile("factory/"+filepath.ToSlash(rel), file)
 	})
 }

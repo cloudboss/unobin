@@ -10,8 +10,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/cloudboss/unobin/internal/ubtest"
 	"github.com/cloudboss/unobin/pkg/filechange"
 )
 
@@ -298,9 +300,9 @@ func TestBuildInputInventoryCachesFileDigests(t *testing.T) {
 		digests:  map[string][32]byte{},
 		overlays: map[string]string{},
 	}
-	require.NoError(t, inventory.readFile("package:demo/main.go", mainPath))
+	require.NoError(t, inventory.readFile("package:demo/main.go", buildFile{path: mainPath}))
 	require.NoError(t, os.Remove(mainPath))
-	require.NoError(t, inventory.readFile("factory/main.go", mainPath))
+	require.NoError(t, inventory.readFile("factory/main.go", buildFile{path: mainPath}))
 	require.Equal(t, inventory.digests["package:demo/main.go"], inventory.digests["factory/main.go"])
 }
 
@@ -322,8 +324,8 @@ func TestBuildInputInventoryOverlayMatchesUncleanPath(t *testing.T) {
 	require.NoError(t, inventory.readOverlay(dir, "overlay.json"))
 
 	unclean := dir + string(filepath.Separator) + "." + string(filepath.Separator) + "main.go"
-	require.NoError(t, inventory.readFile("main", unclean))
-	require.NoError(t, inventory.readFile("want", replaced))
+	require.NoError(t, inventory.readFile("main", buildFile{path: unclean}))
+	require.NoError(t, inventory.readFile("want", buildFile{path: replaced}))
 	require.Equal(t, inventory.digests["want"], inventory.digests["main"])
 }
 
@@ -333,4 +335,41 @@ func TestRootFactorySourceSpecUsesProjectRelativeDisplayPath(t *testing.T) {
 	spec := rootFactorySourceSpec(abs, dir, "example.com/app", []byte("\n"))
 	require.Equal(t, "sub/factory.ub", spec.ProjectRelPath)
 	require.Equal(t, "example.com/app (sub/factory.ub)", spec.DisplayPath)
+}
+
+func TestBuildRevisionTracksModuleBytesEmbeddedByGo(t *testing.T) {
+	t.Setenv("CGO_ENABLED", "0")
+	goBin, root := buildInputFixture(t)
+	dir := filepath.Join(root, "factory")
+	helper := filepath.Join(root, "helper")
+	source := ubtest.ReadFixture(t, "testdata/go/embedded-module/helper.go")
+	require.NoError(t, os.WriteFile(filepath.Join(helper, "helper.go"), []byte(source), 0o644))
+	path := filepath.Join(helper, "go.mod")
+	module, err := os.ReadFile(path)
+	require.NoError(t, err)
+
+	var outputs strings.Builder
+	var inputs []buildInputs
+	for _, target := range []string{"../one", "../two"} {
+		mod := string(module) + "\nreplace example.com/unlinked => " + target + "\n"
+		require.NoError(t, os.WriteFile(path, []byte(mod), 0o644))
+		current, err := readBuildInputs(goBin, dir)
+		require.NoError(t, err)
+		inputs = append(inputs, current)
+		bin := filepath.Join(root, "factory-bin")
+		cmd := exec.Command(goBin, "build", "-buildvcs=false", "-o", bin, ".")
+		cmd.Dir = dir
+		log, err := cmd.CombinedOutput()
+		require.NoError(t, err, string(log))
+		out, err := exec.Command(bin).Output()
+		require.NoError(t, err)
+		outputs.Write(out)
+	}
+	golden := ubtest.ReadFixture(t, "testdata/go/embedded-module/output.txt")
+	assert.Equal(t, golden, outputs.String())
+	const key = "module:example.com/inputs/helper/go.mod"
+	require.Contains(t, inputs[0].digests, key)
+	assert.Equal(t, inputs[0].digests[key], inputs[1].digests[key])
+	assert.NotEqual(t, inputs[0].Revision, inputs[1].Revision)
+	assert.ErrorContains(t, inputs[0].verify(goBin, dir), "package:example.com/inputs/helper/go.mod")
 }
