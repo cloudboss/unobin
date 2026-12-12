@@ -45,6 +45,12 @@ func FindProjectDir(start string) (string, error) {
 }
 
 func FindProjectMarkerDir(start string) (string, projectmarker.Marker, error) {
+	return FindProjectMarkerDirWith(start, projectmarker.ClassifyDir)
+}
+
+func FindProjectMarkerDirWith(
+	start string, classify func(string) (projectmarker.Marker, error),
+) (string, projectmarker.Marker, error) {
 	dir, err := filepath.Abs(start)
 	if err != nil {
 		return "", projectmarker.Marker{}, err
@@ -59,7 +65,7 @@ func FindProjectMarkerDir(start string) (string, projectmarker.Marker, error) {
 		return "", projectmarker.Marker{}, err
 	}
 	for {
-		marker, err := projectmarker.ClassifyDir(dir)
+		marker, err := classify(dir)
 		if err != nil {
 			if unreadableDirectory(dir, err) {
 				return "", projectmarker.Marker{}, projectMarkerNotFoundError(start)

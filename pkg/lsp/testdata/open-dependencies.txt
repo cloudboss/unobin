@@ -1,0 +1,8 @@
+disk 1 []
+raise minimum 1 [project-lock.ub selects example.com/definition@v1.0.0 below the project.ub minimum v1.1.0. Run `unobin deps sync`]
+update lock 1 []
+lower lock 1 [project-lock.ub selects example.com/definition@v1.0.1 below the project.ub minimum v1.1.0. Run `unobin deps sync`]
+close lock 1 [project-lock.ub selects example.com/definition@v1.0.0 below the project.ub minimum v1.1.0. Run `unobin deps sync`]
+replace 1 []
+remove replacement 1 [project-lock.ub selects example.com/definition@v1.0.0 below the project.ub minimum v1.1.0. Run `unobin deps sync`]
+close project 1 []

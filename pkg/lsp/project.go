@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	stdruntime "runtime"
 	"strings"
 	"sync"
+
+	"golang.org/x/mod/module"
 
 	"github.com/cloudboss/unobin/pkg/asset"
 	"github.com/cloudboss/unobin/pkg/deps"
@@ -17,7 +20,6 @@ import (
 	"github.com/cloudboss/unobin/pkg/libraryapi"
 	"github.com/cloudboss/unobin/pkg/projectmarker"
 	"github.com/cloudboss/unobin/pkg/resolve"
-	"golang.org/x/mod/module"
 )
 
 // Project holds cached LSP data for one project marker root.
@@ -26,6 +28,8 @@ type Project struct {
 	Marker        projectmarker.Marker
 	DepsProject   *deps.Project
 	ProjectLock   *deps.ProjectLock
+	openMetadata  map[string]string
+	versions      map[string]string
 	Resolver      *ImportResolver
 	GoIndex       *goschema.SourceIndexCache
 	GoModuleRoots []goschema.ModuleRoot
@@ -152,20 +156,28 @@ func (c *ProjectCache) SetWorkspaceRoots(roots []string) {
 
 // ProjectForPath returns cached project data for path's nearest marker root.
 func (c *ProjectCache) ProjectForPath(path string) (*Project, error) {
-	root, marker, err := deps.FindProjectMarkerDir(path)
+	var files *editorFiles
+	classify := func(dir string) (projectmarker.Marker, error) {
+		files = c.projectFiles(dir)
+		_, open := files.files[deps.ProjectFileName]
+		return projectmarker.ClassifyWithOpenProject(files, ".", open)
+	}
+	root, marker, err := deps.FindProjectMarkerDirWith(path, classify)
 	if err != nil {
 		weakRoot, ok := c.workspaceRootForPath(path)
 		if !errors.Is(err, fs.ErrNotExist) || !ok {
 			return nil, err
 		}
 		root = weakRoot
+		files = c.projectFiles(root)
 		marker = projectmarker.Marker{Kind: projectmarker.None}
 	}
 	root = filepath.Clean(root)
-	if project, ok := c.projects[root]; ok {
+	if project := c.projects[root]; project != nil && project.Marker == marker &&
+		maps.Equal(project.openMetadata, files.files) {
 		return project, nil
 	}
-	project, err := c.readProject(root, marker)
+	project, err := c.readProject(root, marker, files)
 	if err != nil {
 		return nil, err
 	}
@@ -283,19 +295,14 @@ func (c *ProjectCache) cacheAssetSet(key string, set *asset.Set) {
 	c.assetSets[key] = set
 }
 
-func (c *ProjectCache) readProject(root string, marker projectmarker.Marker) (*Project, error) {
-	var depProject *deps.Project
-	var projectLock *deps.ProjectLock
+func (c *ProjectCache) readProject(
+	root string, marker projectmarker.Marker, files *editorFiles,
+) (*Project, error) {
+	inputs := &deps.SourceInputs{}
 	if marker.Kind == projectmarker.UB {
 		var err error
-		depProject, err = deps.ReadProject(os.DirFS(root))
+		inputs, err = deps.ReadSourceInputs(files, false, nil)
 		if err != nil {
-			return nil, err
-		}
-		projectLock, err = deps.ReadProjectLock(os.DirFS(root))
-		if errors.Is(err, fs.ErrNotExist) {
-			projectLock = nil
-		} else if err != nil {
 			return nil, err
 		}
 	}
@@ -307,9 +314,11 @@ func (c *ProjectCache) readProject(root string, marker projectmarker.Marker) (*P
 	return &Project{
 		Root:          root,
 		Marker:        marker,
-		DepsProject:   depProject,
-		ProjectLock:   projectLock,
-		Resolver:      NewImportResolver(root, depProject, projectLock, remote),
+		DepsProject:   inputs.Project,
+		ProjectLock:   inputs.Lock,
+		openMetadata:  files.files,
+		versions:      inputs.Versions,
+		Resolver:      NewImportResolver(root, inputs.Project, inputs.Lock, remote),
 		GoIndex:       goschema.NewSourceIndexCache(roots...),
 		GoModuleRoots: roots,
 	}, nil

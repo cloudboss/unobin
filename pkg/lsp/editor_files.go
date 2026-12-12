@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 
+	"github.com/cloudboss/unobin/pkg/deps"
 	"github.com/cloudboss/unobin/pkg/resolve"
 )
 
@@ -29,7 +30,14 @@ func (c *ProjectCache) updateDocument(doc *Document, closed bool) []*Document {
 		c.documents[path] = doc
 		affected = append(affected, doc)
 	}
-	if filepath.Ext(path) == ".ub" {
+	if name := filepath.Base(path); name == deps.ProjectFileName || name == deps.ProjectLockFileName {
+		dir := filepath.Dir(path)
+		for file, other := range c.documents {
+			if !isProjectConfigPath(file) && pathInDir(file, dir) {
+				affected = append(affected, other)
+			}
+		}
+	} else if filepath.Ext(path) == ".ub" {
 		dir := filepath.Dir(path)
 		for importer, dirs := range c.imports {
 			if dirs[dir] {
@@ -77,6 +85,21 @@ func (c *ProjectCache) affectedDocuments(paths []string) []*Document {
 		}
 	}
 	return affected
+}
+
+func (c *ProjectCache) projectFiles(dir string) *editorFiles {
+	view := &editorFiles{FS: os.DirFS(dir)}
+	c.editMu.Lock()
+	defer c.editMu.Unlock()
+	for _, name := range []string{deps.ProjectFileName, deps.ProjectLockFileName} {
+		if doc := c.documents[filepath.Join(dir, name)]; doc != nil {
+			if view.files == nil {
+				view.files = make(map[string]string)
+			}
+			view.files[name] = doc.Text
+		}
+	}
+	return view
 }
 
 func (c *ProjectCache) editorFiles(dir, importer string, base fs.FS) *editorFiles {

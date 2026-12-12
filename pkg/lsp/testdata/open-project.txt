@@ -1,0 +1,5 @@
+blank []
+new []
+invalid []
+Go module [project marker . has both project.ub and go.mod]
+symlink [project marker ./project.ub is a symlink]

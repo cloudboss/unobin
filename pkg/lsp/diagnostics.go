@@ -125,10 +125,6 @@ func diagnosticSourceCheckOptions(
 		}
 		return sourcecheck.Options{}, false, err
 	}
-	versions, err := diagnosticProjectVersions(project)
-	if err != nil {
-		return sourcecheck.Options{}, false, err
-	}
 	resolver := *project.Resolver
 	resolver.projects, resolver.importer = projects, path
 	source := resolver.editorSource(diagnosticProjectSource(path, project.Root))
@@ -137,27 +133,10 @@ func diagnosticSourceCheckOptions(
 		Source:         source,
 		RootSourceFile: diagnosticProjectSourceFile(path, project.Root),
 		Resolver:       &resolver,
-		Versions:       versions,
+		Versions:       project.versions,
 		SchemaCache:    diagnosticSchemaCache(project),
 		Mode:           sourcecheck.ModeNoFetch,
 	}, true, nil
-}
-
-func diagnosticProjectVersions(project *Project) (map[string]string, error) {
-	versions := map[string]string{}
-	if project.ProjectLock != nil {
-		lockVersions, err := project.ProjectLock.RepoVersions()
-		if err != nil {
-			return nil, err
-		}
-		versions = lockVersions
-	}
-	if project.DepsProject != nil {
-		for dep := range project.DepsProject.Replace {
-			versions[dep.String()] = deps.ReplacementSentinel
-		}
-	}
-	return versions, nil
 }
 
 func diagnosticSchemaCache(project *Project) *sourcecheck.SchemaCache {

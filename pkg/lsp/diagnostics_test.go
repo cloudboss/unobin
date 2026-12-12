@@ -279,6 +279,109 @@ func TestSessionDidChangeClearsDiagnostics(t *testing.T) {
 	require.Empty(t, params.Diagnostics)
 }
 
+func TestOpenProjectDefinesTheFactoryRoot(t *testing.T) {
+	tests := []string{"blank", "new", "invalid", "Go module", "symlink"}
+	var got strings.Builder
+	for _, name := range tests {
+		root, path, text, _ := goDefinitionProjectFixture(t,
+			"testdata/ub/diagnostics/valid/library-api.ub")
+		project := filepath.Join(root, deps.ProjectFileName)
+		modified := ubtest.ReadFixture(t, project)
+		blank := string(deps.EncodeProject(&deps.Project{}))
+		switch name {
+		case "blank":
+			require.NoError(t, os.WriteFile(project, []byte(blank), 0o644))
+		case "invalid":
+			invalid := readDiagnosticFixture(t, "invalid/project-requirement-version")
+			require.NoError(t, os.WriteFile(project, []byte(invalid), 0o644))
+		case "new":
+			require.NoError(t, os.Remove(project))
+		case "Go module":
+			require.NoError(t, os.Remove(project))
+			writeGoMod(t, root, "example.com/root")
+		case "symlink":
+			target := filepath.Join(root, "project.txt")
+			require.NoError(t, os.Rename(project, target))
+			require.NoError(t, os.Symlink(target, project))
+		}
+		session, sent := newDiagnosticSession(t)
+		uri := PathToFileURI(project)
+		require.Nil(t, openDocument(t, session, uri, 1, blank))
+		require.Nil(t, changeDocument(t, session, uri, 2, modified))
+		*sent = nil
+		require.Nil(t, openDocument(t, session, PathToFileURI(path), 1, text))
+		require.Len(t, *sent, 1)
+		params := requirePublishDiagnostics(t, (*sent)[0])
+		require.Equal(t, PathToFileURI(path), params.URI)
+		fmt.Fprintln(&got, name, diagnosticMessages(params.Diagnostics))
+	}
+	require.Equal(t, ubtest.ReadFixture(t, "testdata/open-project.txt"), got.String())
+}
+
+func TestFactoryDiagnosticsUseOpenDependencyFiles(t *testing.T) {
+	root, path, _, cacheRoot := cachedGoDefinitionProject(t)
+	source := readDiagnosticFixture(t, "valid/library-api")
+	projectPath := filepath.Join(root, deps.ProjectFileName)
+	lockPath := filepath.Join(root, deps.ProjectLockFileName)
+	session, sent := newDiagnosticSession(t)
+	session.projects = newProjectCacheWithRemote(root, func() (cachedRemoteSource, error) {
+		return &resolve.RemoteResolver{CacheRoot: cacheRoot}, nil
+	})
+	uri := PathToFileURI(path)
+	projectURI := PathToFileURI(projectPath)
+	lockURI := PathToFileURI(lockPath)
+	_, other, otherText, _ := goDefinitionProject(t)
+	otherURI := PathToFileURI(other)
+	require.Nil(t, openDocument(t, session, otherURI, 1, otherText))
+	*sent = nil
+	var got strings.Builder
+	record := func(event string) {
+		t.Helper()
+		for _, notification := range *sent {
+			params := requirePublishDiagnostics(t, notification)
+			require.NotEqual(t, otherURI, params.URI)
+			if params.URI == uri {
+				require.NotNil(t, params.Version)
+				fmt.Fprintln(&got, event, *params.Version, diagnosticMessages(params.Diagnostics))
+			}
+		}
+		*sent = nil
+	}
+	require.Nil(t, openDocument(t, session, uri, 1, source))
+	record("disk")
+	dep := deps.Dependency{URL: "example.com/definition"}
+	project := &deps.Project{}
+	project.SetRequire(dep, "v1.1.0", false)
+	require.Nil(t, openDocument(t, session, projectURI, 1, string(deps.EncodeProject(project))))
+	record("raise minimum")
+
+	lock, err := deps.ReadProjectLock(os.DirFS(root))
+	require.NoError(t, err)
+	lock.Deps[dep.String()].Version = "v1.1.0"
+	data, err := deps.EncodeProjectLock(lock)
+	require.NoError(t, err)
+	require.Nil(t, openDocument(t, session, lockURI, 1, string(data)))
+	record("update lock")
+	lock.Deps[dep.String()].Version = "v1.0.1"
+	data, err = deps.EncodeProjectLock(lock)
+	require.NoError(t, err)
+	require.Nil(t, changeDocument(t, session, lockURI, 2, string(data)))
+	record("lower lock")
+	require.Nil(t, closeDocument(t, session, lockURI))
+	record("close lock")
+
+	_, _, _, goDir := goDefinitionProject(t)
+	project.Replace = map[deps.Dependency]string{dep: goDir}
+	require.Nil(t, changeDocument(t, session, projectURI, 2, string(deps.EncodeProject(project))))
+	record("replace")
+	project.Replace = nil
+	require.Nil(t, changeDocument(t, session, projectURI, 3, string(deps.EncodeProject(project))))
+	record("remove replacement")
+	require.Nil(t, closeDocument(t, session, projectURI))
+	record("close project")
+	require.Equal(t, ubtest.ReadFixture(t, "testdata/open-dependencies.txt"), got.String())
+}
+
 type sentNotification struct {
 	method string
 	params any

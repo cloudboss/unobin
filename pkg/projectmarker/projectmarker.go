@@ -28,6 +28,11 @@ type Marker struct {
 }
 
 func Classify(fsys fs.FS, dir string) (Marker, error) {
+	return ClassifyWithOpenProject(fsys, dir, false)
+}
+
+// A new editor buffer can supply project.ub before it appears in the directory.
+func ClassifyWithOpenProject(fsys fs.FS, dir string, open bool) (Marker, error) {
 	dir = cleanDir(dir)
 	entries, err := fs.ReadDir(fsys, dir)
 	if err != nil {
@@ -36,13 +41,15 @@ func Classify(fsys fs.FS, dir string) (Marker, error) {
 
 	project, projectOK := markerEntry(entries, "project.ub")
 	goMod, goModOK := markerEntry(entries, "go.mod")
-	if projectOK && goModOK {
+	if (projectOK || open) && goModOK {
 		return Marker{}, fmt.Errorf("project marker %s has both project.ub and go.mod", dir)
 	}
 	if projectOK {
 		if err := validateEntry(dir, "project.ub", project); err != nil {
 			return Marker{}, err
 		}
+	}
+	if projectOK || open {
 		if err := validateProject(fsys, dir); err != nil {
 			return Marker{}, err
 		}
