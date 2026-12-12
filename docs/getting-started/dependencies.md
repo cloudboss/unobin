@@ -2,6 +2,8 @@
 
 Unobin uses Go's Minimal Version Selection model for UB dependencies. Each requirement is a minimum acceptable version. If one imported library requires a project at `v1.2.0` and another requires the same project at `v1.5.0`, Unobin selects `v1.5.0`.
 
+Resolution reads the requirements of each version in the graph. For example, if `lib@v1.0.0` requires `leaf@v1.2.0` and `lib@v1.1.0` requires `leaf@v1.0.0`, a graph requiring both versions of `lib` selects `lib@v1.1.0` and `leaf@v1.2.0`. The lock records only the selected versions.
+
 `project.ub` records those minimum versions for the projects your source imports. `unobin deps sync` resolves the complete dependency graph, writes the selected versions to `project-lock.ub`, and compile uses the lock. Unobin does not select a newer release just because it exists; the selected version changes when a requirement changes or a dependency is updated.
 
 Imports are defined in source:

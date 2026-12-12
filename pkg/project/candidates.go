@@ -43,7 +43,7 @@ func prepareDependencyCandidate(
 	}
 	if !directTarget {
 		project.SetRequire(dependency, version, true)
-		resolution, err := deps.ResolveWithTrace(project, deps.NewFetcher(resolver))
+		resolution, err := deps.ResolveGraph(project, deps.NewFetcher(resolver))
 		if err != nil {
 			return nil, true, diagnostic.WithDiagnostics(err,
 				dependencyTrialDiagnostics(err, "", "", "", resolution)...)
@@ -117,7 +117,7 @@ func dependencyTrialDiagnostics(
 		if details.Version == "" && details.Replacement == "" {
 			details.Version = resolution.Selection[dependency]
 		}
-		chain := resolution.Chains[dependency]
+		chain := resolution.Chain(dependency)
 		if len(chain) == 0 {
 			continue
 		}

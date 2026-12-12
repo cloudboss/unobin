@@ -2,11 +2,69 @@ package deps
 
 import (
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/cloudboss/unobin/internal/ubtest"
 )
+
+func TestResolveVersionedRequirements(t *testing.T) {
+	var got strings.Builder
+	for _, tc := range []struct{ raiser, root, other string }{
+		{"x/a", "v1.0.0", "v1.1.0"},
+		{"x/z", "v1.0.0", "v1.1.0"},
+		{"x/z", "v1.1.0", "v1.0.0"},
+	} {
+		root := &Project{Requires: toReqs(map[string]string{
+			"x/lib": tc.root, tc.raiser: "v1.0.0",
+		})}
+		universe := map[string]map[string]string{
+			tc.raiser + "@v1.0.0": {"x/lib": tc.other},
+			"x/lib@v1.0.0":        {"x/leaf": "v1.2.0"},
+			"x/lib@v1.1.0":        {"x/leaf": "v1.0.0"},
+			"x/leaf@v1.0.0":       nil,
+			"x/leaf@v1.2.0":       {"x/lib": "v1.0.0"},
+		}
+		fetch := fetcherFor(universe)
+		trace, err := ResolveWithTrace(root, fetch)
+		require.NoError(t, err)
+		versions, err := Resolve(root, fetcherFor(universe))
+		require.NoError(t, err)
+		assert.Equal(t, trace.Selection, versions)
+		graph, err := ResolveGraph(root, fetcherFor(universe))
+		require.NoError(t, err)
+		assert.Nil(t, graph.Chains)
+		assert.Equal(t, trace.Selection, graph.Selection)
+		assert.Equal(t, trace.Requirements, graph.Requirements)
+		assert.Nil(t, graph.Chain(dep("x/unknown")))
+		for dependency, chain := range trace.Chains {
+			assert.Equal(t, chain, graph.Chain(dependency))
+		}
+		fmt.Fprintln(&got, fetch.calls)
+		fmt.Fprintln(&got, selected(versions))
+		for _, step := range trace.Chains[dep("x/leaf")] {
+			parent := ProjectFileName
+			if step.Version != "" {
+				parent = step.Dependency.String() + "@" + step.Version
+			}
+			fmt.Fprintf(&got, "%s requires %s@%s\n", parent, step.Requires, step.MinimumVersion)
+		}
+	}
+	root := &Project{Requires: toReqs(map[string]string{"x/lib": "v1.1.0", "x/z": "v1.0.0"})}
+	fetch := fetcherFor(map[string]map[string]string{
+		"x/lib@v1.1.0": nil,
+		"x/z@v1.0.0":   {"x/lib": "v1.0.0"},
+	})
+	versions, err := Resolve(root, fetch)
+	require.Error(t, err)
+	assert.Nil(t, versions)
+	fmt.Fprintln(&got, err)
+	assert.Equal(t, ubtest.ReadFixture(t, "testdata/versions.txt"), got.String())
+}
 
 func TestResolveWithTrace(t *testing.T) {
 	step := func(project, version, target, floor string) RequirementStep {

@@ -240,6 +240,7 @@ func TestResolveUsesIndirectRootFloors(t *testing.T) {
 		"github.com/cloudboss/unobin-libraries-scratch@v0.8.0": {
 			"github.com/cloudboss/unobin-library-std": "v0.1.0",
 		},
+		"github.com/cloudboss/unobin-library-std@v0.1.0": nil,
 		"github.com/cloudboss/unobin-library-std@v0.2.0": nil,
 	}
 
@@ -304,7 +305,7 @@ func TestResolveRefetchesOnlyOncePerRaise(t *testing.T) {
 	root := toReqs(map[string]string{"x/a": "v1.0.0", "x/p": "v1.0.0"})
 	_, err := Resolve(&Project{Requires: root}, f)
 	require.NoError(t, err)
-	assert.LessOrEqual(t, f.fetchCount("x/b@v1.0.0"), 1)
+	assert.Equal(t, 1, f.fetchCount("x/b@v1.0.0"))
 	assert.Equal(t, 1, f.fetchCount("x/b@v2.0.0"))
 }
 

@@ -11,6 +11,15 @@
   },
   "remotes": [
     {
+      "key": "example.com/lib@v0.1.0",
+      "path": "remotes/lib-v0.1.0",
+      "commit": "commit-v0.1.0",
+      "sourcePath": true,
+      "moduleRootPath": "remotes/lib-v0.1.0",
+      "modulePath": "example.com/lib",
+      "goImportPath": "example.com/lib"
+    },
+    {
       "key": "example.com/lib@v0.2.0",
       "path": "remotes/lib-v0.2.0",
       "commit": "commit-v0.2.0",

@@ -53,7 +53,7 @@ func prepareDependencies(
 		}
 		resolver = deps.NewTrialResolver(resolver)
 	}
-	resolution, err := deps.ResolveWithTrace(project, deps.NewFetcher(resolver))
+	resolution, err := deps.ResolveGraph(project, deps.NewFetcher(resolver))
 	if err != nil {
 		return nil, diagnostic.WithDiagnostics(err,
 			dependencyTrialDiagnostics(err, "", "", "", resolution)...)

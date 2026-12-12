@@ -19,104 +19,100 @@ type Resolution struct {
 	Selection    map[Dependency]string
 	Requirements []RequirementStep
 	Chains       map[Dependency][]RequirementStep
+	origins      map[requirementNode]requirementOrigin
+}
+
+type requirementOrigin struct {
+	parent requirementNode
+	depth  int
+}
+
+func (r *Resolution) Chain(dependency Dependency) []RequirementStep {
+	if r.Chains != nil {
+		return slices.Clone(r.Chains[dependency])
+	}
+	node := requirementNode{dependency, r.Selection[dependency]}
+	depth := r.origins[node].depth
+	if depth == 0 {
+		return nil
+	}
+	chain := make([]RequirementStep, depth)
+	for i := depth - 1; i >= 0; i-- {
+		parent := r.origins[node].parent
+		chain[i] = RequirementStep{
+			Dependency: parent.dependency, Version: parent.version,
+			Requires: node.dependency, MinimumVersion: node.version,
+		}
+		node = parent
+	}
+	return chain
+}
+
+// ResolveGraph visits every required version. It retains one predecessor
+// per version so a diagnostic can request a single chain.
+func ResolveGraph(root *Project, fetch Fetcher) (*Resolution, error) {
+	selection := NewSelection()
+	result := &Resolution{
+		Requirements: []RequirementStep{},
+		origins:      map[requirementNode]requirementOrigin{},
+	}
+	var queue []requirementNode
+	enqueue := func(parent requirementNode, project *Project) {
+		deps := slices.SortedFunc(maps.Keys(project.Requires), func(a, b Dependency) int {
+			return cmp.Compare(a.String(), b.String())
+		})
+		depth := result.origins[parent].depth + 1
+		for _, dependency := range deps {
+			floor := project.Requires[dependency].Version
+			selection.Add(dependency, floor)
+			result.Requirements = append(result.Requirements, RequirementStep{
+				Dependency: parent.dependency, Version: parent.version,
+				Requires: dependency, MinimumVersion: floor,
+			})
+			node := requirementNode{dependency, floor}
+			// Breadth-first traversal finds a shortest path first. For a tie
+			// choose the lexically first declaring project and version.
+			old, seen := result.origins[node]
+			if !seen {
+				queue = append(queue, node)
+			} else if old.depth < depth || cmp.Or(
+				cmp.Compare(old.parent.dependency.String(), parent.dependency.String()),
+				cmp.Compare(old.parent.version, parent.version),
+			) <= 0 {
+				continue
+			}
+			result.origins[node] = requirementOrigin{parent, depth}
+		}
+	}
+	enqueue(requirementNode{}, root)
+	var failure error
+	for i := 0; i < len(queue); i++ {
+		node := queue[i]
+		project, err := fetch.Fetch(node.dependency, node.version)
+		if err != nil {
+			failure = fmt.Errorf("resolve %s@%s: %w", node.dependency, node.version, err)
+			break
+		}
+		if project != nil {
+			enqueue(node, project)
+		}
+	}
+	result.Selection = selection.Chosen()
+	return result, failure
 }
 
 func ResolveWithTrace(root *Project, fetch Fetcher) (*Resolution, error) {
-	selection := NewSelection()
-	requirements := []RequirementStep{}
-	var queue []Dependency
-	enqueue := func(declaring Dependency, version string, project *Project) {
-		floors := project.RequireVersions()
-		dependencies := slices.SortedFunc(maps.Keys(floors), func(a, b Dependency) int {
-			return cmp.Compare(a.String(), b.String())
-		})
-		for _, dependency := range dependencies {
-			floor := floors[dependency]
-			requirements = append(requirements, RequirementStep{
-				Dependency: declaring, Version: version,
-				Requires: dependency, MinimumVersion: floor,
-			})
-			if selection.Add(dependency, floor) {
-				queue = append(queue, dependency)
-			}
-		}
+	result, err := ResolveGraph(root, fetch)
+	chains := make(map[Dependency][]RequirementStep, len(result.Selection))
+	for dependency := range result.Selection {
+		chains[dependency] = result.Chain(dependency)
 	}
-	enqueue(Dependency{}, "", root)
-	fetched := map[Dependency]string{}
-	var failure error
-	for len(queue) > 0 {
-		dependency := queue[0]
-		queue = queue[1:]
-		version := selection.Version(dependency)
-		if fetched[dependency] == version {
-			continue
-		}
-		project, err := fetch.Fetch(dependency, version)
-		if err != nil {
-			failure = fmt.Errorf("resolve %s@%s: %w", dependency, version, err)
-			break
-		}
-		fetched[dependency] = version
-		if project != nil {
-			enqueue(dependency, version, project)
-		}
-	}
-	chosen := selection.Chosen()
-	return &Resolution{
-		Selection: chosen, Requirements: requirements, Chains: requirementChains(chosen, requirements),
-	}, failure
+	result.Chains = chains
+	result.origins = nil
+	return result, err
 }
 
 type requirementNode struct {
 	dependency Dependency
 	version    string
-}
-
-func requirementChains(
-	selection map[Dependency]string,
-	requirements []RequirementStep,
-) map[Dependency][]RequirementStep {
-	paths := map[requirementNode][]RequirementStep{{}: {}}
-	for changed := true; changed; {
-		changed = false
-		for _, step := range requirements {
-			parent := requirementNode{dependency: step.Dependency, version: step.Version}
-			path, reachable := paths[parent]
-			if !reachable {
-				continue
-			}
-			target := requirementNode{dependency: step.Requires, version: step.MinimumVersion}
-			candidate := append(slices.Clone(path), step)
-			current, exists := paths[target]
-			if exists && compareRequirementChains(candidate, current) >= 0 {
-				continue
-			}
-			paths[target] = candidate
-			changed = true
-		}
-	}
-	chains := make(map[Dependency][]RequirementStep, len(selection))
-	for dependency, version := range selection {
-		chains[dependency] = slices.Clone(paths[requirementNode{dependency, version}])
-	}
-	return chains
-}
-
-func compareRequirementChains(a, b []RequirementStep) int {
-	if order := cmp.Compare(len(a), len(b)); order != 0 {
-		return order
-	}
-	for i := len(a) - 1; i >= 0; i-- {
-		for _, pair := range [][2]string{
-			{a[i].Dependency.String(), b[i].Dependency.String()},
-			{a[i].Version, b[i].Version},
-			{a[i].Requires.String(), b[i].Requires.String()},
-			{a[i].MinimumVersion, b[i].MinimumVersion},
-		} {
-			if order := cmp.Compare(pair[0], pair[1]); order != 0 {
-				return order
-			}
-		}
-	}
-	return 0
 }

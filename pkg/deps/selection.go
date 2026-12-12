@@ -24,9 +24,7 @@ func NewSelection() *Selection {
 
 // Add records a required floor for dep and reports whether it raised the
 // selected version: true the first time dep is seen, or when floor is
-// higher than the current selection. A walker uses the result to decide
-// whether it must read dep's project at the new version, since a higher
-// version may declare different requirements.
+// higher than the current selection.
 func (s *Selection) Add(dep Dependency, floor string) bool {
 	current, seen := s.chosen[dep]
 	if seen && semver.Compare(floor, current) <= 0 {

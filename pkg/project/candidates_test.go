@@ -326,7 +326,9 @@ func TestGetValidatesTheSelectedReleaseInsteadOfTheRequestedFloor(t *testing.T) 
 			require.NoError(t, err)
 			assert.Equal(t, "v0.1.0", operation.Version)
 			assert.Equal(t, "v0.2.0", operation.SelectedVersion)
-			assert.Equal(t, []string{"example.com/app@v0.1.0", "example.com/lib@v0.2.0"}, *calls)
+			assert.Equal(t, []string{
+				"example.com/app@v0.1.0", "example.com/lib@v0.1.0", "example.com/lib@v0.2.0",
+			}, *calls)
 			assert.Equal(t, []string{"example.com/lib@v0.2.0"}, announcements)
 			project, err = deps.ReadProject(os.DirFS(root))
 			require.NoError(t, err)
@@ -454,7 +456,13 @@ func TestGetPreservesAutomaticDirectAndIndirectFloors(t *testing.T) {
 					"unobin.library-api.unsupported-major",
 					"unobin.library-api.no-compatible-version",
 				}, codes)
-				assert.NotContains(t, *calls, library.String()+"@v0.1.0")
+				want := []string{"example.com/lib@v0.2.0"}
+				if indirect {
+					want = []string{
+						"example.com/app@v0.1.0", "example.com/lib@v0.2.0", "example.com/lib@v0.1.0",
+					}
+				}
+				assert.Equal(t, want, *calls)
 				after, err := os.ReadFile(projectPath)
 				require.NoError(t, err)
 				assert.Equal(t, beforeProject, after)
