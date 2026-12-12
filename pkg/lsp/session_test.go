@@ -1,9 +1,11 @@
 package lsp
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"path/filepath"
 	"sync"
@@ -11,8 +13,76 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/cloudboss/unobin/internal/ubtest"
 	"github.com/cloudboss/unobin/pkg/lsp/protocol"
 )
+
+func TestSessionDispatchBeforeInitialization(t *testing.T) {
+	session := NewSession("dev")
+	uri := "file:///tmp/factory.ub"
+	params, err := json.Marshal(protocol.DocumentSymbolParams{
+		TextDocument: protocol.TextDocumentIdentifier{URI: uri},
+	})
+	require.NoError(t, err)
+	var got bytes.Buffer
+	request := func(method string, params json.RawMessage) {
+		t.Helper()
+		_, rpcErr := session.HandleRequest(t.Context(), &protocol.RequestMessage{
+			JSONRPC: "2.0", ID: protocol.NewNumberID(1), Method: method, Params: params,
+		})
+		fmt.Fprint(&got, method, " ")
+		require.NoError(t, json.NewEncoder(&got).Encode(rpcErr))
+	}
+	request("textDocument/documentSymbol", params)
+	request("workspace/symbol", nil)
+	request("exit", nil)
+	require.False(t, session.Exit())
+	request("initialize", json.RawMessage("[]"))
+	request("textDocument/hover", nil)
+	source := ubtest.ReadValidFixture(t, "testdata/ub/diagnostics", "factory")
+	require.Nil(t, openDocument(t, session, uri, 1, source))
+	_, open := session.documents.Get(uri)
+	fmt.Fprintln(&got, "open before initialize", open)
+	request("shutdown", nil)
+	require.False(t, session.Shutdown())
+	request("initialize", nil)
+	request("initialize", nil)
+	request("textDocument/documentSymbol", params)
+	require.Nil(t, openDocument(t, session, uri, 1, source))
+	request("textDocument/documentSymbol", params)
+	request("shutdown", nil)
+	request("textDocument/documentSymbol", params)
+	require.Equal(t, ubtest.ReadFixture(t, "testdata/session-initialization.txt"), got.String())
+}
+
+func initializeTestSession(t testing.TB, session *Session) {
+	t.Helper()
+	_, rpcErr := session.HandleRequest(t.Context(), &protocol.RequestMessage{
+		JSONRPC: "2.0", ID: protocol.NewNumberID(0), Method: "initialize",
+	})
+	require.Nil(t, rpcErr)
+	_, rpcErr = session.HandleRequest(t.Context(), &protocol.RequestMessage{
+		JSONRPC: "2.0", Method: "initialized",
+	})
+	require.Nil(t, rpcErr)
+}
+
+func initializeTestConnection(t testing.TB, input io.Writer, output io.Reader) {
+	t.Helper()
+	require.NoError(t, protocol.WriteMessage(input, []byte(
+		`{"jsonrpc":"2.0","id":0,"method":"initialize","params":{}}`,
+	)))
+	response, err := protocol.ReadMessage(output)
+	require.NoError(t, err)
+	var reply struct {
+		Result *protocol.InitializeResult `json:"result"`
+	}
+	require.NoError(t, json.Unmarshal(response, &reply))
+	require.NotNil(t, reply.Result)
+	require.NoError(t, protocol.WriteMessage(input, []byte(
+		`{"jsonrpc":"2.0","method":"initialized","params":{}}`,
+	)))
+}
 
 func TestSessionInitializeCapabilities(t *testing.T) {
 	session := NewSession("dev")
@@ -56,13 +126,20 @@ func TestSessionInitializeCapabilities(t *testing.T) {
 func TestServeShutdownResponseContainsNullResult(t *testing.T) {
 	var input bytes.Buffer
 	require.NoError(t, protocol.WriteMessage(&input, []byte(
+		`{"jsonrpc":"2.0","id":0,"method":"initialize","params":{}}`,
+	)))
+	require.NoError(t, protocol.WriteMessage(&input, []byte(
 		`{"jsonrpc":"2.0","id":1,"method":"shutdown"}`,
 	)))
 	var output bytes.Buffer
 
 	require.NoError(t, Serve(context.Background(), &input, &output, "dev"))
 
-	payload, err := protocol.ReadMessage(&output)
+	reader := bufio.NewReader(&output)
+	initialized, err := protocol.ReadMessage(reader)
+	require.NoError(t, err)
+	require.Contains(t, string(initialized), `"capabilities"`)
+	payload, err := protocol.ReadMessage(reader)
 	require.NoError(t, err)
 	require.JSONEq(t, `{"jsonrpc":"2.0","id":1,"result":null}`, string(payload))
 }
@@ -132,6 +209,7 @@ func TestSessionInitializeUsesRootURIWithoutWorkspaceFolders(t *testing.T) {
 
 func TestSessionRejectsIncrementalChange(t *testing.T) {
 	session := NewSession("dev")
+	initializeTestSession(t, session)
 	_, path, source := completionProject(t)
 	uri := PathToFileURI(path)
 	rpcErr := openDocument(t, session, uri, 1, source)
@@ -164,6 +242,7 @@ func TestSessionRejectsIncrementalChange(t *testing.T) {
 
 func TestSessionDidSaveInvalidatesProjectCache(t *testing.T) {
 	session := NewSession("dev")
+	initializeTestSession(t, session)
 	root := writeUBProject(t, nil, nil)
 	factoryPath := filepath.Join(root, "factory.ub")
 	projectPath := filepath.Join(root, "project.ub")
@@ -189,6 +268,7 @@ func TestSessionDidSaveInvalidatesProjectCache(t *testing.T) {
 
 func TestSessionWatchedFilesInvalidateProjectCache(t *testing.T) {
 	session := NewSession("dev")
+	initializeTestSession(t, session)
 	root := writeUBProject(t, nil, nil)
 	factoryPath := filepath.Join(root, "factory.ub")
 	projectPath := filepath.Join(root, "project.ub")
@@ -217,6 +297,7 @@ func TestSessionWatchedFilesInvalidateProjectCache(t *testing.T) {
 
 func TestSessionDidSavePreservesUnrelatedProjectCache(t *testing.T) {
 	session := NewSession("dev")
+	initializeTestSession(t, session)
 	rootA := writeUBProject(t, nil, nil)
 	rootB := writeUBProject(t, nil, nil)
 	factoryA := filepath.Join(rootA, "factory.ub")
@@ -250,6 +331,7 @@ func TestSessionDidSavePreservesUnrelatedProjectCache(t *testing.T) {
 
 func TestSessionShutdown(t *testing.T) {
 	session := NewSession("dev")
+	initializeTestSession(t, session)
 	result, rpcErr := session.HandleRequest(context.Background(), &protocol.RequestMessage{
 		JSONRPC: "2.0",
 		ID:      protocol.NewNumberID(1),
@@ -262,6 +344,7 @@ func TestSessionShutdown(t *testing.T) {
 
 func TestSessionRejectsRequestsAfterShutdown(t *testing.T) {
 	session := NewSession("dev")
+	initializeTestSession(t, session)
 	_, rpcErr := session.HandleRequest(context.Background(), &protocol.RequestMessage{
 		JSONRPC: "2.0",
 		ID:      protocol.NewNumberID(1),
@@ -288,6 +371,7 @@ func TestSessionRejectsRequestsAfterShutdown(t *testing.T) {
 
 func TestSessionUnknownMethod(t *testing.T) {
 	session := NewSession("dev")
+	initializeTestSession(t, session)
 	_, rpcErr := session.HandleRequest(context.Background(), &protocol.RequestMessage{
 		JSONRPC: "2.0",
 		ID:      protocol.NewNumberID(1),
@@ -300,6 +384,7 @@ func TestSessionUnknownMethod(t *testing.T) {
 func TestSessionDidCloseSerializesDiagnosticsPublish(t *testing.T) {
 	uri := PathToFileURI(filepath.Join(t.TempDir(), "factory.ub"))
 	session := NewSession("dev")
+	initializeTestSession(t, session)
 	doc, err := session.documents.Open(uri, 1, "bad")
 	require.NoError(t, err)
 	analysis := &documentAnalysis{
@@ -351,6 +436,7 @@ func TestSessionDidCloseSerializesDiagnosticsPublish(t *testing.T) {
 
 func TestSessionDidChangeWatchedFilesSkipsNonFileURIs(t *testing.T) {
 	session := NewSession("dev")
+	initializeTestSession(t, session)
 	root := writeUBProject(t, nil, nil)
 	projectPath := filepath.Join(root, "project.ub")
 	factoryPath := filepath.Join(root, "factory.ub")

@@ -25,6 +25,7 @@ type Session struct {
 	version           string
 	documents         *DocumentStore
 	projects          *ProjectCache
+	initialized       bool
 	shutdown          bool
 	exiting           bool
 	sender            protocol.Sender
@@ -106,10 +107,22 @@ func (s *Session) HandleRequest(
 	req *protocol.RequestMessage,
 ) (any, *protocol.ResponseError) {
 	s.mu.Lock()
-	if req.Method != "exit" {
+	if req.Method != "exit" || req.ID != nil {
 		if err := s.requestStateError(ctx); err != nil {
 			s.mu.Unlock()
 			return nil, err
+		}
+		if !s.initialized {
+			if req.ID == nil {
+				s.mu.Unlock()
+				return nil, nil
+			}
+			if req.Method != "initialize" {
+				s.mu.Unlock()
+				return nil, &protocol.ResponseError{
+					Code: protocol.ErrorCodeServerNotInitialized, Message: "server is not initialized",
+				}
+			}
 		}
 	}
 	s.mu.Unlock()
@@ -153,6 +166,11 @@ func (s *Session) HandleRequest(
 }
 
 func (s *Session) handleInitialize(params json.RawMessage) (any, *protocol.ResponseError) {
+	if s.initialized {
+		return nil, &protocol.ResponseError{
+			Code: protocol.ErrorCodeInvalidRequest, Message: "server is already initialized",
+		}
+	}
 	var initialize protocol.InitializeParams
 	if err := decodeParams(params, &initialize); err != nil {
 		return nil, err
@@ -161,6 +179,7 @@ func (s *Session) handleInitialize(params json.RawMessage) (any, *protocol.Respo
 	if err != nil {
 		return nil, protocol.InvalidParams(err.Error())
 	}
+	s.initialized = true
 	s.projects = s.projects.nextRevision(roots)
 	s.dependencyVersion++
 	clear(s.analyses)

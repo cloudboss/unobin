@@ -21,6 +21,7 @@ This changelog starts with v0.11.1. Earlier releases are listed in the [reposito
 
 ### Fixed
 
+- Return `-32002` for editor requests before initialization. Ignore early notifications except `exit`.
 - Show each composite’s full declaration in the editor outline and select its name when navigating.
 - Refresh asset digests when reopening a factory. Reuse parsed library files in editor lookups until a file changes.
 - Use open `project.ub` and `project-lock.ub` text in the editor. Refresh factory diagnostics on edits and restore the saved versions on close.

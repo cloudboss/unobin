@@ -67,6 +67,7 @@ func TestFormatTextMatchesLangFormatter(t *testing.T) {
 
 func TestSessionFormattingReturnsDocumentEdit(t *testing.T) {
 	session := NewSession("dev")
+	initializeTestSession(t, session)
 	src := ubtest.ReadFixture(t, "testdata/ub/formatting/valid/factory-unformatted.ub")
 	want := ubtest.ReadFixture(t, "testdata/ub/formatting/valid/factory-unformatted.ub.out")
 

@@ -224,6 +224,7 @@ func BenchmarkDiagnosticsForTextWithProjectsLargeFactory(b *testing.B) {
 
 func TestSessionDidOpenPublishesParseDiagnostic(t *testing.T) {
 	session, sent := newDiagnosticSession(t)
+	initializeTestSession(t, session)
 	src := ubtest.ReadFixture(t, "testdata/ub/diagnostics/invalid/parse-error.ub")
 
 	rpcErr := openDocument(t, session, "file:///tmp/factory.ub", 1, src)
@@ -238,6 +239,7 @@ func TestSessionDidOpenPublishesParseDiagnostic(t *testing.T) {
 
 func TestSessionDidOpenPublishesSchemaDiagnostic(t *testing.T) {
 	session, sent := newDiagnosticSession(t)
+	initializeTestSession(t, session)
 	src := ubtest.ReadFixture(t, "testdata/ub/diagnostics/invalid/wrong-role.ub")
 
 	rpcErr := openDocument(t, session, "file:///tmp/factory.ub", 1, src)
@@ -250,6 +252,7 @@ func TestSessionDidOpenPublishesSchemaDiagnostic(t *testing.T) {
 
 func TestSessionDidCloseClearsDiagnostics(t *testing.T) {
 	session, sent := newDiagnosticSession(t)
+	initializeTestSession(t, session)
 	src := ubtest.ReadFixture(t, "testdata/ub/diagnostics/invalid/wrong-role.ub")
 	uri := "file:///tmp/factory.ub"
 
@@ -267,6 +270,7 @@ func TestSessionDidCloseClearsDiagnostics(t *testing.T) {
 
 func TestSessionDidChangeClearsDiagnostics(t *testing.T) {
 	session, sent := newDiagnosticSession(t)
+	initializeTestSession(t, session)
 	invalid := ubtest.ReadFixture(t, "testdata/ub/diagnostics/invalid/wrong-role.ub")
 	valid := ubtest.ReadValidFixture(t, "testdata/ub/diagnostics", "factory")
 
@@ -305,6 +309,7 @@ func TestOpenProjectDefinesTheFactoryRoot(t *testing.T) {
 			require.NoError(t, os.Symlink(target, project))
 		}
 		session, sent := newDiagnosticSession(t)
+		initializeTestSession(t, session)
 		uri := PathToFileURI(project)
 		require.Nil(t, openDocument(t, session, uri, 1, blank))
 		require.Nil(t, changeDocument(t, session, uri, 2, modified))
@@ -324,6 +329,7 @@ func TestFactoryDiagnosticsUseOpenDependencyFiles(t *testing.T) {
 	projectPath := filepath.Join(root, deps.ProjectFileName)
 	lockPath := filepath.Join(root, deps.ProjectLockFileName)
 	session, sent := newDiagnosticSession(t)
+	initializeTestSession(t, session)
 	session.projects = newProjectCacheWithRemote(root, func() (cachedRemoteSource, error) {
 		return &resolve.RemoteResolver{CacheRoot: cacheRoot}, nil
 	})

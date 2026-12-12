@@ -27,6 +27,7 @@ func testDependencyDiagnostics(t *testing.T, configure func(*testing.T, *Session
 			text := readDiagnosticFixture(t, "valid/library-api")
 			require.NoError(t, os.WriteFile(path, []byte(text), 0o644))
 			session := NewSession("dev")
+			initializeTestSession(t, session)
 			session.projects = newProjectCacheWithRemote(root, func() (cachedRemoteSource, error) {
 				return &resolve.RemoteResolver{CacheRoot: cacheRoot}, nil
 			})
@@ -36,7 +37,7 @@ func testDependencyDiagnostics(t *testing.T, configure func(*testing.T, *Session
 				return nil
 			})
 			if configure != nil {
-					configure(t, session)
+				configure(t, session)
 			}
 			uri := PathToFileURI(path)
 			require.Nil(t, openDocument(t, session, uri, 1, text))

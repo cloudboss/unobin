@@ -136,6 +136,7 @@ func TestDocumentSymbolsInvalidSourceReturnsNoSymbols(t *testing.T) {
 
 func TestSessionDocumentSymbolsReturnsOpenDocumentSymbols(t *testing.T) {
 	session := NewSession("dev")
+	initializeTestSession(t, session)
 	src, _ := symbolFixture(t, "factory.ub")
 
 	rpcErr := openDocument(t, session, "file:///tmp/factory.ub", 1, src)

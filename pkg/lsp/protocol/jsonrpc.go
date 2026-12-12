@@ -9,12 +9,13 @@ import (
 )
 
 const (
-	ErrorCodeParseError     = -32700
-	ErrorCodeInvalidRequest = -32600
-	ErrorCodeMethodNotFound = -32601
-	ErrorCodeInvalidParams  = -32602
-	ErrorCodeInternalError  = -32603
-	ErrorCodeRequestCancel  = -32800
+	ErrorCodeParseError           = -32700
+	ErrorCodeInvalidRequest       = -32600
+	ErrorCodeMethodNotFound       = -32601
+	ErrorCodeInvalidParams        = -32602
+	ErrorCodeInternalError        = -32603
+	ErrorCodeServerNotInitialized = -32002
+	ErrorCodeRequestCancel        = -32800
 )
 
 type idKind int

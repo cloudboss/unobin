@@ -768,6 +768,7 @@ func TestSessionCompletionInvalidSourceReturnsEmptyList(t *testing.T) {
 	source := ubtest.ReadFixture(t,
 		"testdata/ub/completion/invalid/incomplete-resource.ub")
 	session := NewSession("dev")
+	initializeTestSession(t, session)
 	rpcErr := openDocument(t, session, uri, 1, source)
 	require.Nil(t, rpcErr)
 
@@ -782,6 +783,7 @@ func TestSessionCompletionInvalidSourceReturnsEmptyList(t *testing.T) {
 func TestSessionCompletionReturnsItems(t *testing.T) {
 	_, path, source := completionProject(t)
 	session := NewSession("dev")
+	initializeTestSession(t, session)
 	uri := PathToFileURI(path)
 	rpcErr := openDocument(t, session, uri, 1, source)
 	require.Nil(t, rpcErr)

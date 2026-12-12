@@ -1,0 +1,13 @@
+textDocument/documentSymbol {"code":-32002,"message":"server is not initialized"}
+workspace/symbol {"code":-32002,"message":"server is not initialized"}
+exit {"code":-32002,"message":"server is not initialized"}
+initialize {"code":-32602,"message":"json: cannot unmarshal array into Go value of type protocol.InitializeParams"}
+textDocument/hover {"code":-32002,"message":"server is not initialized"}
+open before initialize false
+shutdown {"code":-32002,"message":"server is not initialized"}
+initialize null
+initialize {"code":-32600,"message":"server is already initialized"}
+textDocument/documentSymbol {"code":-32602,"message":"document is not open: file:///tmp/factory.ub"}
+textDocument/documentSymbol null
+shutdown null
+textDocument/documentSymbol {"code":-32600,"message":"server is shut down"}

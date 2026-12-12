@@ -75,6 +75,7 @@ func newQueuedEditorBenchmark(b *testing.B) queuedEditorBenchmark {
 			failures <- err
 		}
 	}()
+	initializeTestConnection(b, inputWriter, outputReader)
 	go func() {
 		defer func() {
 			_ = outputReader.Close()

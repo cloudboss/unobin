@@ -23,6 +23,7 @@ func TestCompositeDefinitionsReuseUnchangedFiles(t *testing.T) {
 	sibling := ubtest.ReadValidFixture(t, "testdata/ub/definition", "cached-package-library")
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "sibling.ub"), []byte(sibling), 0o644))
 	session := NewSession("dev")
+	initializeTestSession(t, session)
 	session.projects = NewProjectCache(root)
 	uri := PathToFileURI(library)
 	openText := ubtest.ReadFixture(t, library)
@@ -468,6 +469,7 @@ func TestDefinitionInvalidSourceReturnsNoLocations(t *testing.T) {
 func TestSessionDefinitionReturnsLocations(t *testing.T) {
 	root, factoryPath, factorySource, _ := definitionProject(t)
 	session := NewSession("dev")
+	initializeTestSession(t, session)
 	session.projects = NewProjectCache(root)
 	uri := PathToFileURI(factoryPath)
 	rpcErr := openDocument(t, session, uri, 1, factorySource)
@@ -486,6 +488,7 @@ func TestSessionDefinitionResolvesRelativeParentImport(t *testing.T) {
 	projectDir, factoryPath, factorySource, libraryPath, librarySource :=
 		relativeParentDefinitionProject(t, false)
 	session := NewSession("dev")
+	initializeTestSession(t, session)
 	session.projects = NewProjectCache(projectDir)
 	uri := PathToFileURI(factoryPath)
 	rpcErr := openDocument(t, session, uri, 1, factorySource)
@@ -504,6 +507,7 @@ func TestSessionDefinitionRejectsImportOutsideProject(t *testing.T) {
 	projectDir, factoryPath, factorySource, _, _ :=
 		relativeParentDefinitionProject(t, true)
 	session := NewSession("dev")
+	initializeTestSession(t, session)
 	session.projects = NewProjectCache(projectDir)
 	uri := PathToFileURI(factoryPath)
 	rpcErr := openDocument(t, session, uri, 1, factorySource)

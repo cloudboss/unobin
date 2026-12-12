@@ -20,6 +20,7 @@ func TestSessionDiagnosticsRejectObsoleteCompletion(t *testing.T) {
 	invalid := ubtest.ReadFixture(t, "testdata/ub/diagnostics/invalid/parse-error.ub")
 	valid := ubtest.ReadValidFixture(t, "testdata/ub/diagnostics", "factory")
 	session := NewSession("dev")
+	initializeTestSession(t, session)
 	updates := make(chan protocol.PublishDiagnosticsParams, 8)
 	session.SetSender(func(method string, params any) error {
 		if method != "textDocument/publishDiagnostics" {
@@ -76,6 +77,7 @@ func TestSessionQueuedChangesAnalyzeLatestVersion(t *testing.T) {
 	invalid := ubtest.ReadFixture(t, "testdata/ub/diagnostics/invalid/parse-error.ub")
 	valid := ubtest.ReadValidFixture(t, "testdata/ub/diagnostics", "factory")
 	session := NewSession("dev")
+	initializeTestSession(t, session)
 	updates := make(chan protocol.PublishDiagnosticsParams, 8)
 	session.SetSender(func(_ string, params any) error {
 		updates <- params.(protocol.PublishDiagnosticsParams)
@@ -130,6 +132,7 @@ func TestSessionAsyncDependencyChangesRepublishDiagnostics(t *testing.T) {
 func TestSessionConcurrentFeaturesSharePendingSyntax(t *testing.T) {
 	text := ubtest.ReadValidFixture(t, "testdata/ub/diagnostics", "factory")
 	session := NewSession("dev")
+	initializeTestSession(t, session)
 	updates := make(chan protocol.PublishDiagnosticsParams, 1)
 	session.SetSender(func(_ string, params any) error {
 		updates <- params.(protocol.PublishDiagnosticsParams)
@@ -162,6 +165,7 @@ func TestSessionConcurrentFeaturesSharePendingSyntax(t *testing.T) {
 func TestSessionShutdownJoinsDiagnosticWorkers(t *testing.T) {
 	text := ubtest.ReadValidFixture(t, "testdata/ub/diagnostics", "factory")
 	session := NewSession("dev")
+	initializeTestSession(t, session)
 	updates := make(chan protocol.PublishDiagnosticsParams, 1)
 	session.SetSender(func(_ string, params any) error {
 		updates <- params.(protocol.PublishDiagnosticsParams)
@@ -212,6 +216,7 @@ func TestSessionCloseAndReopenRejectsOldDiagnostics(t *testing.T) {
 	invalid := ubtest.ReadFixture(t, "testdata/ub/diagnostics/invalid/parse-error.ub")
 	valid := ubtest.ReadValidFixture(t, "testdata/ub/diagnostics", "factory")
 	session := NewSession("dev")
+	initializeTestSession(t, session)
 	updates := make(chan protocol.PublishDiagnosticsParams, 8)
 	session.SetSender(func(_ string, params any) error {
 		updates <- params.(protocol.PublishDiagnosticsParams)
@@ -259,15 +264,15 @@ func TestServeReturnsDiagnosticWriteFailure(t *testing.T) {
 	text := ubtest.ReadValidFixture(t, "testdata/ub/diagnostics", "factory")
 	inputReader, inputWriter := io.Pipe()
 	failure := errors.New("diagnostic write failed")
-	writer := &diagnosticFailureWriter{err: failure, release: make(chan struct{})}
-	var releaseOnce sync.Once
-	unblock := func() { releaseOnce.Do(func() { close(writer.release) }) }
+	outputReader, outputWriter := io.Pipe()
 	stopped := make(chan error, 1)
-	go func() { stopped <- Serve(context.Background(), inputReader, writer, "dev") }()
+	go func() { stopped <- Serve(context.Background(), inputReader, outputWriter, "dev") }()
 	t.Cleanup(func() {
-		unblock()
-		require.NoError(t, errors.Join(inputWriter.Close(), inputReader.Close()))
+		require.NoError(t, errors.Join(inputWriter.Close(), inputReader.Close(),
+			outputWriter.Close(), outputReader.Close()))
 	})
+	initializeTestConnection(t, inputWriter, outputReader)
+	require.NoError(t, outputReader.CloseWithError(failure))
 	params, err := json.Marshal(protocol.DidOpenTextDocumentParams{
 		TextDocument: protocol.TextDocumentItem{URI: "file:///tmp/factory.ub", Version: 1, Text: text},
 	})
@@ -277,7 +282,6 @@ func TestServeReturnsDiagnosticWriteFailure(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.NoError(t, protocol.WriteMessage(inputWriter, request))
-	unblock()
 	select {
 	case err := <-stopped:
 		require.ErrorIs(t, err, failure)
@@ -286,19 +290,10 @@ func TestServeReturnsDiagnosticWriteFailure(t *testing.T) {
 	}
 }
 
-type diagnosticFailureWriter struct {
-	err     error
-	release chan struct{}
-}
-
-func (w *diagnosticFailureWriter) Write([]byte) (int, error) {
-	<-w.release
-	return 0, w.err
-}
-
 func TestSessionCancelsFeatureWaitingForProjectAnalysis(t *testing.T) {
 	text := ubtest.ReadValidFixture(t, "testdata/ub/diagnostics", "factory")
 	session := NewSession("dev")
+	initializeTestSession(t, session)
 	prepared := make(chan struct{})
 	session.analyzeDocument = func(doc *Document) *documentAnalysis {
 		analysis := analyzeDocumentSyntax(doc)

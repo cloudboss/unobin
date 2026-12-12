@@ -84,6 +84,7 @@ func TestHoverAssetMetadataCacheInvalidation(t *testing.T) {
 func TestAssetHoverReadsTheFileAgainAfterClose(t *testing.T) {
 	root, path, source := assetEditorProject(t, "factory")
 	session, _ := newDiagnosticSession(t)
+	initializeTestSession(t, session)
 	uri := PathToFileURI(path)
 	pos := positionInText(source, "asset.file", "file")
 	_, other, otherSource := assetEditorProject(t, "factory")
@@ -205,6 +206,7 @@ func TestHoverInvalidSourceReturnsNoHover(t *testing.T) {
 func TestSessionHoverReturnsContents(t *testing.T) {
 	_, path, source := completionProject(t)
 	session := NewSession("dev")
+	initializeTestSession(t, session)
 	uri := PathToFileURI(path)
 	rpcErr := openDocument(t, session, uri, 1, source)
 	require.Nil(t, rpcErr)
@@ -221,6 +223,7 @@ func TestSessionHoverInvalidSourceReturnsNoHover(t *testing.T) {
 	_, path, source := inputDeclarationCompletionProject(t)
 	source, pos := inputDeclarationSourceWithPrefix(t, source, "h")
 	session := NewSession("dev")
+	initializeTestSession(t, session)
 	uri := PathToFileURI(path)
 	rpcErr := openDocument(t, session, uri, 1, source)
 	require.Nil(t, rpcErr)

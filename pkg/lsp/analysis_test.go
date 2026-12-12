@@ -73,6 +73,7 @@ func TestDocumentAnalysisConcurrentSymbols(t *testing.T) {
 func TestSessionDocumentSymbolsCannotChangeCachedSymbols(t *testing.T) {
 	text := ubtest.ReadValidFixture(t, "testdata/ub/analysis", "scopes")
 	session := NewSession("dev")
+	initializeTestSession(t, session)
 	uri := "file:///tmp/library.ub"
 	require.Nil(t, openDocument(t, session, uri, 1, text))
 	want, rpcErr := DocumentSymbolsForText("/tmp/library.ub", text)
@@ -92,6 +93,7 @@ func TestSessionFeaturesReuseDocumentAnalysis(t *testing.T) {
 	_, path, text := completionProject(t)
 	uri := PathToFileURI(path)
 	session := NewSession("dev")
+	initializeTestSession(t, session)
 	builds := 0
 	session.analyzeDocument = func(doc *Document) *documentAnalysis {
 		builds++
@@ -147,6 +149,7 @@ func TestSessionFeaturesReuseDocumentAnalysis(t *testing.T) {
 func TestSessionDependencyChangeInvalidatesDocumentAnalysis(t *testing.T) {
 	root, path, text := completionProject(t)
 	session := NewSession("dev")
+	initializeTestSession(t, session)
 	uri := PathToFileURI(path)
 	require.Nil(t, openDocument(t, session, uri, 1, text))
 	doc, ok := session.documents.Get(uri)
@@ -162,6 +165,7 @@ func TestSessionDependencyChangeInvalidatesDocumentAnalysis(t *testing.T) {
 
 func TestSessionDiagnosticsUsesParsedDocument(t *testing.T) {
 	session, sent := newDiagnosticSession(t)
+	initializeTestSession(t, session)
 	text := ubtest.ReadFixture(t, "testdata/ub/diagnostics/invalid/parse-error.ub")
 	builds := 0
 	session.analyzeDocument = func(doc *Document) *documentAnalysis {
@@ -183,6 +187,7 @@ func TestSessionMalformedCompletionKeepsCachedSource(t *testing.T) {
 	_, path, text := inputDeclarationCompletionProject(t)
 	text, pos := inputDeclarationSourceWithPrefix(t, text, "d")
 	session := NewSession("dev")
+	initializeTestSession(t, session)
 	uri := PathToFileURI(path)
 	require.Nil(t, openDocument(t, session, uri, 1, text))
 	doc, ok := session.documents.Get(uri)
@@ -207,6 +212,7 @@ func TestSessionCompletionRepairsPartialReference(t *testing.T) {
 	text = strings.Replace(text, "value: input.region", "value: input.", 1)
 	pos := OffsetToLSP(text, strings.Index(text, "value: input.")+len("value: input."))
 	session := NewSession("dev")
+	initializeTestSession(t, session)
 	uri := PathToFileURI(path)
 	require.Nil(t, openDocument(t, session, uri, 1, text))
 	doc, ok := session.documents.Get(uri)

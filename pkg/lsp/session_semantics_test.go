@@ -23,6 +23,7 @@ func TestUnsavedImportedLibrary(t *testing.T) {
 	ubtest.Run(t, dir, func(_ string, renamed []byte) (string, []string) {
 		root, path, text, library := definitionProject(t)
 		session := NewSession("dev")
+		initializeTestSession(t, session)
 		sent := make(chan protocol.PublishDiagnosticsParams, 8)
 		session.SetSender(func(_ string, params any) error {
 			sent <- params.(protocol.PublishDiagnosticsParams)
@@ -85,6 +86,7 @@ func TestWatchedLibraryCreationUpdatesImporter(t *testing.T) {
 	moved := filepath.Join(root, "elsewhere")
 	require.NoError(t, os.Rename(filepath.Dir(library), moved))
 	session, sent := newDiagnosticSession(t)
+	initializeTestSession(t, session)
 	session.projects = NewProjectCache(root)
 	uri := PathToFileURI(path)
 	require.Nil(t, openDocument(t, session, uri, 1, text))
@@ -217,6 +219,7 @@ func semanticEditorSession(t *testing.T) (
 	require.NoError(t, os.WriteFile(path, []byte(text), 0o644))
 	remote := &countedEditorRemote{source: &resolve.RemoteResolver{CacheRoot: cacheRoot}}
 	session := NewSession("dev")
+	initializeTestSession(t, session)
 	session.projects = newProjectCacheWithRemote(root, func() (cachedRemoteSource, error) {
 		return remote, nil
 	})

@@ -185,6 +185,7 @@ func (f editorBenchmarkFixture) open(
 ) (*Session, <-chan protocol.PublishDiagnosticsParams) {
 	b.Helper()
 	session := NewSession("benchmark")
+	initializeTestSession(b, session)
 	session.projects = NewProjectCache(f.root)
 	updates := make(chan protocol.PublishDiagnosticsParams, 64)
 	session.SetSender(func(method string, params any) error {
@@ -283,8 +284,12 @@ func editorBenchmarkRequest(b *testing.B, session *Session, method string, param
 	b.Helper()
 	body, err := json.Marshal(params)
 	require.NoError(b, err)
+	var id *protocol.ID
+	if method == "initialize" || method == "shutdown" {
+		id = protocol.NewNumberID(1)
+	}
 	_, rpcErr := session.HandleRequest(context.Background(), &protocol.RequestMessage{
-		JSONRPC: "2.0", Method: method, Params: body,
+		JSONRPC: "2.0", ID: id, Method: method, Params: body,
 	})
 	require.Nil(b, rpcErr)
 }
