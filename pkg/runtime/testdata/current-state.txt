@@ -1,0 +1,15 @@
+blank destroy plan current revision: invalid current revision
+blank destroy apply current revision: invalid current revision
+blank refresh current revision: invalid current revision
+blank update current revision: invalid current revision
+creates, reads, updates, deletes 0 0 0 0
+foreign destroy plan snapshot <revision>: snapshot belongs to stack "staging", expected "prod"
+foreign destroy apply snapshot <revision>: snapshot belongs to stack "staging", expected "prod"
+foreign refresh snapshot <revision>: snapshot belongs to stack "staging", expected "prod"
+foreign update snapshot <revision>: snapshot belongs to stack "staging", expected "prod"
+creates, reads, updates, deletes 0 0 0 0
+unnamed destroy plan snapshot <revision>: snapshot belongs to stack "", expected "prod"
+unnamed destroy apply snapshot <revision>: snapshot belongs to stack "", expected "prod"
+unnamed refresh snapshot <revision>: snapshot belongs to stack "", expected "prod"
+unnamed update snapshot <revision>: snapshot belongs to stack "", expected "prod"
+creates, reads, updates, deletes 0 0 0 0

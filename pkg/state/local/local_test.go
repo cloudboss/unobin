@@ -77,6 +77,21 @@ func TestStoreCurrentEmpty(t *testing.T) {
 	require.True(t, errors.Is(err, sdkstate.ErrNoCurrent))
 }
 
+func TestStoreRejectsCorruptCurrentRevision(t *testing.T) {
+	store := newStore(t)
+	want, err := os.ReadFile("../testdata/current-revision.err")
+	require.NoError(t, err)
+	for _, body := range []string{"", " \t\n", "../other", "first\nsecond"} {
+		err := os.WriteFile(filepath.Join(store.dir, "current"), []byte(body), 0o600)
+		require.NoError(t, err)
+		rev, err := store.CurrentRev()
+		require.Empty(t, rev)
+		require.Error(t, err)
+		assert.NotErrorIs(t, err, sdkstate.ErrNoCurrent)
+		assert.Equal(t, string(want), err.Error()+"\n")
+	}
+}
+
 func TestStoreWriteAndRead(t *testing.T) {
 	s := newStore(t)
 	snap := sampleSnapshot()
@@ -181,19 +196,19 @@ func TestStoreCurrentSurvivesNewWrites(t *testing.T) {
 	s := newStore(t)
 
 	first := sampleSnapshot()
-	first.Stack = "first"
+	first.Factory.Version = "first"
 	rev, err := s.Write(first)
 	require.NoError(t, err)
 	require.NoError(t, s.SetCurrent(rev))
 
 	second := sampleSnapshot()
-	second.Stack = "second"
+	second.Factory.Version = "second"
 	_, err = s.Write(second)
 	require.NoError(t, err)
 
 	got, err := s.Current()
 	require.NoError(t, err)
-	require.Equal(t, "first", got.Stack)
+	require.Equal(t, first, got)
 }
 
 func mustList(t *testing.T, s *Store) []string {

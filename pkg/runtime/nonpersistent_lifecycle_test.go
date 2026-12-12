@@ -339,7 +339,7 @@ func TestLegacyV2SnapshotMigrationStripsTemporaryConfigFields(t *testing.T) {
 	legacyJSON := []byte(`{
   "format-version": 2,
   "factory": {"name": "np-test", "version": "v1", "content-revision": "r1"},
-  "stack": "dev",
+  "stack": "prod",
   "entries": [
     {
       "address": "data-source.session",

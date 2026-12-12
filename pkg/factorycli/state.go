@@ -367,7 +367,7 @@ func runLockedStateMutation[T any](
 	if startingRevision == nil {
 		return nil, state.ErrNoCurrent
 	}
-	snap, err := store.Get(*startingRevision)
+	snap, err := state.ReadSnapshot(store, *startingRevision)
 	if err != nil {
 		return nil, err
 	}
@@ -657,7 +657,7 @@ func newStateListCmd(info Info) *cobra.Command {
 			}
 			var snapshot *state.Snapshot
 			if revision != nil {
-				snapshot, err = metadata.Store.Get(*revision)
+				snapshot, err = state.ReadSnapshot(metadata.Store, *revision)
 				if err != nil {
 					return commandResultFailure(cmd, format, collector.Diagnostics(), err)
 				}
@@ -772,7 +772,7 @@ func newStateShowCmd(info Info) *cobra.Command {
 					cmd, format, collector.Diagnostics(), state.ErrNoCurrent,
 				)
 			}
-			snap, err := metadata.Store.Get(*revision)
+			snap, err := state.ReadSnapshot(metadata.Store, *revision)
 			if err != nil {
 				return commandResultFailure(cmd, format, collector.Diagnostics(), err)
 			}
@@ -819,7 +819,7 @@ func newStatePullCmd(info Info) *cobra.Command {
 			if len(args) == 0 {
 				snap, err = store.Current()
 			} else {
-				snap, err = store.Get(args[0])
+				snap, err = state.ReadSnapshot(store, args[0])
 			}
 			if err != nil {
 				return err

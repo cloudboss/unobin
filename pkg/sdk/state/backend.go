@@ -3,6 +3,7 @@ package state
 import (
 	"context"
 	"errors"
+	"fmt"
 )
 
 // Backend is the contract a state backend satisfies. The runtime reads
@@ -36,3 +37,19 @@ type Lock interface {
 // ErrNoCurrent is returned by Backend.Current and Backend.CurrentRev when
 // no snapshot has been written for the stack yet.
 var ErrNoCurrent = errors.New("no current snapshot")
+
+// ReadSnapshot checks the stack before a caller uses a stored revision.
+// Factory versions and content revisions can change between runs.
+func ReadSnapshot(store Backend, rev string) (*Snapshot, error) {
+	snap, err := store.Get(rev)
+	if err != nil {
+		return nil, err
+	}
+	if snap == nil {
+		return nil, errors.New("backend returned a nil snapshot")
+	}
+	if stack := store.Stack(); snap.Stack != stack {
+		return nil, fmt.Errorf("snapshot belongs to stack %q, expected %q", snap.Stack, stack)
+	}
+	return snap, nil
+}

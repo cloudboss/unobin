@@ -44,6 +44,7 @@ func TestCompositeStateMovesAfterAliasRename(t *testing.T) {
 	snap := &state.Snapshot{
 		FormatVersion: state.CurrentFormatVersion,
 		Factory:       stack,
+		Stack:         store.Stack(),
 		Scopes: []*state.Scope{{
 			Address:  "resource.app",
 			Category: string(NodeResource),

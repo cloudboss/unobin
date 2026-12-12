@@ -20,6 +20,7 @@ func TestRefreshPreservesNonResourceEntries(t *testing.T) {
 	)
 	snapshot.Outputs = map[string]any{"status": "complete"}
 	store := newStateStore(t)
+	snapshot.Stack = store.Stack()
 	revision, err := store.Write(snapshot)
 	require.NoError(t, err)
 	require.NoError(t, store.SetCurrent(revision))

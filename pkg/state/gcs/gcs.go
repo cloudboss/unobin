@@ -118,7 +118,7 @@ func (s *Store) Current() (*sdkstate.Snapshot, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.Get(rev)
+	return sdkstate.ReadSnapshot(s, rev)
 }
 
 func (s *Store) CurrentRev() (string, error) {
@@ -296,11 +296,7 @@ func (s *Store) currentRev() (string, error) {
 		}
 		return "", err
 	}
-	rev := strings.TrimSpace(string(body))
-	if rev == "" {
-		return "", sdkstate.ErrNoCurrent
-	}
-	return rev, nil
+	return sdkstate.ParseCurrentRevision(body)
 }
 
 func (s *Store) holderDescription() string {

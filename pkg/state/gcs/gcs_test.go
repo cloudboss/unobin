@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"os"
 	"testing"
 	"time"
 
@@ -32,7 +33,7 @@ func sampleSnapshot() *sdkstate.Snapshot {
 			Version:         "v2.0.3",
 			ContentRevision: "abc123def456",
 		},
-		Stack:       "prod-east-alpha",
+		Stack:       testStack,
 		GeneratedAt: time.Date(2026, 4, 30, 12, 0, 0, 0, time.UTC),
 		Entries: []*sdkstate.Entry{
 			{
@@ -132,6 +133,23 @@ func TestStoreCurrentEmpty(t *testing.T) {
 	require.ErrorIs(t, err, sdkstate.ErrNoCurrent)
 	_, err = store.CurrentRev()
 	require.ErrorIs(t, err, sdkstate.ErrNoCurrent)
+}
+
+func TestStoreRejectsCorruptCurrentRevision(t *testing.T) {
+	store, _ := testStore(t)
+	want, err := os.ReadFile("../testdata/current-revision.err")
+	require.NoError(t, err)
+	for _, body := range []string{"", " \t\n", "../other", "first\nsecond"} {
+		_, err := store.client.putObject(
+			t.Context(), store.key("current"), []byte(body), store.putOptions(false),
+		)
+		require.NoError(t, err)
+		rev, err := store.CurrentRev()
+		require.Empty(t, rev)
+		require.Error(t, err)
+		assert.NotErrorIs(t, err, sdkstate.ErrNoCurrent)
+		assert.Equal(t, string(want), err.Error()+"\n")
+	}
 }
 
 func TestStoreWriteAndRead(t *testing.T) {

@@ -90,7 +90,7 @@ func (s *Store) Current() (*sdkstate.Snapshot, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.Get(rev)
+	return sdkstate.ReadSnapshot(s, rev)
 }
 
 // CurrentRev returns the rev the current pointer names, or sdkstate.ErrNoCurrent.
@@ -323,9 +323,5 @@ func (s *Store) currentRev() (string, error) {
 		}
 		return "", err
 	}
-	rev := strings.TrimSpace(string(b))
-	if rev == "" {
-		return "", sdkstate.ErrNoCurrent
-	}
-	return rev, nil
+	return sdkstate.ParseCurrentRevision(b)
 }

@@ -146,6 +146,7 @@ func TestPlanApplyRefreshAndOutputCommands(t *testing.T) {
 	writeTestSnapshot(t, info, "dev", &state.Snapshot{
 		FormatVersion: state.CurrentFormatVersion,
 		Factory:       state.FactoryInfo{Name: info.FactoryName},
+		Stack:         "dev",
 		Outputs:       map[string]any{"greeting": "hi", "count": int64(3)},
 	})
 
@@ -185,6 +186,7 @@ func TestStateSubcommands(t *testing.T) {
 	snap1 := &state.Snapshot{
 		FormatVersion: state.CurrentFormatVersion,
 		Factory:       state.FactoryInfo{Name: info.FactoryName},
+		Stack:         "dev",
 		Entries: []*state.Entry{
 			{
 				Address:  "action.old",

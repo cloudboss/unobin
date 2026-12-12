@@ -2,6 +2,7 @@ package state
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -42,6 +43,14 @@ func NormalizePrefix(prefix string) (string, error) {
 // ValidateRevision verifies that rev is a safe snapshot revision name.
 func ValidateRevision(rev string) error {
 	return ValidatePathSegment("revision", rev)
+}
+
+func ParseCurrentRevision(body []byte) (string, error) {
+	rev := strings.TrimSpace(string(body))
+	if ValidateRevision(rev) != nil || strings.ContainsAny(rev, "\r\n") {
+		return "", errors.New("invalid current revision")
+	}
+	return rev, nil
 }
 
 func SortRevisions(revisions []string) []string {

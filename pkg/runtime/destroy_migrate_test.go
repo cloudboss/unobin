@@ -69,6 +69,7 @@ func TestDestroyMigratesOldSchemaVersion(t *testing.T) {
 	snap := &state.Snapshot{
 		FormatVersion: state.CurrentFormatVersion,
 		Factory:       stack,
+		Stack:         store.Stack(),
 		Entries: []*state.Entry{{
 			Address:       "resource.thing",
 			Category:      string(NodeResource),

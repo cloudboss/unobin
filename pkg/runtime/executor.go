@@ -314,7 +314,7 @@ func (e *Executor) initRun(
 		next:              state.NewSnapshot(e.Factory, e.Store.Stack()),
 	}
 	if revision != "" {
-		prior, err := e.Store.Get(revision)
+		prior, err := state.ReadSnapshot(e.Store, revision)
 		if err != nil {
 			return nil, diagnostic.Context("snapshot "+revision, err)
 		}

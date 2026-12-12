@@ -2,11 +2,16 @@ package runtime
 
 import (
 	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/cloudboss/unobin/internal/ubtest"
 	"github.com/cloudboss/unobin/pkg/sdk/state"
 )
 
@@ -54,4 +59,56 @@ func TestApplyPlanStackIdentity(t *testing.T) {
 			assert.ErrorIs(t, err, state.ErrNoCurrent)
 		})
 	}
+}
+
+func TestCurrentStateBeforeProviderCalls(t *testing.T) {
+	var got strings.Builder
+	for _, problem := range []string{"blank", "foreign", "unnamed"} {
+		var calls resourceCounters
+		store := newStateStore(t)
+		factory := state.FactoryInfo{Name: "test-stack", Version: "v0", ContentRevision: "c0"}
+		exec := planTestExecutor(t, refreshFixture(t, "resource-one"),
+			resourceModules(&calls), store, factory)
+		applyOnce(t, exec)
+		exec.Factory.Version = "v1"
+		exec.Factory.ContentRevision = "c1"
+		exec.Destroy = true
+		plan, err := exec.Plan(t.Context())
+		require.NoError(t, err)
+		if problem == "blank" {
+			dir := filepath.Join(store.Root, store.Factory, store.Stack())
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "current"), nil, 0o600))
+		} else {
+			snap, err := store.Current()
+			require.NoError(t, err)
+			snap.Stack = ""
+			if problem == "foreign" {
+				snap.Stack = "staging"
+			}
+			rev, err := store.Write(snap)
+			require.NoError(t, err)
+			require.NoError(t, store.SetCurrent(rev))
+			plan.StateRev = rev
+		}
+		calls = resourceCounters{}
+		_, planErr := exec.Plan(t.Context())
+		_, applyErr := planAndApplyExisting(exec, plan)
+		_, refreshErr := exec.Refresh(t.Context())
+		exec.Destroy = false
+		_, updateErr := planAndApply(exec)
+		for _, op := range []struct {
+			name string
+			err  error
+		}{
+			{"destroy plan", planErr}, {"destroy apply", applyErr},
+			{"refresh", refreshErr}, {"update", updateErr},
+		} {
+			fmt.Fprintln(&got, problem, op.name, strings.ReplaceAll(
+				runtimeErrorString(op.err), plan.StateRev, "<revision>",
+			))
+		}
+		fmt.Fprintln(&got, "creates, reads, updates, deletes",
+			calls.creates, calls.reads, calls.updates, calls.deletes)
+	}
+	require.Equal(t, ubtest.ReadFixture(t, "testdata/current-state.txt"), got.String())
 }

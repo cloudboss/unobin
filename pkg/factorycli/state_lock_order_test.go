@@ -31,7 +31,7 @@ func (s *lockOrderStore) Stack() string                     { return "dev" }
 func (s *lockOrderStore) Current() (*state.Snapshot, error) { return nil, state.ErrNoCurrent }
 func (s *lockOrderStore) Get(rev string) (*state.Snapshot, error) {
 	s.events = append(s.events, "get "+rev)
-	return &state.Snapshot{}, nil
+	return &state.Snapshot{Stack: s.Stack()}, nil
 }
 func (s *lockOrderStore) Write(*state.Snapshot) (string, error) {
 	return "", errors.New("unused")
