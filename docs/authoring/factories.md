@@ -120,17 +120,26 @@ composite input before reaching Go code.
 
 ### Asset permissions
 
-Unobin records portable Unix modes:
+Unobin normalizes Unix permissions when it bundles an asset. The `mode`
+attribute shows the permissions Unobin uses when it creates each file or
+directory in the cache for `asset.<name>.path`.
 
-| Source entry | Recorded mode | Runtime cache mode |
-| --- | --- | --- |
-| Directory | `0755` | `0555` |
-| Regular file with an execute bit | `0755` | `0555` |
-| Other regular file | `0644` | `0444` |
+| Source entry | Mode |
+| --- | --- |
+| Directory | `0755` |
+| Regular file with any execute bit set | `0755` |
+| Other regular file | `0644` |
 
-Setuid, setgid, and sticky bits are rejected. Ownership, ACLs, extended
-attributes, and timestamps are not included. A permission change affects asset
-identity even when the file bytes do not change.
+Only the owner has write permission. The execute bit lets users traverse
+a directory or run an executable file.
+
+Unobin rejects entries with setuid, setgid, or sticky bits. It omits
+ownership, ACLs, extended attributes, and timestamps.
+
+A permission change affects asset identity only if it changes the
+normalized mode. For example, changing a file from `0600` to `0644`
+leaves its identity unchanged. Changing it from `0644` to `0755` changes
+its identity even if the contents stay the same.
 
 ### Asset cache
 

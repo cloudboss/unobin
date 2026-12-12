@@ -1,0 +1,21 @@
+executable 0755 -> 0755
+embedded true <nil>
+embedded false <nil>
+plain 0644 -> 0644
+embedded true <nil>
+embedded false <nil>
+remove execute 0755 -> 0644
+embedded true asset <asset.tool.path>: read cache: file payload has the wrong mode
+embedded false asset <asset.tool.path>: read cache: file payload does not match the reference
+add execute 0644 -> 0755
+embedded true asset <asset.tool.path>: read cache: file payload has the wrong mode
+embedded false asset <asset.tool.path>: read cache: file payload does not match the reference
+restrict read 0644 -> 0600
+embedded true asset <asset.tool.path>: read cache: file payload has the wrong mode
+embedded false asset <asset.tool.path>: read cache: file payload does not match the reference
+add write 0755 -> 0775
+embedded true asset <asset.tool.path>: read cache: file payload has the wrong mode
+embedded false asset <asset.tool.path>: read cache: file payload does not match the reference
+edit bytes 0644 -> 0644
+embedded true asset <asset.tool.path>: read cache: content SHA-256 does not match
+embedded false asset <asset.tool.path>: read cache: file payload does not match the reference

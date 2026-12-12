@@ -3,6 +3,7 @@ package asset
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/cloudboss/unobin/internal/ubtest"
 	"github.com/cloudboss/unobin/pkg/lang/syntax"
 )
 
@@ -55,6 +57,59 @@ func TestCacheMaterializesExecutableFilePath(t *testing.T) {
 	path := resolved.(string)
 
 	require.Equal(t, fs.FileMode(0o755), mustStat(t, path).Mode().Perm())
+}
+
+func TestReopenedFilePathsCheckPermissionsAndContents(t *testing.T) {
+	tests := []struct {
+		name            string
+		source, changed fs.FileMode
+		edit            bool
+	}{
+		{"executable", 0o700, 0o755, false},
+		{"plain", 0o600, 0o644, false},
+		{"remove execute", 0o755, 0o644, false},
+		{"add execute", 0o644, 0o755, false},
+		{"restrict read", 0o644, 0o600, false},
+		{"add write", 0o755, 0o775, false},
+		{"edit bytes", 0o644, 0o644, true},
+	}
+	var got bytes.Buffer
+	for _, tt := range tests {
+		captured := bundleCapture(t, fstest.MapFS{
+			"factory.ub": {},
+			"tool":       {Data: []byte("sample"), Mode: tt.source},
+		}, []syntax.AssetDecl{captureDeclaration("tool", "tool")})
+		catalog, set := cacheCatalog(t, captured)
+		value, err := set.Value("tool", "")
+		require.NoError(t, err)
+		root := filepath.Join(t.TempDir(), "cache")
+		cache, err := NewCache(catalog, root)
+		require.NoError(t, err)
+		resolved, err := cache.Resolve(string(value.Path))
+		require.NoError(t, err)
+		path := resolved.(string)
+		fmt.Fprintf(&got, "%s %04o -> %04o\n", tt.name, mustStat(t, path).Mode(), tt.changed)
+		require.NoError(t, os.Chmod(path, tt.changed))
+		content := []byte("sample")
+		if tt.edit {
+			content = []byte("edited")
+			require.NoError(t, os.WriteFile(path, content, tt.changed))
+		}
+		for _, bundle := range []*Catalog{catalog, nil} {
+			fresh, err := NewCache(bundle, root)
+			require.NoError(t, err)
+			current, err := fresh.Resolve(string(value.Path))
+			if err == nil {
+				require.Equal(t, path, current)
+			} else {
+				require.Nil(t, current)
+			}
+			fmt.Fprintln(&got, "embedded", bundle != nil, err)
+		}
+		require.Equal(t, tt.changed, mustStat(t, path).Mode().Perm())
+		require.Equal(t, content, mustReadFile(t, path))
+	}
+	require.Equal(t, ubtest.ReadFixture(t, "testdata/file-permissions.txt"), got.String())
 }
 
 func TestCacheMaterializesDirectoryPath(t *testing.T) {

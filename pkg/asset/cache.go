@@ -281,17 +281,25 @@ func readCompletedValue(
 			if err := validateCompletedTree(payloadPath, embedded); err != nil {
 				return nil, err
 			}
-		} else if !info.Mode().IsRegular() {
+			return payloadPath, nil
+		}
+		if !info.Mode().IsRegular() || embedded != nil && embedded.Entry.Kind != EntryKindFile {
 			return nil, fmt.Errorf("file payload is not a regular file")
 		}
-		if embedded != nil && embedded.Entry.Kind == EntryKindFile {
-			content, err := os.ReadFile(payloadPath)
-			if err != nil {
-				return nil, err
-			}
+		mode := fmt.Sprintf("%04o", info.Mode())
+		if embedded != nil && mode != embedded.Entry.Mode {
+			return nil, fmt.Errorf("file payload has the wrong mode")
+		}
+		content, err := os.ReadFile(payloadPath)
+		if err != nil {
+			return nil, err
+		}
+		if embedded != nil {
 			if err := verifyEntryContent(embedded.Entry, content); err != nil {
 				return nil, err
 			}
+		} else if entryIdentity(EntryKindFile, mode, contentSHA256(content)) != marker.EntryIdentity {
+			return nil, fmt.Errorf("file payload does not match the reference")
 		}
 		return payloadPath, nil
 	case ReferenceKindContent:
