@@ -3,6 +3,7 @@ package lsp
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -91,6 +92,26 @@ func TestDocumentSymbolsAssets(t *testing.T) {
 	require.Contains(t, documentSymbolNames(symbols), "asset.tree")
 	requireSymbolNameRange(t, source, findDocumentSymbol(t, symbols, "asset.file"),
 		"file: './data/file.txt'", "file")
+}
+
+func TestDocumentSymbolRangesEncloseCompositeBodies(t *testing.T) {
+	var got strings.Builder
+	for _, fixture := range []struct{ dir, name string }{
+		{"analysis", "scopes"},
+		{"symbols", "library"},
+		{"assets", "library"},
+	} {
+		source := ubtest.ReadValidFixture(t, "testdata/ub/"+fixture.dir, fixture.name)
+		symbols, rpcErr := DocumentSymbolsForText("library.ub", source)
+		require.Nil(t, rpcErr)
+		for _, symbol := range symbols {
+			fmt.Fprintln(&got, symbol.Name, symbol.Range, "name", symbol.SelectionRange)
+			for _, child := range symbol.Children {
+				fmt.Fprintln(&got, " ", child.Name, child.Range)
+			}
+		}
+	}
+	require.Equal(t, ubtest.ReadFixture(t, "testdata/composite-ranges.txt"), got.String())
 }
 
 func TestDocumentSymbolsCompositeAssets(t *testing.T) {

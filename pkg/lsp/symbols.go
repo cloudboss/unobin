@@ -201,6 +201,7 @@ func librarySymbols(
 	for _, export := range library.Exports {
 		name := string(export.Kind) + "." + export.Name.Name
 		symbol := symbolFromSpan(text, lines, name, protocol.SymbolKindClass, export.Name.S)
+		symbol.Range = rangeFromSpanWithLines(text, lines, export.S)
 		symbol.Children = factorySymbols(text, lines, export.Body)
 		symbols = append(symbols, symbol)
 	}

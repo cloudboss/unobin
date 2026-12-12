@@ -1,0 +1,17 @@
+resource.first {{0 0} {4 1}} name {{0 0} {0 5}}
+  input.name {{1 12} {1 16}}
+  local.value {{2 12} {2 17}}
+  output.value {{3 13} {3 18}}
+data-source.second {{5 0} {9 1}} name {{5 0} {5 6}}
+  input.count {{6 12} {6 17}}
+  local.value {{7 12} {7 17}}
+  output.value {{8 13} {8 18}}
+resource.web {{0 0} {0 16}} name {{0 0} {0 3}}
+data-source.lookup {{1 0} {1 22}} name {{1 0} {1 6}}
+action.run {{2 0} {2 14}} name {{2 0} {2 3}}
+resource.first {{0 0} {9 1}} name {{0 0} {0 5}}
+  asset.first {{2 4} {2 9}}
+  local.reference {{6 4} {6 13}}
+resource.second {{11 0} {20 1}} name {{11 0} {11 6}}
+  asset.second {{13 4} {13 10}}
+  local.reference {{17 4} {17 13}}
