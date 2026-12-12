@@ -1,0 +1,1 @@
+actions: { emit: core.echo { echo: input.name } }

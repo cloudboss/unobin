@@ -348,7 +348,7 @@ func (e *Executor) applyAction(ctx context.Context, rs *runState, step *PlanStep
 		ver := rs.markNextDirty()
 		rs.mu.Unlock()
 		_, err := e.persistVersion(rs, ver)
-		return err
+		return diagnostic.Context("action completed but state write failed", err)
 	}
 	rs.mu.Unlock()
 	return nil
@@ -583,7 +583,9 @@ func (e *Executor) applyResource(
 		ver := rs.markNextDirty()
 		rs.mu.Unlock()
 		if _, persistErr := e.persistVersion(rs, ver); persistErr != nil {
-			return diagnostic.Context("replace: persist delete", persistErr)
+			return diagnostic.Context(
+				"replace: prior removal completed but state write failed", persistErr,
+			)
 		}
 		result, err := rt.Create(ctx, receiver, cfg)
 		if err != nil {
@@ -629,7 +631,10 @@ func (e *Executor) applyResource(
 		ver := rs.markNextDirty()
 		rs.mu.Unlock()
 		_, err := e.persistVersion(rs, ver)
-		return err
+		if err != nil {
+			return diagnostic.Context(string(step.Decision)+" completed but state write failed", err)
+		}
+		return nil
 	}
 	rs.mu.Unlock()
 	return nil
@@ -803,7 +808,7 @@ func (e *Executor) applyDestroy(ctx context.Context, rs *runState, step *PlanSte
 	ver := rs.markNextDirty()
 	rs.mu.Unlock()
 	_, err = e.persistVersion(rs, ver)
-	return err
+	return diagnostic.Context("destroy completed but state write failed", err)
 }
 
 // removeRecord drops a state entry that has no external lifecycle - an

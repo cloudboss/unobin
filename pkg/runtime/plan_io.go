@@ -102,6 +102,9 @@ func EncodePlan(p *Plan) ([]byte, error) {
 	if err != nil {
 		return nil, diagnostic.Context("plan", err)
 	}
+	if err := jsonvalue.CheckStored(b); err != nil {
+		return nil, diagnostic.Context("plan", err)
+	}
 	return append(b, '\n'), nil
 }
 
@@ -109,7 +112,7 @@ func EncodePlan(p *Plan) ([]byte, error) {
 // JSON bytes. It restores integer tokens as int64 when they fit, and negative
 // zero, decimals, and exponents as float64.
 func DecodePlan(b []byte) (*PlanFile, error) {
-	if err := jsonvalue.CheckStrict(b); err != nil {
+	if err := jsonvalue.CheckStored(b); err != nil {
 		return nil, diagnostic.Context("plan", err)
 	}
 	var header struct {

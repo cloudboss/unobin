@@ -196,13 +196,16 @@ func EncodeSnapshot(s *Snapshot) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("snapshot: %w", err)
 	}
+	if err := jsonvalue.CheckStored(b); err != nil {
+		return nil, fmt.Errorf("snapshot: %w", err)
+	}
 	return append(b, '\n'), nil
 }
 
 // DecodeSnapshot parses a format-3 JSON snapshot or imports a format-2
 // snapshot through the legacy adapter, restoring integer values as int64.
 func DecodeSnapshot(b []byte) (*Snapshot, error) {
-	if err := jsonvalue.CheckStrict(b); err != nil {
+	if err := jsonvalue.CheckStored(b); err != nil {
 		return nil, fmt.Errorf("snapshot: %w", err)
 	}
 	var header struct {

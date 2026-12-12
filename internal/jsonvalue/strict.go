@@ -2,7 +2,7 @@ package jsonvalue
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"io"
 	"unicode/utf8"
@@ -10,67 +10,50 @@ import (
 
 const (
 	maxStrictDepth  = 256
-	maxStrictTokens = 100000
+	maxStrictValues = 100_000
 )
 
-// CheckStrict verifies that data is one valid UTF-8 JSON document without
-// duplicate object keys, trailing tokens, or excessive nesting.
+// CheckStrict applies the value limit for one input document.
 func CheckStrict(data []byte) error {
+	return checkDocument(data, maxStrictValues)
+}
+
+// CheckStored validates the complete plan or snapshot. The number of
+// declarations in a stack is independent of the limit for one input.
+func CheckStored(data []byte) error {
+	return checkDocument(data, 0)
+}
+
+func checkDocument(data []byte, maxValues int) error {
 	if !utf8.Valid(data) {
 		return errors.New("invalid UTF-8 in JSON document")
 	}
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.UseNumber()
-	remaining := maxStrictTokens
-	if err := checkJSONValue(decoder, 0, &remaining); err != nil {
-		return err
-	}
-	if _, err := decoder.Token(); err != io.EOF {
-		return errors.New("invalid JSON document")
-	}
-	return nil
-}
-
-func checkJSONValue(decoder *json.Decoder, depth int, remaining *int) error {
-	*remaining--
-	if depth > maxStrictDepth || *remaining < 0 {
-		return errors.New("JSON document exceeds limits")
-	}
-	token, err := decoder.Token()
-	if err != nil {
-		return errors.New("invalid JSON value")
-	}
-	delimiter, container := token.(json.Delim)
-	if !container {
-		return nil
-	}
-	if delimiter != '{' && delimiter != '[' {
-		return errors.New("invalid JSON container")
-	}
-	var keys map[string]bool
-	if delimiter == '{' {
-		keys = map[string]bool{}
-	}
-	for decoder.More() {
-		if delimiter == '{' {
-			key, err := decoder.Token()
-			if err != nil {
-				return errors.New("invalid JSON member")
-			}
-			name, ok := key.(string)
-			if !ok || keys[name] {
+	decoder := jsontext.NewDecoder(bytes.NewBuffer(data))
+	values := 0
+	for {
+		depth := decoder.StackDepth()
+		parent, index := decoder.StackIndex(depth)
+		token, err := decoder.ReadToken()
+		if err != nil {
+			if errors.Is(err, jsontext.ErrDuplicateName) {
 				return errors.New("duplicate or invalid JSON member")
 			}
-			keys[name] = true
+			return errors.New("invalid JSON value")
 		}
-		if err := checkJSONValue(decoder, depth+1, remaining); err != nil {
-			return err
+		// Object names occupy the even positions in a JSON object.
+		name := parent == jsontext.KindBeginObject && index%2 == 0
+		if !name && token.Kind() != jsontext.KindEndArray && token.Kind() != jsontext.KindEndObject {
+			values++
+			if depth > maxStrictDepth || maxValues > 0 && values > maxValues {
+				return errors.New("JSON document exceeds limits")
+			}
+		}
+		if decoder.StackDepth() == 0 {
+			break
 		}
 	}
-	closing, err := decoder.Token()
-	if err != nil || delimiter == '{' && closing != json.Delim('}') ||
-		delimiter == '[' && closing != json.Delim(']') {
-		return errors.New("invalid JSON container ending")
+	if _, err := decoder.ReadToken(); err != io.EOF {
+		return errors.New("invalid JSON document")
 	}
 	return nil
 }

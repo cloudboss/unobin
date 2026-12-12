@@ -1196,6 +1196,40 @@ func TestApplyPlanCreatesResource(t *testing.T) {
 	require.Equal(t, int64(1), c.creates)
 }
 
+func TestResourceCheckpointFailures(t *testing.T) {
+	var got strings.Builder
+	start := planFixture(t, "plan-create-for-fresh-resource")
+	for _, tc := range []struct {
+		name string
+		src  string
+	}{
+		{"create", start},
+		{"update", planFixture(t, "plan-update-for-non-replace-field-change-2")},
+		{"replace", planFixture(t, "plan-replace-for-replace-field-change-2")},
+		{"destroy", refreshFixture(t, "empty")},
+	} {
+		var calls resourceCounters
+		info := state.FactoryInfo{Name: "test-stack"}
+		store := newStateStore(t)
+		libs := resourceModules(&calls)
+		if tc.name != "create" {
+			applyOnce(t, planTestExecutor(t, start, libs, store, info))
+			calls = resourceCounters{}
+		}
+		before, err := checkedCurrentRevision(store)
+		require.NoError(t, err)
+		failure := errors.New("cannot save snapshot")
+		backend := &failingWriteBackend{Backend: store, failWrite: failure}
+		_, applyErr := planAndApply(planTestExecutor(t, tc.src, libs, backend, info))
+		require.ErrorIs(t, applyErr, failure)
+		after, err := checkedCurrentRevision(store)
+		require.NoError(t, err)
+		require.Equal(t, before, after)
+		fmt.Fprintln(&got, tc.name, calls.creates, calls.updates, calls.deletes, applyErr)
+	}
+	require.Equal(t, ubtest.ReadFixture(t, "testdata/failed-checkpoints.txt"), got.String())
+}
+
 func TestApplyPlanPersistsCreateBeforeLaterFailure(t *testing.T) {
 	src := applyPlanFixture(t, "apply-plan-persists-create-before-later-failure")
 	store := newStateStore(t)

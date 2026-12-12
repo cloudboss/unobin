@@ -1,0 +1,4 @@
+create 1 0 0 resource.one: create completed but state write failed: cannot save snapshot
+update 0 1 0 resource.one: update completed but state write failed: cannot save snapshot
+replace 0 0 1 resource.one: replace: prior removal completed but state write failed: cannot save snapshot
+destroy 0 0 1 resource.one: destroy completed but state write failed: cannot save snapshot

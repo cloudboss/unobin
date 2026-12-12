@@ -19,6 +19,7 @@ This changelog starts with v0.11.1. Earlier releases are listed in the [reposito
 
 ### Fixed
 
+- Read large plans and snapshots, including existing revisions. Reject excessive nesting before publishing a file and identify provider operations that finished before a state write failed.
 - Report directory sync failures after publishing files. Refresh identifies its own state writes before releasing the lock.
 - Stop before using a snapshot from another stack or a damaged current revision marker.
 - Generated modules use the pinned Go toolchain version by default, including when a newer Go release builds the CLI.
