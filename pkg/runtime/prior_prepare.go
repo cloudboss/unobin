@@ -130,7 +130,10 @@ func (e *Executor) preparePriorConfigurations(
 		return nil, err
 	}
 	priorRS.preparedScopes = map[string]bool{}
-	priorRS.priorConfigProjections = map[string]*state.Projection{}
+	if run.priorConfigProjections == nil {
+		run.priorConfigProjections = map[string]*state.Projection{}
+	}
+	priorRS.priorConfigProjections = run.priorConfigProjections
 	priorRS.configErrors = map[string]error{}
 
 	owners := map[string]bool{"": true}
@@ -720,16 +723,19 @@ func collectRequiredPriorResources(
 		return nil
 	}
 	var out []*state.Entry
-	seen := map[string]bool{}
+	var entries *snapshotEntries
 	for i := range steps {
 		step := &steps[i]
 		need := (step.Decision == DecisionDestroy && step.Kind == NodeResource) ||
 			(step.PriorBinding != nil && !sameBinding(step.PriorBinding, step.Binding))
-		if !need || seen[step.Address] {
+		if !need {
 			continue
 		}
-		if ent := prior.Find(step.Address); ent != nil {
-			seen[step.Address] = true
+		if entries == nil {
+			entries = indexSnapshotEntries(prior)
+		}
+		if ent := entries.find(step.Address); ent != nil {
+			delete(entries.positions, step.Address)
 			out = append(out, ent)
 		}
 	}
@@ -743,9 +749,13 @@ func collectDestroyStepResources(
 		return nil
 	}
 	var out []*state.Entry
+	var entries *snapshotEntries
 	for _, step := range steps {
 		if step.Decision == DecisionDestroy && step.Kind == NodeResource {
-			if ent := prior.Find(step.Address); ent != nil {
+			if entries == nil {
+				entries = indexSnapshotEntries(prior)
+			}
+			if ent := entries.find(step.Address); ent != nil {
 				out = append(out, ent)
 			}
 		}

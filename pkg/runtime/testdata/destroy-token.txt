@@ -1,0 +1,3 @@
+map[region:east]
+reads [{east secret-k-3 {<nil>  }} {east secret-k-4 {<nil>  }}]
+deletes [{east secret-k-4 {<nil>  }}]

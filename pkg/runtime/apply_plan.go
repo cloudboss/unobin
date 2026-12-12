@@ -191,7 +191,7 @@ func (e *Executor) applyStep(
 	if step.Decision == DecisionDestroy {
 		// Resources need their Delete called unless already absent; action
 		// and composite entries have no external lifecycle.
-		if step.Kind == NodeResource && !step.Composite && !step.AlreadyGone {
+		if step.Kind == NodeResource && !step.Composite {
 			return e.applyDestroy(ctx, rs, step)
 		}
 		return e.removeRecord(rs, step)
@@ -737,6 +737,17 @@ func (e *Executor) applyDestroy(ctx context.Context, rs *runState, step *PlanSte
 	if !ok {
 		return fmt.Errorf("destroy: missing binding for %q", step.Address)
 	}
+	cfg, projection, err := e.priorTargetConfiguration(rs, step.Address, alias)
+	if err != nil {
+		return err
+	}
+	if err := compareConfigurationProjections(step.Configuration, projection); err != nil {
+		return fmt.Errorf("destroy configuration changed since the plan was computed; plan again\n%w",
+			err)
+	}
+	if step.AlreadyGone {
+		return e.removeRecord(rs, step)
+	}
 	lib, ok := e.librariesForAddress(rs, step.Address)[alias]
 	if !ok {
 		return fmt.Errorf("library %q is not imported", alias)
@@ -750,10 +761,6 @@ func (e *Executor) applyDestroy(ctx context.Context, rs *runState, step *PlanSte
 		return err
 	}
 	if err := e.decodeInputs(receiver, step.Inputs); err != nil {
-		return err
-	}
-	cfg, err := e.configForStateAddress(rs, step.Address, alias)
-	if err != nil {
 		return err
 	}
 	priorConfig, err := step.PriorConfiguration.PublicMap()

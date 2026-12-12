@@ -2,6 +2,8 @@ package runtime
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -626,6 +628,110 @@ func TestDriftReadSkippedWhileLibraryConfigPending(t *testing.T) {
 	_, err = planAndApplyExisting(fresh, plan)
 	require.NoError(t, err)
 	require.Equal(t, []string{"id-https://b"}, seen)
+}
+
+func TestDestroyComparesPlannedConfiguration(t *testing.T) {
+	const root = "testdata/ub/apply-configuration"
+	start := ubtest.ReadValidFixture(t, root, "direct-config")
+	ubtest.Run(t, "testdata/ub/destroy-config", func(name string, src []byte) (string, []string) {
+		var got strings.Builder
+		for _, next := range []string{"east", "west", "missing", "pending", "direct"} {
+			var reads, deletes []string
+			libs := configuredLibrariesRecording(&reads, &deletes)
+			var calls int64
+			endpoint := "east"
+			libs["core"] = dataPlanModules(&endpoint, &calls)["core"]
+			store := newStateStore(t)
+			info := state.FactoryInfo{Name: "test-stack", ContentRevision: "initial"}
+			first := planTestExecutor(t, start, libs, store, info)
+			first.Inputs = map[string]any{"fix-config": map[string]any{"endpoint": "origin"}}
+			before := applyOnce(t, first)
+			info.ContentRevision = "lookup"
+			exec := planTestExecutor(t, string(src), libs, store, info)
+			exec.Destroy = name == "valid/explicit"
+			exec.Parallelism = 1
+			plan, err := exec.Plan(t.Context())
+			require.NoError(t, err)
+			step := findStep(t, plan, "resource.app")
+			require.Equal(t, DecisionDestroy, step.Decision)
+			historical, err := step.PriorConfiguration.PublicMap()
+			require.NoError(t, err)
+			planned, err := step.Configuration.PublicMap()
+			require.NoError(t, err)
+			var pending *state.Projection
+			switch next {
+			case "missing":
+				step.Configuration = nil
+			case "pending", "direct":
+				pending = &state.Projection{
+					Kind:    state.ProjectionPending,
+					Allowed: []state.Classification{state.ClassificationPublic},
+					Prerequisites: []state.Prerequisite{
+						{Address: "data-source.target", View: "desired"},
+					},
+				}
+			default:
+				endpoint = next
+			}
+			var applyErr error
+			if next == "direct" {
+				encoded, err := EncodePlan(plan)
+				require.NoError(t, err)
+				file, err := DecodePlan(encoded)
+				require.NoError(t, err)
+				for i := range file.Steps {
+					if file.Steps[i].Address == step.Address {
+						file.Steps[i].Configuration = pending
+					}
+				}
+				_, applyErr = exec.ApplyPlan(t.Context(), file)
+			} else {
+				if next == "pending" {
+					step.Configuration = pending
+				}
+				_, applyErr = planAndApplyExisting(exec, plan)
+			}
+			snap, err := store.Current()
+			require.NoError(t, err)
+			if applyErr != nil {
+				rev, err := store.CurrentRev()
+				require.NoError(t, err)
+				require.Equal(t, before.WrittenRev, rev)
+			}
+			fmt.Fprintln(&got, next, historical, planned, reads, deletes)
+			fmt.Fprintln(&got, "retained", snap.Find("resource.app") != nil, applyErr)
+		}
+		return got.String(), nil
+	})
+}
+
+func TestDestroyAcceptsTemporaryCredentialRotation(t *testing.T) {
+	h := &npHarness{}
+	store := newStateStore(t)
+	exec := buildNPExecutor(
+		t, "consumers", newNPLibraries(h, "1.2"), store,
+		map[string]any{"region": "east"}, "data-source.session",
+	)
+	applyOnce(t, exec)
+	exec.Destroy = true
+	plan, err := exec.Plan(t.Context())
+	require.NoError(t, err)
+	step := findStep(t, plan, "resource.item")
+	planned, err := step.Configuration.PublicMap()
+	require.NoError(t, err)
+	encoded, err := EncodePlan(plan)
+	require.NoError(t, err)
+	require.NotContains(t, string(encoded), "secret-")
+	_, err = planAndApplyExisting(exec, plan)
+	require.NoError(t, err)
+	snap, err := store.Current()
+	require.NoError(t, err)
+	require.Empty(t, snap.Entries)
+	var got strings.Builder
+	fmt.Fprintln(&got, planned)
+	fmt.Fprintln(&got, "reads", h.resourceReadConfigs)
+	fmt.Fprintln(&got, "deletes", h.resourceDeleteConfigs)
+	require.Equal(t, ubtest.ReadFixture(t, "testdata/destroy-token.txt"), got.String())
 }
 
 func TestDestroyUsesLibraryConfigFromState(t *testing.T) {

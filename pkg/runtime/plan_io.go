@@ -52,6 +52,9 @@ func (pf *PlanFile) validateResourceSteps(prior *state.Snapshot) error {
 	steps := make(map[string]*PlanStep, len(pf.Steps))
 	for i := range pf.Steps {
 		step := &pf.Steps[i]
+		if err := validatePlanStepProjections(step); err != nil {
+			return err
+		}
 		if steps[step.Address] != nil {
 			return fmt.Errorf("duplicate plan step for %q", step.Address)
 		}
@@ -273,6 +276,9 @@ func validatePlanStepProjections(s *PlanStep) error {
 	if s.Configuration != nil {
 		if err := s.Configuration.Validate(); err != nil {
 			return fmt.Errorf("%s configuration: %w", s.Address, err)
+		}
+		if s.Decision == DecisionDestroy && s.Configuration.ContainsPending() {
+			return fmt.Errorf("%s destroy configuration cannot contain pending values", s.Address)
 		}
 		if s.Configuration.Kind != state.ProjectionObject &&
 			s.Configuration.Kind != state.ProjectionPending {

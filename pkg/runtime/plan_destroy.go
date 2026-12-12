@@ -119,10 +119,11 @@ func (e *Executor) readDestroyTarget(
 	if !ok {
 		return false, fmt.Errorf("library %s has no resource %q", alias, typeName)
 	}
-	cfg, err := e.configForStateAddress(rs, step.Address, alias)
+	cfg, configuration, err := e.priorTargetConfiguration(rs, step.Address, alias)
 	if err != nil {
 		return false, err
 	}
+	step.Configuration = configuration
 	priorConfig, err := step.PriorConfiguration.PublicMap()
 	if err != nil {
 		return false, err

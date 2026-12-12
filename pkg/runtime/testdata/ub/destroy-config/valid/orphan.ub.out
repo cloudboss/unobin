@@ -1,0 +1,12 @@
+east map[endpoint:origin] map[endpoint:east:port] [east:port east:port] [east:port]
+retained false <nil>
+west map[endpoint:origin] map[endpoint:east:port] [east:port] []
+retained true data-source.target: data source data-source.target changed since the plan was computed; plan again
+  value: "east:port" -> "west:port"
+missing map[endpoint:origin] map[endpoint:east:port] [east:port] []
+retained true resource.app: destroy configuration changed since the plan was computed; plan again
+$: public object members changed
+pending map[endpoint:origin] map[endpoint:east:port] [east:port] []
+retained true plan: resource.app destroy configuration cannot contain pending values
+direct map[endpoint:origin] map[endpoint:east:port] [east:port] []
+retained true resource.app destroy configuration cannot contain pending values

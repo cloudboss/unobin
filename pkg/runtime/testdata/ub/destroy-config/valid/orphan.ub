@@ -1,0 +1,2 @@
+data-sources: { target: core.dial { key: 'port' } }
+library-configs: { fix: { endpoint: data-source.target.value } }

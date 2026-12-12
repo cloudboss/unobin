@@ -173,6 +173,24 @@ func emptyDecodedConfig(lib *Library) any {
 	return decoded
 }
 
+func (e *Executor) priorTargetConfiguration(
+	rs *runState, addr, alias string,
+) (any, *state.Projection, error) {
+	configAddr, declared := e.configurationAddress(addr, alias)
+	// A desired config can finish while an orphan is being removed. Use
+	// the same prior view for both the provider and the saved comparison.
+	if value, ok := rs.operation.priorInternalConfiguration(configAddr); ok {
+		if projection := rs.priorConfigProjections[configAddr]; projection != nil {
+			return value, projection.Clone(), nil
+		}
+		return nil, nil, fmt.Errorf("library config %s has no projection", configAddr)
+	}
+	if declared || rs.operation.hasPriorConfigurationBinding(configAddr) {
+		return nil, nil, fmt.Errorf("library config %s could not be evaluated", configAddr)
+	}
+	return emptyDecodedConfig(e.librariesForAddress(rs, addr)[alias]), nil, nil
+}
+
 func (e *Executor) configForStateAddress(rs *runState, addr, alias string) (any, error) {
 	configAddr, declared := e.configurationAddress(addr, alias)
 	if value, ok := rs.operation.internalConfiguration(configAddr); ok {

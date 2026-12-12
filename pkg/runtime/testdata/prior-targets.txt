@@ -1,0 +1,5 @@
+plan resource.item['a/b']
+plan resource.first
+apply resource.item['a/b']
+apply resource.old
+apply resource.first
