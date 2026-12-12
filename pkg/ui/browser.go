@@ -129,8 +129,12 @@ func appearsSuccessfulContext(
 	cmd *exec.Cmd,
 	timeout time.Duration,
 ) error {
-	errc := make(chan error, 1)
-	go func() { errc <- cmd.Wait() }()
+	done := make(chan struct{})
+	var waitErr error
+	go func() {
+		waitErr = cmd.Wait()
+		close(done)
+	}()
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
 	select {
@@ -138,11 +142,11 @@ func appearsSuccessfulContext(
 		if cmd.Process != nil {
 			_ = cmd.Process.Kill()
 		}
-		<-errc
+		<-done
 		return ctx.Err()
 	case <-timer.C:
 		return nil
-	case err := <-errc:
-		return err
+	case <-done:
+		return waitErr
 	}
 }

@@ -469,7 +469,7 @@ func encodeRawBundle(
 	var output bytes.Buffer
 	writer := zip.NewWriter(&output)
 	if manifest != nil {
-		writeBundleFixtureEntry(t, writer, "manifest.json", manifest)
+		require.NoError(t, writeBundleEntry(writer, "manifest.json", manifest))
 	}
 	names := make([]string, 0, len(blobs)+len(extras))
 	for name := range blobs {
@@ -484,29 +484,10 @@ func encodeRawBundle(
 		if !ok {
 			content = extras[name]
 		}
-		writeBundleFixtureEntry(t, writer, name, content)
+		require.NoError(t, writeBundleEntry(writer, name, content))
 	}
 	require.NoError(t, writer.Close())
 	return output.Bytes()
-}
-
-func writeBundleFixtureEntry(
-	t testing.TB,
-	writer *zip.Writer,
-	name string,
-	content []byte,
-) {
-	t.Helper()
-	header := &zip.FileHeader{
-		Name:         name,
-		Method:       zip.Store,
-		ModifiedDate: 0x21,
-	}
-	header.SetMode(0444)
-	stream, err := writer.CreateHeader(header)
-	require.NoError(t, err)
-	_, err = stream.Write(content)
-	require.NoError(t, err)
 }
 
 func unzipBundle(t testing.TB, body []byte) map[string][]byte {

@@ -289,13 +289,7 @@ func (c *Collection) manifest() Manifest {
 }
 
 func writeBundleEntry(writer *zip.Writer, name string, content []byte) error {
-	header := &zip.FileHeader{
-		Name:         name,
-		Method:       zip.Store,
-		ModifiedDate: 0x21,
-	}
-	header.SetMode(0444)
-	stream, err := writer.CreateHeader(header)
+	stream, err := writer.CreateHeader(storedZIPHeader(name, 0o444))
 	if err != nil {
 		return fmt.Errorf("create asset bundle entry %q: %w", name, err)
 	}

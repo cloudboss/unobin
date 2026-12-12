@@ -11,6 +11,17 @@ import (
 	"unicode/utf8"
 )
 
+func storedZIPHeader(name string, mode fs.FileMode) *zip.FileHeader {
+	header := &zip.FileHeader{
+		Name:   name,
+		Method: zip.Store,
+		// Modified adds an extended timestamp that changes the archive digest.
+		ModifiedDate: 0x21, //nolint:staticcheck
+	}
+	header.SetMode(mode)
+	return header
+}
+
 func canonicalDirectoryArchive(entries []CapturedEntry) ([]byte, error) {
 	sorted := slices.Clone(entries)
 	slices.SortFunc(sorted, func(a, b CapturedEntry) int {
@@ -79,29 +90,24 @@ func canonicalDirectoryArchive(entries []CapturedEntry) ([]byte, error) {
 		if entry.InternalPath == "" {
 			continue
 		}
-		header := zip.FileHeader{
-			Name:         entry.InternalPath,
-			Method:       zip.Store,
-			ModifiedDate: 0x21,
-		}
+		name := entry.InternalPath
 		mode, err := archiveFileMode(entry)
 		if err != nil {
 			return nil, err
 		}
 		if entry.Kind == EntryKindDirectory {
-			header.Name += "/"
+			name += "/"
 			mode |= fs.ModeDir
 		}
-		header.SetMode(mode)
-		stream, err := writer.CreateHeader(&header)
+		stream, err := writer.CreateHeader(storedZIPHeader(name, mode))
 		if err != nil {
-			return nil, fmt.Errorf("create directory archive entry %q: %w", header.Name, err)
+			return nil, fmt.Errorf("create directory archive entry %q: %w", name, err)
 		}
 		if entry.Kind == EntryKindFile {
 			if _, err := stream.Write(entry.Content); err != nil {
 				return nil, fmt.Errorf(
 					"write directory archive entry %q: %w",
-					header.Name,
+					name,
 					err,
 				)
 			}
