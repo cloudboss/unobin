@@ -1,0 +1,2 @@
+published <dir>/current but failed to sync its directory: open <dir>: permission denied
+revision

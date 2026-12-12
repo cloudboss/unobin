@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -82,9 +84,52 @@ func refreshWithoutWriteUnlockFailure(t *testing.T) refreshLockCaseGolden {
 	}
 }
 
+func TestRefreshReportsOnlyItsOwnWrites(t *testing.T) {
+	var got strings.Builder
+	for _, publish := range []bool{false, true} {
+		src := refreshFixture(t, "resource-one")
+		var calls resourceCounters
+		factory := state.FactoryInfo{Name: "test-stack", Version: "v0", ContentRevision: "c0"}
+		store := newStateStore(t)
+		exec := refreshTestExecutor(t, src, resourceModules(&calls), store, factory)
+		initial := applyOnce(t, exec)
+		if !publish {
+			calls.readFn = func(any) (any, error) { return nil, errors.New("read failed") }
+		}
+		var atUnlock string
+		exec.Store = &unlockFailureBackend{
+			Backend: &failingWriteBackend{Backend: store, failAfterPublish: true},
+			afterUnlock: func() {
+				lock, err := store.Lock(t.Context())
+				require.NoError(t, err)
+				atUnlock, err = store.CurrentRev()
+				require.NoError(t, err)
+				rev, err := store.Write(state.NewSnapshot(factory, store.Stack()))
+				require.NoError(t, err)
+				require.NoError(t, store.SetCurrent(rev))
+				require.NoError(t, lock.Unlock())
+			},
+		}
+		result, err := exec.Refresh(t.Context())
+		require.Error(t, err)
+		require.Equal(t, publish, atUnlock != initial.WrittenRev)
+		fmt.Fprintln(&got, err)
+		if result == nil {
+			fmt.Fprintln(&got, "no result")
+		} else {
+			fmt.Fprintln(&got, "refreshed", result.Refreshed, "own revision",
+				result.WrittenRev == atUnlock)
+		}
+	}
+	want, err := os.ReadFile("testdata/refresh-writes.txt")
+	require.NoError(t, err)
+	require.Equal(t, string(want), got.String())
+}
+
 type unlockFailureBackend struct {
 	state.Backend
-	unlocked bool
+	unlocked    bool
+	afterUnlock func()
 }
 
 func (b *unlockFailureBackend) Lock(ctx context.Context) (state.Lock, error) {
@@ -105,5 +150,8 @@ func (l *unlockFailureLock) Unlock() error {
 		return err
 	}
 	l.backend.unlocked = true
+	if l.backend.afterUnlock != nil {
+		l.backend.afterUnlock()
+	}
 	return errors.New("unlock failed")
 }

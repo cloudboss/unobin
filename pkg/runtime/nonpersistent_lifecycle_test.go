@@ -392,8 +392,9 @@ func TestLegacyV2SnapshotMigrationStripsTemporaryConfigFields(t *testing.T) {
 
 type failingWriteBackend struct {
 	state.Backend
-	failWrite      error
-	failSetCurrent error
+	failWrite        error
+	failSetCurrent   error
+	failAfterPublish bool
 }
 
 func (b *failingWriteBackend) Write(s *state.Snapshot) (string, error) {
@@ -407,7 +408,13 @@ func (b *failingWriteBackend) SetCurrent(rev string) error {
 	if b.failSetCurrent != nil {
 		return b.failSetCurrent
 	}
-	return b.Backend.SetCurrent(rev)
+	if err := b.Backend.SetCurrent(rev); err != nil {
+		return err
+	}
+	if b.failAfterPublish {
+		return errors.New("sync failed")
+	}
+	return nil
 }
 
 func TestNonpersistentRefreshConsumerNotFoundAndStoreFailurePreservesPriorRevision(t *testing.T) {

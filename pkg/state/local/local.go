@@ -142,7 +142,7 @@ func (s *Store) Write(snap *sdkstate.Snapshot) (string, error) {
 		}
 		err := os.Link(tmpPath, s.snapshotPath(rev))
 		if err == nil {
-			return rev, nil
+			return rev, ufs.SyncParent(s.snapshotPath(rev))
 		}
 		if errors.Is(err, fs.ErrExist) {
 			continue

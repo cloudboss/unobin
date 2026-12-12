@@ -34,26 +34,12 @@ func (e *Executor) Refresh(ctx context.Context) (result *RefreshResult, err erro
 	if err != nil {
 		return nil, err
 	}
+	defer func() { err = release(err) }()
 	startingRevision, err := checkedCurrentRevision(e.Store)
 	if err != nil {
-		return nil, release(err)
+		return nil, err
 	}
 	res := &RefreshResult{}
-	defer func() {
-		err = release(err)
-		if err == nil {
-			return
-		}
-		currentRevision, currentErr := checkedCurrentRevision(e.Store)
-		if currentErr != nil {
-			err = errors.Join(err, currentErr)
-			return
-		}
-		if currentRevision != startingRevision {
-			res.WrittenRev = currentRevision
-			result = res
-		}
-	}()
 
 	rs, err := e.initRun(ctx, startingRevision, e.Inputs)
 	if err != nil {
@@ -127,6 +113,15 @@ func (e *Executor) Refresh(ctx context.Context) (result *RefreshResult, err erro
 
 	rev, err := e.persist(rs)
 	if err != nil {
+		// SetCurrent can publish a revision before it reports a sync error.
+		current, readErr := checkedCurrentRevision(e.Store)
+		if readErr != nil {
+			return nil, errors.Join(err, readErr)
+		}
+		if current != "" && current != startingRevision {
+			res.WrittenRev = current
+			return res, err
+		}
 		return nil, err
 	}
 	res.WrittenRev = rev

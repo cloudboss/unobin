@@ -33,6 +33,13 @@ func WriteFile(path string, content []byte, mode fs.FileMode) (Change, error) {
 		}
 	}
 	if writeErr := ufs.WriteFileAtomic(path, content, mode); writeErr != nil {
+		if _, published := errors.AsType[*ufs.PublicationError](writeErr); published {
+			action := ActionCreated
+			if beforeExists {
+				action = ActionUpdated
+			}
+			return Change{Path: path, Action: action}, writeErr
+		}
 		after, afterErr := snapshotFile(path)
 		if afterErr != nil {
 			return Change{}, errors.Join(writeErr, afterErr)

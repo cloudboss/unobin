@@ -1,6 +1,7 @@
 package fs
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -8,6 +9,27 @@ import (
 
 	"github.com/stretchr/testify/require"
 )
+
+func TestWriteFileAtomicReportsVisibleFile(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.Chmod(dir, 0o300))
+	t.Cleanup(func() { require.NoError(t, os.Chmod(dir, 0o700)) })
+	if _, err := os.ReadDir(dir); !errors.Is(err, os.ErrPermission) {
+		t.Skip("directory permissions are not enforced")
+	}
+	path := filepath.Join(dir, "current")
+	err := WriteFileAtomic(path, []byte("revision\n"), 0o600)
+	require.ErrorIs(t, err, os.ErrPermission)
+	published, ok := errors.AsType[*PublicationError](err)
+	require.True(t, ok)
+	require.Equal(t, path, published.Path)
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	want, err := os.ReadFile("testdata/published.txt")
+	require.NoError(t, err)
+	got := strings.ReplaceAll(published.Error(), dir, "<dir>") + "\n" + string(data)
+	require.Equal(t, string(want), got)
+}
 
 func TestAtomicWriteCreates(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "out.txt")

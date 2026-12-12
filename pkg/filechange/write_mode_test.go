@@ -3,13 +3,36 @@ package filechange
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestWriteFileReportsChangesAfterSyncFailure(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.Chmod(dir, 0o300))
+	t.Cleanup(func() { require.NoError(t, os.Chmod(dir, 0o700)) })
+	if _, err := os.ReadDir(dir); !errors.Is(err, os.ErrPermission) {
+		t.Skip("directory permissions are not enforced")
+	}
+	path := filepath.Join(dir, "result")
+	var got strings.Builder
+	for _, content := range []string{"one", "two"} {
+		change, err := WriteFile(path, []byte(content), 0o600)
+		require.ErrorIs(t, err, os.ErrPermission)
+		data, err := os.ReadFile(path)
+		require.NoError(t, err)
+		fmt.Fprintln(&got, change.Action, filepath.Base(change.Path), string(data))
+	}
+	want, err := os.ReadFile("testdata/published.txt")
+	require.NoError(t, err)
+	require.Equal(t, string(want), got.String())
+}
 
 func TestWriteFileUpdatesModeWhenContentUnchanged(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run.sh")

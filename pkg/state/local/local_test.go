@@ -92,6 +92,31 @@ func TestStoreRejectsCorruptCurrentRevision(t *testing.T) {
 	}
 }
 
+func TestStoreReportsUnsyncedSnapshot(t *testing.T) {
+	store := newStore(t)
+	first, err := store.Write(sampleSnapshot())
+	require.NoError(t, err)
+	require.NoError(t, store.SetCurrent(first))
+	dir := filepath.Join(store.dir, "snapshots")
+	require.NoError(t, os.Chmod(dir, 0o300))
+	t.Cleanup(func() { require.NoError(t, os.Chmod(dir, 0o700)) })
+	if _, err := os.ReadDir(dir); !errors.Is(err, os.ErrPermission) {
+		t.Skip("directory permissions are not enforced")
+	}
+	snap := sampleSnapshot()
+	snap.Factory.Version = "next"
+	rev, err := store.Write(snap)
+	require.ErrorIs(t, err, os.ErrPermission)
+	got, err := store.Get(rev)
+	require.NoError(t, err)
+	require.Equal(t, snap, got)
+	current, err := store.Current()
+	require.NoError(t, err)
+	want, err := os.ReadFile("testdata/unsynced.txt")
+	require.NoError(t, err)
+	assert.Equal(t, string(want), fmt.Sprintln(current.Factory.Version, got.Factory.Version))
+}
+
 func TestStoreWriteAndRead(t *testing.T) {
 	s := newStore(t)
 	snap := sampleSnapshot()
