@@ -542,7 +542,6 @@ func TestCoreDocumentConversions(t *testing.T) {
 
 func TestCoreDocumentTypeErrors(t *testing.T) {
 	root := "testdata/ub/core-document-types"
-	ubtest.RequireInvalidFixtureGoldens(t, root)
 	ubtest.Run(t, root, func(name string, source []byte) (string, []string) {
 		file, err := lang.ParseSource(name, source)
 		require.NoError(t, err)

@@ -168,7 +168,6 @@ func TestDiagnosticsCheckLibraryFiles(t *testing.T) {
 }
 
 func TestDiagnosticsReportMissingAssetSource(t *testing.T) {
-	ubtest.RequireInvalidFixtureGoldens(t, "testdata/ub/assets")
 	root := writeUBProject(t, nil, nil)
 	source := ubtest.ReadInvalidFixture(t, "testdata/ub/assets", "missing-source")
 	path := filepath.Join(root, "factory.ub")

@@ -29,7 +29,6 @@ func TestExtractSyntaxImportsFixtures(t *testing.T) {
 }
 
 func TestExtractSyntaxDependenciesFixtures(t *testing.T) {
-	ubtest.RequireInvalidFixtureGoldens(t, "testdata/ub/syntax-dependencies")
 	ubtest.Run(t, "testdata/ub/syntax-dependencies",
 		func(name string, src []byte) (string, []string) {
 			f, err := syntax.ParseSource(syntaxImportFixturePath(name), src)

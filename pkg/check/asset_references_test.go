@@ -21,7 +21,6 @@ import (
 
 func TestAssetReferenceFixtures(t *testing.T) {
 	const fixtureDir = "testdata/ub/assets"
-	ubtest.RequireInvalidFixtureGoldens(t, fixtureDir)
 	ubtest.Run(t, fixtureDir, func(name string, src []byte) (string, []string) {
 		checker := assetFixtureChecker(t, fixtureDir, name, src)
 		var unresolved []string

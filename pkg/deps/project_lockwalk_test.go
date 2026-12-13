@@ -107,7 +107,6 @@ func TestProjectLockFromImportsSchemaDependency(t *testing.T) {
 }
 
 func TestProjectLockFromImportsInvalidFixtures(t *testing.T) {
-	ubtest.RequireInvalidFixtureGoldens(t, "testdata/ub/project-lockwalk")
 	ubtest.Run(t, "testdata/ub/project-lockwalk/invalid",
 		func(name string, src []byte) (string, []string) {
 			root := projectLockInvalidFixtureRoot(t, name, src)

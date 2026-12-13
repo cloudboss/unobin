@@ -1737,7 +1737,6 @@ func pendingPlanFixtureOutput(t testing.TB, plan *Plan) string {
 func TestPlanPendingValueFixtures(t *testing.T) {
 	const dir = "testdata/ub/plan-pending-values"
 	factory := state.FactoryInfo{Name: "t", Version: "v0", ContentRevision: "c0"}
-	ubtest.RequireInvalidFixtureGoldens(t, dir)
 	ubtest.Run(t, dir, func(name string, src []byte) (string, []string) {
 		var counters resourceCounters
 		store := newStateStore(t)

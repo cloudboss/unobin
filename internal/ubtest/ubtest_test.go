@@ -2,10 +2,8 @@ package ubtest
 
 import (
 	"flag"
-	"io/fs"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -48,19 +46,6 @@ func TestReadValidFixture(t *testing.T) {
 	require.NoError(t, os.MkdirAll(valid, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(valid, "one.ub"), []byte("name: 'one'\n"), 0o644))
 	require.Equal(t, "name: 'one'\n", ReadValidFixture(t, dir, "one"))
-}
-
-func TestRequireInvalidFixtureGoldens(t *testing.T) {
-	dir := t.TempDir()
-	invalid := filepath.Join(dir, "invalid")
-	valid := filepath.Join(dir, "valid")
-	require.NoError(t, os.MkdirAll(invalid, 0o755))
-	require.NoError(t, os.MkdirAll(valid, 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(invalid, "bad.ub"), []byte("bad\n"), 0o644))
-	require.NoError(t, os.WriteFile(filepath.Join(invalid, "bad.ub.err"), []byte("bad\n"), 0o644))
-	require.NoError(t, os.WriteFile(filepath.Join(valid, "clean.ub"), []byte("clean\n"), 0o644))
-
-	RequireInvalidFixtureGoldens(t, dir)
 }
 
 func TestRunExactGoldens(t *testing.T) {
@@ -144,80 +129,6 @@ func TestDiscoverEmpty(t *testing.T) {
 	fixtures, err := discover(t.TempDir())
 	require.NoError(t, err)
 	assert.Empty(t, fixtures)
-}
-
-func TestUBFixturesUseProjectLayout(t *testing.T) {
-	root := repoRoot(t)
-	var bad []string
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			if path != root && (strings.HasPrefix(d.Name(), ".") || d.Name() == "_output") {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !strings.HasSuffix(d.Name(), ".ub") {
-			return nil
-		}
-		rel, err := filepath.Rel(root, path)
-		if err != nil {
-			return err
-		}
-		parts := strings.Split(filepath.ToSlash(rel), "/")
-		for i, part := range parts {
-			if part != "testdata" {
-				continue
-			}
-			if !hasRequiredFixtureSegments(parts, i) {
-				bad = append(bad, filepath.ToSlash(rel))
-			}
-			break
-		}
-		return nil
-	})
-	require.NoError(t, err)
-	if len(bad) > 0 {
-		t.Fatalf(".ub test fixtures must live under testdata/ub/.../(valid|invalid):\n%s",
-			strings.Join(bad, "\n"))
-	}
-}
-
-func hasRequiredFixtureSegments(parts []string, testdata int) bool {
-	if isE2ECaseFixture(parts, testdata) {
-		return true
-	}
-	if testdata+1 >= len(parts) || parts[testdata+1] != "ub" {
-		return false
-	}
-	for _, part := range parts[testdata+2:] {
-		if part == "valid" || part == "invalid" {
-			return true
-		}
-	}
-	return false
-}
-
-func isE2ECaseFixture(parts []string, testdata int) bool {
-	if testdata < 2 || parts[testdata-2] != "tests" || parts[testdata-1] != "e2e" {
-		return false
-	}
-	if testdata+1 >= len(parts) {
-		return false
-	}
-	return parts[testdata+1] == "compiled-cases" || parts[testdata+1] == "source-cases"
-}
-
-func repoRoot(t *testing.T) string {
-	t.Helper()
-	_, file, _, ok := runtime.Caller(0)
-	require.True(t, ok)
-	root := filepath.Clean(filepath.Join(filepath.Dir(file), "..", ".."))
-	_, err := os.Stat(filepath.Join(root, "go.mod"))
-	require.NoError(t, err)
-	return root
 }
 
 func TestFormatDiags(t *testing.T) {

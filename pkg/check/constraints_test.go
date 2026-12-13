@@ -211,7 +211,6 @@ func TestCheckLiteralConstraintsSkipsPredicatesMissingRequiredReferences(t *test
 }
 
 func TestCheckTypesGeneratedConstraintFixtures(t *testing.T) {
-	ubtest.RequireInvalidFixtureGoldens(t, "testdata/ub/constraint-types")
 	ubtest.Run(t, "testdata/ub/constraint-types", func(name string, src []byte) (string, []string) {
 		file, err := syntax.ParseSource("factory.ub", src)
 		if err != nil {

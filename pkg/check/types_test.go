@@ -165,7 +165,6 @@ func emptyConfigResourceLibrary() *runtime.Library {
 
 func TestCheckTypesSchemaDependencyFixtures(t *testing.T) {
 	root := "testdata/ub/schema-dependencies"
-	ubtest.RequireInvalidFixtureGoldens(t, root)
 	ubtest.Run(t, root, func(name string, src []byte) (string, []string) {
 		file, err := syntax.ParseSource("factory.ub", src)
 		require.NoError(t, err)

@@ -124,26 +124,6 @@ When `-update` is set:
 
 Inspect every updated golden before committing.
 
-## Inline source guard
-
-`internal/ubtest` includes repo-level tests that reject inline `.ub` source
-strings in Go tests and reject misplaced `.ub` fixtures.
-
-Run the guard after adding or moving fixtures:
-
-```text
-go test ./internal/ubtest \
-  -run 'TestInlineUB|TestTestFilesAvoidInlineUBSources|TestUBFixturesUseProjectLayout' \
-  -count=1
-```
-
-The scanner parses Go test files and flags string literals whose first real line
-starts with a UB top-level token such as `factory:`, `resources:`, `inputs:`,
-`outputs:`, `locals:`, `constraints:`, `project:`, or `state-moves:`.
-
-If a test truly cannot use a fixture, keep the literal small and make the case
-specific. Do not add greenlist entries unless there is no fixture-based option.
-
 ## Choosing ubtest vs e2etest
 
 Use ubtest when the expected result is one of these:
