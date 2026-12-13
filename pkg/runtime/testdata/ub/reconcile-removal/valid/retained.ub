@@ -1,0 +1,6 @@
+resources: {
+  a: core.thing { name: 'a', size: 1 }
+}
+outputs: {
+  a-size: { value: resource.a.size }
+}

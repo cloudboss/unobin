@@ -33,7 +33,7 @@ func (e *Executor) reconcileChangedOutputs(ctx context.Context, rs *runState, pf
 			step.Decision = decision
 		}
 	}
-	addrs := reconcileTargets(&applied, rs.dependsOn)
+	addrs := reconcileTargets(&applied, rs.dependsOn, rs.prior)
 	entries := make([]*state.Entry, 0, len(addrs))
 	for _, addr := range addrs {
 		if ent := rs.nextEntry(addr); ent != nil {
@@ -214,34 +214,58 @@ func (e *Executor) refreshCompositeScopeInputs(
 
 // reconcileTargets returns the addresses of the resources whose outputs
 // this apply may have left stale: the persisted resource dependencies of
-// every step that created, updated, replaced, or reran a node. Actions
-// and composite call sites among those dependencies are left out, since
-// only a primitive resource is re-read by address. The result holds one
-// address per resource in step-then-dependency order.
-func reconcileTargets(pf *PlanFile, dependsOn map[string][]string) []string {
+// every step that created, updated, replaced, reran, or deleted a provider
+// resource, including prior dependencies dropped during an update,
+// replacement, or deletion. Actions and composite call sites among those
+// dependencies are left out, since only a primitive resource is re-read by
+// address. The result holds one address per resource in step-then-dependency
+// order.
+func reconcileTargets(
+	pf *PlanFile, dependsOn map[string][]string, prior *state.Snapshot,
+) []string {
 	byAddr := make(map[string]*PlanStep, len(pf.Steps))
+	kept := make(map[string]bool, len(pf.Steps))
 	for i := range pf.Steps {
-		byAddr[pf.Steps[i].Address] = &pf.Steps[i]
+		s := &pf.Steps[i]
+		byAddr[s.Address] = s
+		if reconcilableLeaf(s) {
+			kept[s.Address] = true
+		}
 	}
+	priorDeps := BuildPriorDependencyMap(prior)
 	seen := map[string]bool{}
 	var out []string
+	addTarget := func(dep string) {
+		if seen[dep] {
+			return
+		}
+		d, ok := byAddr[dep]
+		if !ok || !reconcilableLeaf(d) {
+			return
+		}
+		seen[dep] = true
+		out = append(out, dep)
+	}
 	for i := range pf.Steps {
-		if !stepMutates(&pf.Steps[i]) {
+		step := &pf.Steps[i]
+		if !stepTriggersReconcile(step) {
 			continue
 		}
-		for _, dep := range dependsOn[pf.Steps[i].Address] {
-			if seen[dep] {
-				continue
-			}
-			d, ok := byAddr[dep]
-			if !ok || !reconcilableLeaf(d) {
-				continue
-			}
-			seen[dep] = true
-			out = append(out, dep)
+		for _, dep := range dependsOn[step.Address] {
+			addTarget(dep)
+		}
+		for _, dep := range collapseDependsOn(step.Address, priorDeps, kept) {
+			addTarget(dep)
 		}
 	}
 	return out
+}
+
+func stepTriggersReconcile(s *PlanStep) bool {
+	if stepMutates(s) {
+		return true
+	}
+	return s.Decision == DecisionDestroy && s.Kind == NodeResource && !s.Composite && !s.AlreadyGone
 }
 
 // stepMutates reports whether a step's apply could change another

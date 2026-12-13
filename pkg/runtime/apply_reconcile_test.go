@@ -20,6 +20,7 @@ func TestReconcileTargets(t *testing.T) {
 		name  string
 		steps []PlanStep
 		deps  map[string][]string
+		prior *state.Snapshot
 		want  []string
 	}{
 		{
@@ -59,10 +60,61 @@ func TestReconcileTargets(t *testing.T) {
 			want: nil,
 		},
 		{
-			name:  "destroy is not a mutator",
+			name:  "resource destroy reconciles retained dependency",
 			steps: []PlanStep{res("a", DecisionNoOp), res("d", DecisionDestroy)},
 			deps:  map[string][]string{"d": {"a"}},
-			want:  nil,
+			want:  []string{"a"},
+		},
+		{
+			name: "already-gone destroy does not reconcile",
+			steps: []PlanStep{
+				res("a", DecisionNoOp),
+				{Address: "d", Kind: NodeResource, Decision: DecisionDestroy, AlreadyGone: true},
+			},
+			deps: map[string][]string{"d": {"a"}},
+			want: nil,
+		},
+		{
+			name: "composite and action destroys do not reconcile",
+			steps: []PlanStep{
+				res("a", DecisionNoOp),
+				{Address: "c", Kind: NodeResource, Decision: DecisionDestroy, Composite: true},
+				{Address: "act", Kind: NodeAction, Decision: DecisionDestroy},
+			},
+			deps: map[string][]string{"c": {"a"}, "act": {"a"}},
+			want: nil,
+		},
+		{
+			name: "destroy collapses prior edges through removed intermediate",
+			steps: []PlanStep{
+				res("a", DecisionNoOp),
+				{Address: "act", Kind: NodeAction, Decision: DecisionDestroy},
+				res("d", DecisionDestroy),
+			},
+			prior: &state.Snapshot{
+				Entries: []*state.Entry{
+					{Address: "a", Category: string(NodeResource)},
+					{Address: "act", Category: string(NodeAction), DependsOn: []string{"a"}},
+					{Address: "d", Category: string(NodeResource), DependsOn: []string{"act"}},
+				},
+			},
+			want: []string{"a"},
+		},
+		{
+			name: "update reconciles dropped prior dependency",
+			steps: []PlanStep{
+				res("a", DecisionNoOp),
+				res("c", DecisionCreate),
+				res("b", DecisionUpdate),
+			},
+			deps: map[string][]string{"b": {"c"}},
+			prior: &state.Snapshot{
+				Entries: []*state.Entry{
+					{Address: "a", Category: string(NodeResource)},
+					{Address: "b", Category: string(NodeResource), DependsOn: []string{"a"}},
+				},
+			},
+			want: []string{"c", "a"},
 		},
 		{
 			name:  "destroyed dependency is not reconciled",
@@ -149,12 +201,12 @@ func TestReconcileTargets(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			pf := &PlanFile{Steps: tt.steps}
-			got := reconcileTargets(pf, tt.deps)
+			got := reconcileTargets(pf, tt.deps, tt.prior)
 			require.Equal(t, tt.want, got)
 			// The result is order-deterministic, so repeated calls return
 			// the identical slice.
 			for range 5 {
-				require.Equal(t, tt.want, reconcileTargets(pf, tt.deps))
+				require.Equal(t, tt.want, reconcileTargets(pf, tt.deps, tt.prior))
 			}
 		})
 	}
