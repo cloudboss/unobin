@@ -77,7 +77,7 @@ $(DIR_OUT)/.command-%: | $(DIR_OUT)
 .PHONY: check-archive check-cli-version check-platform check-release \
 	check-release-assets check-version lint \
 	release release-darwin-amd64 release-darwin-arm64 \
-	release-linux-amd64 release-linux-arm64 release-one test
+	release-linux-amd64 release-linux-arm64 release-one test test-examples
 
 $(HAS_IMAGE_LOCAL): Containerfile.build | $(DIR_OUT) $(HAS_COMMAND_DOCKER)
 	@docker build $(CTR_PLATFORM) \
@@ -91,6 +91,11 @@ test: | $(HAS_IMAGE_LOCAL)
 	@$(CTR_RUN) $(CTR_IMAGE_LOCAL) sh -c \
 		'go vet ./... && go test -timeout 30m ./... && \
 		go -C benchmarks vet ./... && go -C benchmarks test ./...'
+
+test-examples: | $(HAS_IMAGE_LOCAL)
+	@$(CTR_RUN) -e UNOBIN_TEST_EXAMPLES=1 $(CTR_IMAGE_LOCAL) sh -c \
+		'go test -count=1 -timeout 30m -run "^(TestExampleSourceRoots|TestFirstFactoryGuideCompiles)$$" ./tests/e2e && \
+		go test -count=1 -timeout 30m -run "^TestExamplesResidualUnknowns$$" ./pkg/compile'
 
 lint: | $(DIR_OUT) $(HAS_COMMAND_DOCKER)
 	@$(CTR_RUN) -u $(USER_ID):$(GROUP_ID) \

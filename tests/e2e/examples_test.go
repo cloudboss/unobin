@@ -13,6 +13,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/cloudboss/unobin/cmd/unobin/root"
+	"github.com/cloudboss/unobin/internal/ubtest"
 	"github.com/cloudboss/unobin/pkg/compile"
 	"github.com/cloudboss/unobin/pkg/lang"
 	"github.com/cloudboss/unobin/pkg/lang/syntax"
@@ -77,7 +79,7 @@ func TestExampleSourceRoots(t *testing.T) {
 		t.Run(example.name, func(t *testing.T) {
 			t.Parallel()
 			validateExampleSyntax(t, example.path)
-			if cfg.skip != "" {
+			if cfg.skip != "" && os.Getenv("UNOBIN_TEST_EXAMPLES") == "" {
 				t.Skip(cfg.skip)
 			}
 			if testing.Short() {
@@ -89,6 +91,42 @@ func TestExampleSourceRoots(t *testing.T) {
 	for name := range exampleCompileCases {
 		require.True(t, seen[name], "%s is configured but no source root exists", name)
 	}
+}
+
+func TestFirstFactoryGuideCompiles(t *testing.T) {
+	if os.Getenv("UNOBIN_TEST_EXAMPLES") == "" {
+		t.Skip("set UNOBIN_TEST_EXAMPLES=1 to run networked guide build")
+	}
+	repo := e2eRepoRoot(t)
+	path := filepath.Join(repo, "docs", "getting-started", "first-factory.md")
+	text := ubtest.ReadFixture(t, path)
+	blocks := strings.Split(text, "```")
+	require.GreaterOrEqual(t, len(blocks), 7)
+	source := strings.TrimSpace(blocks[3]) + "\n"
+	dependency := strings.Fields(blocks[5])
+	require.Len(t, dependency, 4)
+	require.Equal(t, []string{"unobin", "deps", "get"}, dependency[:3])
+
+	t.Chdir(t.TempDir())
+	run := func(args ...string) {
+		t.Helper()
+		cmd := root.NewRootCmd()
+		var out bytes.Buffer
+		cmd.SetOut(&out)
+		cmd.SetErr(&out)
+		cmd.SetArgs(args)
+		require.NoError(t, cmd.Execute(), "%v\n%s", args, out.String())
+	}
+	run("generate", "factory", "-o", "appdeploy")
+	t.Chdir("appdeploy")
+	require.NoError(t, os.WriteFile("factory.ub", []byte(source), 0o644))
+	run("deps", "get", dependency[3], "--replace-unobin", repo)
+	run(
+		"compile", "-o", "./build", "--build",
+		"--library-path", "github.com/example/appdeploy",
+		"--replace-unobin", repo,
+	)
+	require.FileExists(t, filepath.Join("build", "appdeploy"))
 }
 
 func discoverExampleSourceRoots(repoRoot string) ([]exampleSourceRoot, error) {

@@ -10,8 +10,8 @@ project-lock: {
     }
     'github.com/cloudboss/unobin-library-std': {
       kind:    go
-      version: 'v0.2.3'
-      commit:  '08a835b5aa58844c5dccc7b1ddd4329737bbed27'
+      version: 'v0.5.0'
+      commit:  'a538cd49592167963be8bd9eb427a9874f5a3361'
     }
   }
 }

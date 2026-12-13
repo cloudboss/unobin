@@ -25,7 +25,7 @@ dependencies. This includes config packages that are not present in `imports`.
 ```
 project: {
   requires: {
-    'github.com/cloudboss/unobin-library-std': { version: 'v0.2.1' }
+    'github.com/cloudboss/unobin-library-std': { version: 'v0.5.0' }
   }
 }
 ```
@@ -80,7 +80,7 @@ resources: {
 To add or update a direct dependency:
 
 ```
-unobin deps get github.com/cloudboss/unobin-library-std@v0.2.1
+unobin deps get github.com/cloudboss/unobin-library-std@v0.5.0
 ```
 
 Get and sync check the selected library contracts and package sources before

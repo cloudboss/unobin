@@ -42,7 +42,7 @@ factory: {
 Add the imported library to the dependency project and write the lock:
 
 ```
-unobin deps get github.com/cloudboss/unobin-library-std@v0.2.1
+unobin deps get github.com/cloudboss/unobin-library-std
 ```
 
 You can now compile the factory.

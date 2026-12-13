@@ -7,7 +7,7 @@ UB projects use `project.ub`:
 ```
 project: {
   requires: {
-    'github.com/cloudboss/unobin-library-std': { version: 'v0.2.1' }
+    'github.com/cloudboss/unobin-library-std': { version: 'v0.5.0' }
   }
   replace: {}
 }

@@ -33,7 +33,7 @@ A dependency project file is called `project.ub` and records direct requirements
 project: {
   unobin-version: 'v0.2.0'
   requires: {
-    'github.com/cloudboss/unobin-library-std': { version: 'v0.2.1' }
+    'github.com/cloudboss/unobin-library-std': { version: 'v0.5.0' }
   }
   replace: {}
 }
