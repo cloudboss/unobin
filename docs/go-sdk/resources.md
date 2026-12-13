@@ -194,9 +194,12 @@ Selectors are typed field references. Registration rejects invalid, duplicate,
 or overlapping selectors and nil callbacks.
 
 When an input depends on an upstream output that may change, its comparisons
-wait until that output resolves. Equality and replacement callbacks receive
-concrete values. An unknown member makes its atomic collection pending; an
-explicit null is a concrete value.
+wait until that output resolves. Fields declared on an output struct stay
+pending during planning until the provider returns concrete outputs, even when
+an input has the same name, so provider normalization does not invalidate a
+saved plan. Input-only fields remain known during planning. Equality and
+replacement callbacks receive concrete values. An unknown member makes its
+atomic collection pending; an explicit null is a concrete value.
 
 The saved plan records the permitted operations and pending replacement checks.
 Apply resolves these after dependencies finish and executes the selected

@@ -1,0 +1,7 @@
+data-sources: {
+  d: core.lookup { name: resource.a.id, size: 1 }
+}
+resources: {
+  a: core.thing { name: 'a', size: 1 }
+  b: core.thing { name: 'b', size: data-source.d.size }
+}

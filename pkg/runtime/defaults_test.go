@@ -498,9 +498,52 @@ func TestPlanSeedsDefaultedInputForReferences(t *testing.T) {
 // planTwoThingsWithSizeDefault plans two thing nodes whose type
 // declares size to default to 7: b's name reads a's defaulted size
 // input, and b's size reads a's id, an output only known after apply.
+type inputOnlyOutput struct {
+	ID string
+}
+
+type inputOnlyResource struct {
+	Name string
+	Size int64
+}
+
+func (r *inputOnlyResource) Create(context.Context, any) (*inputOnlyOutput, error) {
+	return &inputOnlyOutput{ID: "id-" + r.Name}, nil
+}
+
+func (*inputOnlyResource) Read(
+	_ context.Context, _ any, p Prior[inputOnlyResource, *inputOnlyOutput, any],
+) (*inputOnlyOutput, error) {
+	return p.Outputs, nil
+}
+
+func (r *inputOnlyResource) Update(
+	_ context.Context, _ any, _ Prior[inputOnlyResource, *inputOnlyOutput, any],
+) (*inputOnlyOutput, error) {
+	return &inputOnlyOutput{ID: "id-" + r.Name}, nil
+}
+
+func (*inputOnlyResource) Delete(
+	context.Context, any, Prior[inputOnlyResource, *inputOnlyOutput, any],
+) error {
+	return nil
+}
+
+func inputOnlyResourceModules() map[string]*Library {
+	return map[string]*Library{
+		"core": {
+			Resources: map[string]ResourceRegistration{
+				"thing": MakeResource[inputOnlyResource, *inputOnlyOutput, any](
+					testResourceDefinition[inputOnlyResource, *inputOnlyOutput, any](),
+				),
+			},
+		},
+	}
+}
+
 func planTwoThingsWithSizeDefault(t *testing.T) *Plan {
 	t.Helper()
-	libs := resourceModules(&resourceCounters{})
+	libs := inputOnlyResourceModules()
 	libs["core"].Defaults = map[string][]lang.DefaultSpec{
 		"resource.thing": {{Field: "input.size", Value: "7"}},
 	}

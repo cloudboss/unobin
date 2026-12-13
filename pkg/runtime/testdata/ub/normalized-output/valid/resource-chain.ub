@@ -1,0 +1,4 @@
+resources: {
+  a: core.thing { name: 'a', size: 1 }
+  b: core.thing { name: resource.a.name, size: resource.a.size }
+}

@@ -1,0 +1,10 @@
+inputs: {
+  size: { type: integer }
+}
+imports: { core: 'example.com/core' }
+resources: {
+  b: core.thing { name: 'inside', size: input.size }
+}
+outputs: {
+  size: { value: resource.b.size }
+}

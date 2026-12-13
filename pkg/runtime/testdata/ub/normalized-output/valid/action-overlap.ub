@@ -1,0 +1,9 @@
+actions: {
+  run: core.act { name: 'a', size: 1 }
+}
+resources: {
+  b: core.thing { name: 'b', size: action.run.size }
+}
+outputs: {
+  act-size: { value: action.run.size }
+}

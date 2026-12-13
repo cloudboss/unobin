@@ -1,5 +1,5 @@
   (rerun)   action.read-first
-      text: 'before'
+      text: <resource.one.content>
       upper: false
   (create)  resource.one  (composite)
       e2e-config: {base-dir: '.', event-log-path: 'events.ndjson', nested: {enabled: true, label: 'nested'}, prefix: ''}
@@ -16,7 +16,7 @@
           content: 'after'
           create-parents: true
           mode: 420
-          path: 'files/one.txt'
+          path: <resource.original.path>
   (create)  resource.two  (composite)
       e2e-config: {base-dir: '.', event-log-path: 'events.ndjson', nested: {enabled: true, label: 'nested'}, prefix: ''}
       path: 'files/two.txt'
@@ -32,6 +32,6 @@
           content: 'after'
           create-parents: true
           mode: 420
-          path: 'files/two.txt'
+          path: <resource.original.path>
 
 Plan: 4 to create, 0 to update, 0 to replace, 0 to destroy, 1 to rerun.

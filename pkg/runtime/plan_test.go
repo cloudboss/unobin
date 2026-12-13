@@ -1988,14 +1988,13 @@ func TestPartialValueKeepsObjectStructure(t *testing.T) {
 
 func TestPlanResolvesInputRefAtPlanTime(t *testing.T) {
 	src := planFixture(t, "plan-resolves-input-ref-at-plan-time")
-	var c resourceCounters
-	plan := runPlan(t, src, resourceModules(&c), newStateStore(t))
+	plan := runPlan(t, src, inputOnlyResourceModules(), newStateStore(t))
 
 	two := stepFor(plan, "resource.two")
 	require.NotNil(t, two)
 	require.Equal(t, DecisionCreate, two.Decision)
 	require.NotContains(t, two.UnresolvedInputs, "name",
-		"a reference to an upstream input is known at plan, not deferred to apply")
+		"a reference to an upstream input-only field is known at plan, not deferred to apply")
 	require.Equal(t, "alpha", two.Inputs["name"])
 }
 

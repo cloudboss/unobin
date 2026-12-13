@@ -1,5 +1,89 @@
 package runtime
 
+import (
+	"reflect"
+	"time"
+
+	"github.com/cloudboss/unobin/pkg/encoding/ub"
+)
+
+func outputFieldNames(t reflect.Type) map[string]bool {
+	out := map[string]bool{}
+	collectOutputFieldNames(t, map[reflect.Type]bool{}, out)
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func collectOutputFieldNames(t reflect.Type, seen map[reflect.Type]bool, out map[string]bool) {
+	for t != nil && t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if t == nil || t.Kind() != reflect.Struct || t == reflect.TypeFor[time.Time]() || seen[t] {
+		return
+	}
+	seen[t] = true
+	meta, err := ub.ObjectMetadata(t)
+	if err == nil {
+		for name, idx := range meta.Fields {
+			field := t.Field(idx)
+			if defaultFieldSquashed(field) {
+				collectOutputFieldNames(field.Type, seen, out)
+				continue
+			}
+			out[name] = true
+		}
+	}
+	for i := range t.NumField() {
+		field := t.Field(i)
+		if field.Anonymous && !field.IsExported() && defaultFieldSquashed(field) {
+			collectOutputFieldNames(field.Type, seen, out)
+		}
+	}
+}
+
+func (e *Executor) declaredOutputFields(rs *runState, step *PlanStep) map[string]bool {
+	alias, typeName, ok := stepBindingParts(step)
+	if !ok {
+		return nil
+	}
+	lib := e.librariesForAddress(rs, declarationAddress(step.Address))[alias]
+	if lib == nil {
+		return nil
+	}
+	var outType reflect.Type
+	switch step.Kind {
+	case NodeResource:
+		if rt, ok := lib.Resources[typeName]; ok {
+			outType = rt.OutputType()
+		}
+	case NodeDataSource:
+		if dt, ok := lib.DataSources[typeName]; ok {
+			outType = dt.OutputType()
+		}
+	case NodeAction:
+		if at, ok := lib.Actions[typeName]; ok {
+			outType = at.OutputType()
+		}
+	}
+	return outputFieldNames(outType)
+}
+
+func omitFields(values map[string]any, skip map[string]bool) map[string]any {
+	if len(values) == 0 || len(skip) == 0 {
+		return values
+	}
+	filtered := make(map[string]any, len(values))
+	for name, val := range values {
+		if skip[name] {
+			continue
+		}
+		filtered[name] = val
+	}
+	return filtered
+}
+
 func (e *Executor) notePlannedStep(rs *runState, step *PlanStep) error {
 	if rs.plannedAddresses[step.Address] {
 		return nil
@@ -49,7 +133,11 @@ func (e *Executor) seedStepAttrs(rs *runState, step *PlanStep) error {
 	if step.regeneratesOutputs || step.mayChangeOutputs {
 		outputs = nil
 	}
-	attrs := mergeAttrs(knownFields(step, step.Inputs), outputs)
+	known := knownFields(step, step.Inputs)
+	if outputs == nil {
+		known = omitFields(known, e.declaredOutputFields(rs, step))
+	}
+	attrs := mergeAttrs(known, outputs)
 	return seedScopeValue(scope, step.Kind, tmpl, instKey, attrs)
 }
 

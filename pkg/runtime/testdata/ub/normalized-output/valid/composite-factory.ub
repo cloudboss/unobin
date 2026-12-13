@@ -1,0 +1,11 @@
+imports: {
+  core: 'example.com/core'
+  wrap: 'example.com/wrap'
+}
+resources: {
+  a: core.thing { name: 'a', size: 1 }
+  c: wrap.use { size: resource.a.size }
+}
+outputs: {
+  size: { value: resource.c.size }
+}
