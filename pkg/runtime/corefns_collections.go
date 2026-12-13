@@ -192,6 +192,9 @@ func fnSum(collection any) (any, error) {
 		}
 	}
 	if fractional {
+		if math.IsNaN(approximate) || math.IsInf(approximate, 0) {
+			return nil, errors.New("sum: numeric overflow")
+		}
 		return approximate, nil
 	}
 	var total int64

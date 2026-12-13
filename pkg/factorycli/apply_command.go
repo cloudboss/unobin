@@ -212,6 +212,7 @@ func validatePlanEncrypterRef(ref *runtime.StateRef) error {
 				"custom-ca-bundle",
 				"shared-config-files",
 				"shared-credentials-files",
+				"assume-role-with-web-identity",
 			},
 		},
 		{

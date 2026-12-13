@@ -170,20 +170,26 @@ func arithInt(op string, a, b int64) (any, error) {
 }
 
 func arithFloat(op string, a, b float64) (any, error) {
+	var res float64
 	switch op {
 	case "+":
-		return a + b, nil
+		res = a + b
 	case "-":
-		return a - b, nil
+		res = a - b
 	case "*":
-		return a * b, nil
+		res = a * b
 	case "/":
 		if b == 0 {
 			return nil, fmt.Errorf("eval: division by zero")
 		}
-		return a / b, nil
+		res = a / b
+	default:
+		return nil, fmt.Errorf("eval: unknown arithmetic operator %q", op)
 	}
-	return nil, fmt.Errorf("eval: unknown arithmetic operator %q", op)
+	if math.IsNaN(res) || math.IsInf(res, 0) {
+		return nil, errors.New("eval: numeric overflow")
+	}
+	return res, nil
 }
 
 func evalCmp(op string, a, b any) (any, error) {
