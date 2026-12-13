@@ -3,8 +3,8 @@ package runtime
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strings"
+	"sync"
 
 	"github.com/cloudboss/unobin/pkg/diagnostic"
 )
@@ -57,24 +57,72 @@ func (e *Executor) planDataInstances(
 	if n.LockName != "" {
 		limit = 1
 	}
-	steps := make([]*PlanStep, 0, len(instances))
-	for keys := range slices.Chunk(sortedKeys(instances), limit) {
-		reads := make([]*plannedDataRead, len(keys))
-		for i, key := range keys {
+	keys := sortedKeys(instances)
+	steps := make([]*PlanStep, len(keys))
+	if len(keys) == 0 {
+		return steps, nil
+	}
+
+	type activeRead struct {
+		idx  int
+		key  string
+		read *plannedDataRead
+	}
+	doneCh := make(chan activeRead, limit)
+	stopCh := make(chan struct{})
+	var waitWG sync.WaitGroup
+	defer func() {
+		close(stopCh)
+		waitWG.Wait()
+	}()
+
+	nextIdx := 0
+	inFlight := 0
+	for inFlight > 0 || nextIdx < len(keys) {
+		for inFlight < limit && nextIdx < len(keys) {
+			idx := nextIdx
+			key := keys[idx]
+			nextIdx++
 			inst := childScopeWithEach(scope, key, instances[key])
 			addr := instanceAddress(n.Address, key)
 			read, err := e.startPlanData(ctx, rs, n, inst, addr)
 			if err != nil {
 				return nil, diagnostic.Context(fmt.Sprintf("@for-each[%q]", key), err)
 			}
-			reads[i] = read
-		}
-		for i, read := range reads {
-			step, err := read.finish(ctx, rs, n)
-			if err != nil {
-				return nil, diagnostic.Context(fmt.Sprintf("@for-each[%q]", keys[i]), err)
+			if read.slot == nil {
+				step, err := read.finish(ctx, rs, n)
+				if err != nil {
+					return nil, diagnostic.Context(fmt.Sprintf("@for-each[%q]", key), err)
+				}
+				steps[idx] = step
+				continue
 			}
-			steps = append(steps, step)
+			inFlight++
+			ar := activeRead{idx: idx, key: key, read: read}
+			waitWG.Go(func() {
+				select {
+				case <-ar.read.slot.done:
+					select {
+					case doneCh <- ar:
+					case <-stopCh:
+					}
+				case <-stopCh:
+				}
+			})
+		}
+		if inFlight == 0 {
+			break
+		}
+		select {
+		case ar := <-doneCh:
+			inFlight--
+			step, err := ar.read.finish(ctx, rs, n)
+			if err != nil {
+				return nil, diagnostic.Context(fmt.Sprintf("@for-each[%q]", ar.key), err)
+			}
+			steps[ar.idx] = step
+		case <-ctx.Done():
+			return nil, ctx.Err()
 		}
 	}
 	return steps, nil
