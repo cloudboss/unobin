@@ -42,22 +42,23 @@ func (c Context) Flags() ([]string, error) {
 }
 
 func CurrentContext() (Context, error) {
+	env := loadGoEnv()
 	context := Context{
 		Build: build.Default, GoVersion: runtime.Version(),
-		GOFLAGS: os.Getenv("GOFLAGS"), GOEXPERIMENT: os.Getenv("GOEXPERIMENT"),
+		GOFLAGS: env.get("GOFLAGS"), GOEXPERIMENT: env.get("GOEXPERIMENT"),
 		Architecture: map[string]string{},
 	}
-	context.Build.GOOS = envOr("GOOS", build.Default.GOOS)
-	context.Build.GOARCH = envOr("GOARCH", build.Default.GOARCH)
+	context.Build.GOOS = env.or("GOOS", runtime.GOOS)
+	context.Build.GOARCH = env.or("GOARCH", runtime.GOARCH)
 	context.Build.BuildTags = slices.Clone(build.Default.BuildTags)
 	context.Build.ReleaseTags = slices.Clone(build.Default.ReleaseTags)
-	if value := os.Getenv("CGO_ENABLED"); value != "" {
+	if value := env.get("CGO_ENABLED"); value != "" {
 		if value != "0" && value != "1" {
 			return Context{}, fmt.Errorf("invalid CGO_ENABLED %q: use 0 or 1", value)
 		}
 		context.Build.CgoEnabled = value == "1"
-	} else if context.Build.GOOS != runtime.GOOS || context.Build.GOARCH != runtime.GOARCH {
-		context.Build.CgoEnabled = false
+	} else {
+		context.Build.CgoEnabled = defaultCgoEnabled(context.Build.GOOS, context.Build.GOARCH, env)
 	}
 	flags, err := splitGoFlags(context.GOFLAGS)
 	if err != nil {
@@ -110,9 +111,9 @@ func CurrentContext() (Context, error) {
 		"GO386", "GOAMD64", "GOARM", "GOARM64", "GOMIPS", "GOMIPS64",
 		"GOPPC64", "GORISCV64", "GOWASM",
 	} {
-		context.Architecture[name] = os.Getenv(name)
+		context.Architecture[name] = env.get(name)
 	}
-	tags, err := architectureTags(context.Build.GOARCH)
+	tags, err := architectureTags(context.Build.GOARCH, env)
 	if err != nil {
 		return Context{}, err
 	}
@@ -267,13 +268,6 @@ func isActiveFile(file *ast.File, cgoEnabled bool) bool {
 		}
 	}
 	return true
-}
-
-func envOr(name, fallback string) string {
-	if value := os.Getenv(name); value != "" {
-		return value
-	}
-	return fallback
 }
 
 func splitGoFlags(flags string) ([]string, error) {

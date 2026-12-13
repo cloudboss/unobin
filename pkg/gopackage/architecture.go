@@ -6,11 +6,11 @@ import (
 	"strings"
 )
 
-func architectureTags(arch string) ([]string, error) {
+func architectureTags(arch string, env goEnv) ([]string, error) {
 	var tags []string
 	switch arch {
 	case "amd64":
-		value := envOr("GOAMD64", "v1")
+		value := env.or("GOAMD64", "v1")
 		if len(value) != 2 || value[0] != 'v' || value[1] < '1' || value[1] > '4' {
 			return nil, fmt.Errorf("invalid GOAMD64 %q", value)
 		}
@@ -18,13 +18,13 @@ func architectureTags(arch string) ([]string, error) {
 			tags = append(tags, "amd64.v"+string(level))
 		}
 	case "386":
-		value := envOr("GO386", "sse2")
+		value := env.or("GO386", "sse2")
 		if value != "sse2" && value != "softfloat" {
 			return nil, fmt.Errorf("invalid GO386 %q", value)
 		}
 		tags = append(tags, "386."+value)
 	case "arm":
-		value := envOr("GOARM", "7")
+		value := env.or("GOARM", "7")
 		version, suffix, _ := strings.Cut(value, ",")
 		if len(version) != 1 || version[0] < '5' || version[0] > '7' ||
 			(suffix != "" && suffix != "softfloat" && suffix != "hardfloat") {
@@ -34,7 +34,7 @@ func architectureTags(arch string) ([]string, error) {
 			tags = append(tags, "arm."+string(level))
 		}
 	case "arm64":
-		value := envOr("GOARM64", "v8.0")
+		value := env.or("GOARM64", "v8.0")
 		parts := strings.Split(value, ",")
 		version := parts[0]
 		if len(version) != 4 || version[0] != 'v' || version[2] != '.' ||
@@ -61,13 +61,13 @@ func architectureTags(arch string) ([]string, error) {
 		if strings.HasPrefix(arch, "mips64") {
 			variable = "GOMIPS64"
 		}
-		value := envOr(variable, "hardfloat")
+		value := env.or(variable, "hardfloat")
 		if value != "softfloat" && value != "hardfloat" {
 			return nil, fmt.Errorf("invalid %s %q", variable, value)
 		}
 		tags = append(tags, arch+"."+value)
 	case "ppc64", "ppc64le":
-		value := envOr("GOPPC64", "power8")
+		value := env.or("GOPPC64", "power8")
 		version, err := strconv.Atoi(strings.TrimPrefix(value, "power"))
 		if err != nil || !strings.HasPrefix(value, "power") || version < 8 || version > 10 {
 			return nil, fmt.Errorf("invalid GOPPC64 %q", value)
@@ -76,7 +76,7 @@ func architectureTags(arch string) ([]string, error) {
 			tags = append(tags, fmt.Sprintf("%s.power%d", arch, level))
 		}
 	case "riscv64":
-		value := envOr("GORISCV64", "rva20u64")
+		value := env.or("GORISCV64", "rva20u64")
 		if value != "rva20u64" && value != "rva22u64" && value != "rva23u64" {
 			return nil, fmt.Errorf("invalid GORISCV64 %q", value)
 		}
@@ -87,7 +87,7 @@ func architectureTags(arch string) ([]string, error) {
 			}
 		}
 	case "wasm":
-		for suffix := range strings.SplitSeq(envOr("GOWASM", ""), ",") {
+		for suffix := range strings.SplitSeq(env.or("GOWASM", ""), ",") {
 			if suffix != "" && suffix != "satconv" && suffix != "signext" {
 				return nil, fmt.Errorf("invalid GOWASM feature %q", suffix)
 			}
