@@ -2,6 +2,7 @@ package e2etest
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -58,7 +59,7 @@ func planSummaryJSON(
 	if err != nil {
 		return "", fmt.Errorf("read plan %s: %w", relPath, err)
 	}
-	pf, err := runtime.OpenPlan(body, planSummaryEncrypter)
+	pf, err := runtime.OpenPlan(context.Background(), body, planSummaryEncrypter)
 	if err != nil {
 		return "", fmt.Errorf("open plan %s: %w", relPath, err)
 	}
@@ -112,7 +113,7 @@ func fullPlanJSON(pf *runtime.PlanFile) (string, error) {
 	return out.String(), nil
 }
 
-func planSummaryEncrypter(ref *runtime.StateRef) (encrypt.Encrypter, error) {
+func planSummaryEncrypter(_ context.Context, ref *runtime.StateRef) (encrypt.Encrypter, error) {
 	if ref != nil && ref.Name != "noop" {
 		return nil, fmt.Errorf("unsupported plan encrypter %s", ref.Name)
 	}

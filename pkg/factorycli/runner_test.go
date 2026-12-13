@@ -974,6 +974,6 @@ func TestPlanStillValidatesStackInputs(t *testing.T) {
 
 func TestLoadEncrypterRejectsBadKey(t *testing.T) {
 	t.Setenv("UB_STATE_KEY", "not-base64!!")
-	_, err := loadEncrypter(Info{}, nil, "")
+	_, err := loadEncrypter(t.Context(), Info{}, nil, "")
 	require.Error(t, err)
 }

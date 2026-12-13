@@ -1,13 +1,15 @@
 package state
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"testing"
 
-	"github.com/cloudboss/unobin/pkg/sdk/encrypt"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/cloudboss/unobin/pkg/sdk/encrypt"
 )
 
 // reversingEncrypter reverses its input, so a round trip recovers the
@@ -15,8 +17,13 @@ import (
 // envelope's plaintext header and encrypted body are distinguishable.
 type reversingEncrypter struct{}
 
-func (reversingEncrypter) Encrypt(b []byte) ([]byte, error) { return reverseBytes(b), nil }
-func (reversingEncrypter) Decrypt(b []byte) ([]byte, error) { return reverseBytes(b), nil }
+func (reversingEncrypter) Encrypt(_ context.Context, b []byte) ([]byte, error) {
+	return reverseBytes(b), nil
+}
+
+func (reversingEncrypter) Decrypt(_ context.Context, b []byte) ([]byte, error) {
+	return reverseBytes(b), nil
+}
 func (reversingEncrypter) Describe() encrypt.Description {
 	return encrypt.Description{
 		KeySource: "reversing",
@@ -31,8 +38,8 @@ type failingEncrypter struct {
 	desc encrypt.Description
 }
 
-func (failingEncrypter) Encrypt(b []byte) ([]byte, error) { return b, nil }
-func (failingEncrypter) Decrypt([]byte) ([]byte, error) {
+func (failingEncrypter) Encrypt(_ context.Context, b []byte) ([]byte, error) { return b, nil }
+func (failingEncrypter) Decrypt(context.Context, []byte) ([]byte, error) {
 	return nil, errors.New("authentication failed")
 }
 func (e failingEncrypter) Describe() encrypt.Description { return e.desc }
@@ -46,21 +53,24 @@ func reverseBytes(b []byte) []byte {
 }
 
 func TestSealOpenRoundTrip(t *testing.T) {
-	sealed, err := Seal([]byte("the body"), PayloadTypeState, reversingEncrypter{})
+	sealed, err := Seal(t.Context(), []byte("the body"), PayloadTypeState, reversingEncrypter{})
 	require.NoError(t, err)
 
-	body, err := Open(sealed, PayloadTypeState, func(got *Ref) (encrypt.Encrypter, error) {
-		require.NotNil(t, got, "envelope should include the encrypter ref")
-		assert.Equal(t, "reversing", got.Name)
-		assert.Equal(t, map[string]any{"direction": "backward"}, got.Body)
-		return reversingEncrypter{}, nil
-	})
+	body, err := Open(
+		t.Context(), sealed, PayloadTypeState,
+		func(_ context.Context, got *Ref) (encrypt.Encrypter, error) {
+			require.NotNil(t, got, "envelope should include the encrypter ref")
+			assert.Equal(t, "reversing", got.Name)
+			assert.Equal(t, map[string]any{"direction": "backward"}, got.Body)
+			return reversingEncrypter{}, nil
+		},
+	)
 	require.NoError(t, err)
 	require.Equal(t, []byte("the body"), body)
 }
 
 func TestSealRecordsEncrypterDescription(t *testing.T) {
-	sealed, err := Seal([]byte("body"), PayloadTypeState, reversingEncrypter{})
+	sealed, err := Seal(t.Context(), []byte("body"), PayloadTypeState, reversingEncrypter{})
 	require.NoError(t, err)
 
 	var env Envelope
@@ -73,7 +83,7 @@ func TestSealRecordsEncrypterDescription(t *testing.T) {
 }
 
 func TestSealOmitsBodyForEmptyConfig(t *testing.T) {
-	sealed, err := Seal([]byte("body"), PayloadTypeState, failingEncrypter{
+	sealed, err := Seal(t.Context(), []byte("body"), PayloadTypeState, failingEncrypter{
 		desc: encrypt.Description{KeySource: "failing"},
 	})
 	require.NoError(t, err)
@@ -95,10 +105,13 @@ func TestOpenPassesNilForMissingRef(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	body, err := Open(raw, PayloadTypeState, func(got *Ref) (encrypt.Encrypter, error) {
-		assert.Nil(t, got, "resolver should receive nil ref when none is in the envelope")
-		return reversingEncrypter{}, nil
-	})
+	body, err := Open(
+		t.Context(), raw, PayloadTypeState,
+		func(_ context.Context, got *Ref) (encrypt.Encrypter, error) {
+			assert.Nil(t, got, "resolver should receive nil ref when none is in the envelope")
+			return reversingEncrypter{}, nil
+		},
+	)
 	require.NoError(t, err)
 	require.Equal(t, []byte("the body"), body)
 }
@@ -107,9 +120,12 @@ func TestOpenRejectsUnknownEnvelopeVersion(t *testing.T) {
 	raw, err := json.Marshal(Envelope{EnvelopeVersion: 99, Ciphertext: []byte("x")})
 	require.NoError(t, err)
 
-	_, err = Open(raw, PayloadTypeState, func(*Ref) (encrypt.Encrypter, error) {
-		return reversingEncrypter{}, nil
-	})
+	_, err = Open(
+		t.Context(), raw, PayloadTypeState,
+		func(context.Context, *Ref) (encrypt.Encrypter, error) {
+			return reversingEncrypter{}, nil
+		},
+	)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "envelope-version 99")
 }
@@ -123,10 +139,13 @@ func TestOpenRejectsMismatchedPayloadType(t *testing.T) {
 	require.NoError(t, err)
 
 	called := false
-	_, err = Open(raw, PayloadTypeState, func(*Ref) (encrypt.Encrypter, error) {
-		called = true
-		return reversingEncrypter{}, nil
-	})
+	_, err = Open(
+		t.Context(), raw, PayloadTypeState,
+		func(context.Context, *Ref) (encrypt.Encrypter, error) {
+			called = true
+			return reversingEncrypter{}, nil
+		},
+	)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "payload-type plan, expected state")
 	assert.False(t, called)
@@ -140,10 +159,13 @@ func TestOpenRejectsMissingPayloadType(t *testing.T) {
 	require.NoError(t, err)
 
 	called := false
-	_, err = Open(raw, PayloadTypePlan, func(*Ref) (encrypt.Encrypter, error) {
-		called = true
-		return reversingEncrypter{}, nil
-	})
+	_, err = Open(
+		t.Context(), raw, PayloadTypePlan,
+		func(context.Context, *Ref) (encrypt.Encrypter, error) {
+			called = true
+			return reversingEncrypter{}, nil
+		},
+	)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "missing payload-type, expected plan")
 	assert.False(t, called)
@@ -183,12 +205,15 @@ func TestOpenDecryptFailureNamesKeySource(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			enc := failingEncrypter{desc: tt.desc}
-			sealed, err := Seal([]byte("body"), PayloadTypeState, enc)
+			sealed, err := Seal(t.Context(), []byte("body"), PayloadTypeState, enc)
 			require.NoError(t, err)
 
-			_, err = Open(sealed, PayloadTypeState, func(*Ref) (encrypt.Encrypter, error) {
-				return enc, nil
-			})
+			_, err = Open(
+				t.Context(), sealed, PayloadTypeState,
+				func(context.Context, *Ref) (encrypt.Encrypter, error) {
+					return enc, nil
+				},
+			)
 			require.Error(t, err)
 			require.Contains(t, err.Error(), "decrypt")
 			require.Contains(t, err.Error(), tt.hint)
@@ -204,9 +229,12 @@ func TestOpenDecryptFailureWithoutRefStaysPlain(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	_, err = Open(raw, PayloadTypeState, func(*Ref) (encrypt.Encrypter, error) {
-		return failingEncrypter{}, nil
-	})
+	_, err = Open(
+		t.Context(), raw, PayloadTypeState,
+		func(context.Context, *Ref) (encrypt.Encrypter, error) {
+			return failingEncrypter{}, nil
+		},
+	)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "decrypt")
 	require.NotContains(t, err.Error(), "sealed with")
@@ -214,8 +242,8 @@ func TestOpenDecryptFailureWithoutRefStaysPlain(t *testing.T) {
 
 type noopTestEncrypter struct{}
 
-func (noopTestEncrypter) Encrypt(p []byte) ([]byte, error) { return p, nil }
-func (noopTestEncrypter) Decrypt(p []byte) ([]byte, error) { return p, nil }
+func (noopTestEncrypter) Encrypt(_ context.Context, p []byte) ([]byte, error) { return p, nil }
+func (noopTestEncrypter) Decrypt(_ context.Context, p []byte) ([]byte, error) { return p, nil }
 func (noopTestEncrypter) Describe() encrypt.Description {
 	return encrypt.Description{KeySource: "noop"}
 }
@@ -225,13 +253,38 @@ func TestOpenRejectsNoopDecryptOnEncryptedEnvelope(t *testing.T) {
 		KeySource: "env-key",
 		Config:    map[string]any{"env-var": "UNOBIN_ENCRYPTION_KEY"},
 	}}
-	sealed, err := Seal([]byte("body"), PayloadTypeState, enc)
+	sealed, err := Seal(t.Context(), []byte("body"), PayloadTypeState, enc)
 	require.NoError(t, err)
 
-	_, err = Open(sealed, PayloadTypeState, func(*Ref) (encrypt.Encrypter, error) {
-		return noopTestEncrypter{}, nil
-	})
+	_, err = Open(
+		t.Context(), sealed, PayloadTypeState,
+		func(context.Context, *Ref) (encrypt.Encrypter, error) {
+			return noopTestEncrypter{}, nil
+		},
+	)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "cannot decrypt with noop")
 	assert.Contains(t, err.Error(), "sealed with env-key env-var UNOBIN_ENCRYPTION_KEY")
+}
+
+func TestSealAndOpenHonorCanceledContext(t *testing.T) {
+	sealed, err := Seal(t.Context(), []byte("body"), PayloadTypeState, reversingEncrypter{})
+	require.NoError(t, err)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	_, err = Seal(ctx, []byte("body"), PayloadTypeState, reversingEncrypter{})
+	require.ErrorIs(t, err, context.Canceled)
+
+	resolved := false
+	_, err = Open(
+		ctx, sealed, PayloadTypeState,
+		func(context.Context, *Ref) (encrypt.Encrypter, error) {
+			resolved = true
+			return reversingEncrypter{}, nil
+		},
+	)
+	require.ErrorIs(t, err, context.Canceled)
+	assert.False(t, resolved)
 }

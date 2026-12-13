@@ -1,6 +1,7 @@
 package factorycli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -100,7 +101,9 @@ const defaultKeyEnvVar = "UB_STATE_KEY"
 // selections. A nil ref means the operator omitted the encryption block;
 // the resolver falls back to env-key against the default key env var,
 // or the no-op if that env var is unset.
-func (r *registry) resolveEncrypter(ref *resolverRef) (sdkencrypt.Encrypter, error) {
+func (r *registry) resolveEncrypter(
+	ctx context.Context, ref *resolverRef,
+) (sdkencrypt.Encrypter, error) {
 	if ref == nil {
 		ref = defaultEncryptionRef()
 	}
@@ -115,7 +118,7 @@ func (r *registry) resolveEncrypter(ref *resolverRef) (sdkencrypt.Encrypter, err
 	if err := validateRefConfig(decoded); err != nil {
 		return nil, diagnostic.Context("encryption", err)
 	}
-	return rt.New(decoded, ref.Body)
+	return rt.New(ctx, decoded, ref.Body)
 }
 
 func defaultEncryptionRef() *resolverRef {

@@ -436,6 +436,7 @@ type resolvedState struct {
 }
 
 func loadStateRuntime(
+	ctx context.Context,
 	info Info,
 	config *parsedStack,
 	configPath string,
@@ -451,7 +452,7 @@ func loadStateRuntime(
 	if err != nil {
 		return resolvedState{}, err
 	}
-	enc, err := registered.resolveEncrypter(sc.Encrypter)
+	enc, err := registered.resolveEncrypter(ctx, sc.Encrypter)
 	if err != nil {
 		return resolvedState{}, err
 	}
@@ -527,7 +528,9 @@ func stackName(configPath string) (string, error) {
 // present, the resolver falls back to the env-key encrypter against
 // `UB_STATE_KEY`, or the no-op pass-through if that env var is unset.
 // configPath is preserved only for error messages.
-func loadEncrypter(info Info, config *parsedStack, configPath string) (sdkencrypt.Encrypter, error) {
+func loadEncrypter(
+	ctx context.Context, info Info, config *parsedStack, configPath string,
+) (sdkencrypt.Encrypter, error) {
 	if err := validateStateRefs(info, config, configPath); err != nil {
 		return nil, err
 	}
@@ -539,7 +542,7 @@ func loadEncrypter(info Info, config *parsedStack, configPath string) (sdkencryp
 	if err != nil {
 		return nil, err
 	}
-	return registered.resolveEncrypter(sc.Encrypter)
+	return registered.resolveEncrypter(ctx, sc.Encrypter)
 }
 
 func commandBaseContext(cmd *cobra.Command) context.Context {

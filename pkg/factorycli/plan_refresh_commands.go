@@ -1,6 +1,7 @@
 package factorycli
 
 import (
+	"context"
 	"crypto/sha256"
 	"fmt"
 
@@ -105,7 +106,9 @@ func doPlanWithFormat(
 	if err != nil {
 		return fail(err)
 	}
-	stateRT, err := loadStateRuntime(info, config, configPath)
+	ctx, stop := commandSignalContext(cmd)
+	defer stop()
+	stateRT, err := loadStateRuntime(ctx, info, config, configPath)
 	if err != nil {
 		return fail(err)
 	}
@@ -136,8 +139,6 @@ func doPlanWithFormat(
 		Destroy:     destroy,
 	}
 	assets.configureExecutor(exec)
-	ctx, stop := commandSignalContext(cmd)
-	defer stop()
 	plan, err := exec.Plan(ctx)
 	if err != nil {
 		return fail(err)
@@ -145,10 +146,10 @@ func doPlanWithFormat(
 	plan.Backend = toRuntimeStateRef(stateRT.config.Backend)
 	if format == cmdout.FormatText {
 		printPlan(cmd.OutOrStdout(), plan, ascii)
-		_, _, err := writePlanArtifact(outPath, plan, enc)
+		_, _, err := writePlanArtifact(ctx, outPath, plan, enc)
 		return err
 	}
-	digest, file, err := writePlanArtifact(outPath, plan, enc)
+	digest, file, err := writePlanArtifact(ctx, outPath, plan, enc)
 	if err != nil {
 		if file != nil {
 			err = cmdout.WithFiles(err, []filechange.Change{*file})
@@ -163,6 +164,7 @@ func doPlanWithFormat(
 }
 
 func writePlanArtifact(
+	ctx context.Context,
 	path string,
 	plan *runtime.Plan,
 	enc sdkencrypt.Encrypter,
@@ -170,7 +172,7 @@ func writePlanArtifact(
 	if path == "" {
 		return nil, nil, nil
 	}
-	sealed, err := runtime.SealPlan(plan, enc)
+	sealed, err := runtime.SealPlan(ctx, plan, enc)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -251,7 +253,9 @@ func doRefreshWithFormat(
 	if err != nil {
 		return fail(err)
 	}
-	stateRT, err := loadStateRuntime(info, config, configPath)
+	ctx, stop := commandSignalContext(cmd)
+	defer stop()
+	stateRT, err := loadStateRuntime(ctx, info, config, configPath)
 	if err != nil {
 		return fail(err)
 	}
@@ -270,8 +274,6 @@ func doRefreshWithFormat(
 		},
 	}
 	assets.configureExecutor(exec)
-	ctx, stop := commandSignalContext(cmd)
-	defer stop()
 	res, err := exec.Refresh(ctx)
 	if format == cmdout.FormatText {
 		if err != nil {
@@ -408,7 +410,9 @@ func doOutputWithFormat(
 	fail := func(err error) error {
 		return commandResultFailure(cmd, format, diagnostics, err)
 	}
-	stateRT, err := loadStateRuntime(info, config, configPath)
+	ctx, stop := commandSignalContext(cmd)
+	defer stop()
+	stateRT, err := loadStateRuntime(ctx, info, config, configPath)
 	if err != nil {
 		return fail(err)
 	}

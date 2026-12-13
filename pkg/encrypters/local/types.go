@@ -1,6 +1,7 @@
 package local
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -37,14 +38,22 @@ func Types() []sdkencrypt.EncrypterType {
 		},
 		{
 			Name: NoopName, Description: "No encryption; state is written as plaintext.",
-			New: func(_ any, _ map[string]any) (sdkencrypt.Encrypter, error) {
+			New: func(ctx context.Context, _ any, _ map[string]any) (sdkencrypt.Encrypter, error) {
+				if err := ctx.Err(); err != nil {
+					return nil, err
+				}
 				return Noop{}, nil
 			},
 		},
 	}
 }
 
-func newEnvKey(config any, _ map[string]any) (sdkencrypt.Encrypter, error) {
+func newEnvKey(
+	ctx context.Context, config any, _ map[string]any,
+) (sdkencrypt.Encrypter, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	c, ok := config.(*EnvKeyConfig)
 	if !ok {
 		return nil, fmt.Errorf("env-key encrypter: missing or wrong configuration (got %T)", config)

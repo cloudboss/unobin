@@ -1,6 +1,7 @@
 package state
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -68,14 +69,19 @@ type Envelope struct {
 // atomic write. The envelope records enc's description, taken after
 // encrypting so it includes facts resolved on first use, like the kms
 // encrypter's key ARN.
-func Seal(body []byte, payloadType PayloadType, enc encrypt.Encrypter) ([]byte, error) {
+func Seal(
+	ctx context.Context, body []byte, payloadType PayloadType, enc encrypt.Encrypter,
+) ([]byte, error) {
 	if payloadType == "" {
 		return nil, errors.New("envelope: payload-type is required")
 	}
 	if enc == nil {
 		return nil, errors.New("envelope: encrypter is required")
 	}
-	sealed, err := enc.Encrypt(body)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	sealed, err := enc.Encrypt(ctx, body)
 	if err != nil {
 		return nil, fmt.Errorf("seal: encrypt: %w", err)
 	}
@@ -97,9 +103,10 @@ func Seal(body []byte, payloadType PayloadType, enc encrypt.Encrypter) ([]byte, 
 // builds or selects an encrypter from the envelope's ref; it receives nil
 // when the envelope has no encrypter ref.
 func Open(
+	ctx context.Context,
 	b []byte,
 	expectedPayloadType PayloadType,
-	resolveEnc func(*Ref) (encrypt.Encrypter, error),
+	resolveEnc func(context.Context, *Ref) (encrypt.Encrypter, error),
 ) ([]byte, error) {
 	var env Envelope
 	if err := json.Unmarshal(b, &env); err != nil {
@@ -118,7 +125,10 @@ func Open(
 		return nil, fmt.Errorf(
 			"envelope: payload-type %s, expected %s", env.PayloadType, expectedPayloadType)
 	}
-	enc, err := resolveEnc(env.Encrypter)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	enc, err := resolveEnc(ctx, env.Encrypter)
 	if err != nil {
 		return nil, err
 	}
@@ -129,7 +139,7 @@ func Open(
 		env.Encrypter != nil && env.Encrypter.Name != "" && env.Encrypter.Name != "noop" {
 		return nil, fmt.Errorf("open: cannot decrypt with noop%s", refHint(env.Encrypter))
 	}
-	body, err := enc.Decrypt(env.Ciphertext)
+	body, err := enc.Decrypt(ctx, env.Ciphertext)
 	if err != nil {
 		return nil, fmt.Errorf("open: decrypt: %w%s", err, refHint(env.Encrypter))
 	}

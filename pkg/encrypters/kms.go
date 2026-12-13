@@ -132,8 +132,11 @@ type sealed struct {
 
 // Encrypt seals plaintext under the run's KMS data key, generating
 // it on first use.
-func (k *KMS) Encrypt(plaintext []byte) ([]byte, error) {
-	aead, wrapped, err := k.sealKey()
+func (k *KMS) Encrypt(ctx context.Context, plaintext []byte) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	aead, wrapped, err := k.sealKey(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -152,7 +155,7 @@ func (k *KMS) Encrypt(plaintext []byte) ([]byte, error) {
 // sealKey returns the data key every Encrypt seals with, asking KMS
 // to generate it the first time. The wrapped form is also memoized
 // for Decrypt, so re-reading a blob this run wrote needs no KMS call.
-func (k *KMS) sealKey() (cipher.AEAD, []byte, error) {
+func (k *KMS) sealKey(ctx context.Context) (cipher.AEAD, []byte, error) {
 	k.mu.RLock()
 	if k.sealer != nil {
 		sealer, wrapped := k.sealer, k.wrapped
@@ -172,7 +175,7 @@ func (k *KMS) sealKey() (cipher.AEAD, []byte, error) {
 	}
 	k.mu.RUnlock()
 
-	out, err := k.client.GenerateDataKey(context.Background(), &kms.GenerateDataKeyInput{
+	out, err := k.client.GenerateDataKey(ctx, &kms.GenerateDataKeyInput{
 		KeyId:   aws.String(k.keyID),
 		KeySpec: kmstypes.DataKeySpecAes256,
 	})
@@ -196,7 +199,10 @@ func (k *KMS) sealKey() (cipher.AEAD, []byte, error) {
 
 // Decrypt opens a value produced by Encrypt. Errors on tampered or
 // truncated bytes, and when KMS will not unwrap the stored data key.
-func (k *KMS) Decrypt(ciphertext []byte) ([]byte, error) {
+func (k *KMS) Decrypt(ctx context.Context, ciphertext []byte) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	var blob sealed
 	if err := json.Unmarshal(ciphertext, &blob); err != nil {
 		return nil, fmt.Errorf("kms encrypter: %w", err)
@@ -209,7 +215,7 @@ func (k *KMS) Decrypt(ciphertext []byte) ([]byte, error) {
 	if len(blob.EncryptedKey) == 0 {
 		return nil, errors.New("kms encrypter: encrypted-key is empty")
 	}
-	aead, err := k.openKey(blob.EncryptedKey)
+	aead, err := k.openKey(ctx, blob.EncryptedKey)
 	if err != nil {
 		return nil, err
 	}
@@ -228,7 +234,7 @@ func (k *KMS) Decrypt(ciphertext []byte) ([]byte, error) {
 // unwrap it on first sight. The memo is keyed by the wrapped bytes
 // and holds one entry per distinct data key seen, which a
 // command-scoped process keeps to a handful.
-func (k *KMS) openKey(wrapped []byte) (cipher.AEAD, error) {
+func (k *KMS) openKey(ctx context.Context, wrapped []byte) (cipher.AEAD, error) {
 	cacheKey := string(wrapped)
 	k.mu.RLock()
 	if aead, ok := k.unwrapped[cacheKey]; ok {
@@ -237,7 +243,7 @@ func (k *KMS) openKey(wrapped []byte) (cipher.AEAD, error) {
 	}
 	k.mu.RUnlock()
 
-	out, err := k.client.Decrypt(context.Background(), &kms.DecryptInput{
+	out, err := k.client.Decrypt(ctx, &kms.DecryptInput{
 		KeyId:          aws.String(k.keyID),
 		CiphertextBlob: wrapped,
 	})

@@ -102,11 +102,11 @@ func TestNewGCPKMSRequiresClientAndKeyID(t *testing.T) {
 func TestGCPKMSEncryptDecrypt(t *testing.T) {
 	enc, _ := testGCPKMSEncrypter(t)
 	plaintext := []byte("state snapshot bytes")
-	sealed, err := enc.Encrypt(plaintext)
+	sealed, err := enc.Encrypt(t.Context(), plaintext)
 	require.NoError(t, err)
 	assert.NotContains(t, string(sealed), "state snapshot bytes")
 
-	opened, err := enc.Decrypt(sealed)
+	opened, err := enc.Decrypt(t.Context(), sealed)
 	require.NoError(t, err)
 	assert.Equal(t, plaintext, opened)
 }
@@ -124,7 +124,7 @@ func TestGCPKMSDescribe(t *testing.T) {
 	assert.Equal(t, testGCPKMSKeyID, desc.Config["key-id"])
 	assert.Equal(t, map[string]any{"project": "test-project"}, desc.Config["gcp"])
 
-	_, err = enc.Encrypt([]byte("payload"))
+	_, err = enc.Encrypt(t.Context(), []byte("payload"))
 	require.NoError(t, err)
 	desc = enc.Describe()
 	assert.Equal(t, testGCPKMSKeyID, desc.Config["key-id"])
@@ -132,9 +132,9 @@ func TestGCPKMSDescribe(t *testing.T) {
 
 func TestGCPKMSUsesOneWrappedKeyPerEncrypter(t *testing.T) {
 	enc, fake := testGCPKMSEncrypter(t)
-	first, err := enc.Encrypt([]byte("one"))
+	first, err := enc.Encrypt(t.Context(), []byte("one"))
 	require.NoError(t, err)
-	second, err := enc.Encrypt([]byte("two"))
+	second, err := enc.Encrypt(t.Context(), []byte("two"))
 	require.NoError(t, err)
 
 	assert.Equal(t, 1, fake.encryptCalls())
@@ -150,23 +150,23 @@ func TestGCPKMSUsesOneWrappedKeyPerEncrypter(t *testing.T) {
 
 func TestGCPKMSMemoizesDecryptedKeys(t *testing.T) {
 	writer, fake := testGCPKMSEncrypter(t)
-	first, err := writer.Encrypt([]byte("one"))
+	first, err := writer.Encrypt(t.Context(), []byte("one"))
 	require.NoError(t, err)
-	second, err := writer.Encrypt([]byte("two"))
+	second, err := writer.Encrypt(t.Context(), []byte("two"))
 	require.NoError(t, err)
 
 	reader, err := NewGCPKMS(fake, testGCPKMSKeyID, nil)
 	require.NoError(t, err)
-	_, err = reader.Decrypt(first)
+	_, err = reader.Decrypt(t.Context(), first)
 	require.NoError(t, err)
-	_, err = reader.Decrypt(second)
+	_, err = reader.Decrypt(t.Context(), second)
 	require.NoError(t, err)
 	assert.Equal(t, 1, fake.decryptCalls())
 }
 
 func TestGCPKMSRejectsTamper(t *testing.T) {
 	enc, _ := testGCPKMSEncrypter(t)
-	sealed, err := enc.Encrypt([]byte("payload"))
+	sealed, err := enc.Encrypt(t.Context(), []byte("payload"))
 	require.NoError(t, err)
 
 	var blob gcpKMSSealed
@@ -175,25 +175,25 @@ func TestGCPKMSRejectsTamper(t *testing.T) {
 	tampered, err := json.Marshal(blob)
 	require.NoError(t, err)
 
-	_, err = enc.Decrypt(tampered)
+	_, err = enc.Decrypt(t.Context(), tampered)
 	require.Error(t, err)
 }
 
 func TestGCPKMSRejectsForeignWrappedKey(t *testing.T) {
 	enc, _ := testGCPKMSEncrypter(t)
-	sealed, err := enc.Encrypt([]byte("payload"))
+	sealed, err := enc.Encrypt(t.Context(), []byte("payload"))
 	require.NoError(t, err)
 
 	other, err := NewGCPKMS(newFakeGCPKMSClient(), testGCPKMSKeyID, nil)
 	require.NoError(t, err)
-	_, err = other.Decrypt(sealed)
+	_, err = other.Decrypt(t.Context(), sealed)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "decrypt data key")
 }
 
 func TestGCPKMSRejectsUnsupportedVersion(t *testing.T) {
 	enc, _ := testGCPKMSEncrypter(t)
-	sealed, err := enc.Encrypt([]byte("payload"))
+	sealed, err := enc.Encrypt(t.Context(), []byte("payload"))
 	require.NoError(t, err)
 
 	var blob gcpKMSSealed
@@ -202,14 +202,14 @@ func TestGCPKMSRejectsUnsupportedVersion(t *testing.T) {
 	bumped, err := json.Marshal(blob)
 	require.NoError(t, err)
 
-	_, err = enc.Decrypt(bumped)
+	_, err = enc.Decrypt(t.Context(), bumped)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "unsupported version")
 }
 
 func TestGCPKMSRejectsShortPayload(t *testing.T) {
 	enc, _ := testGCPKMSEncrypter(t)
-	sealed, err := enc.Encrypt([]byte("payload"))
+	sealed, err := enc.Encrypt(t.Context(), []byte("payload"))
 	require.NoError(t, err)
 
 	var blob gcpKMSSealed
@@ -218,7 +218,7 @@ func TestGCPKMSRejectsShortPayload(t *testing.T) {
 	shortPayload, err := json.Marshal(blob)
 	require.NoError(t, err)
 
-	_, err = enc.Decrypt(shortPayload)
+	_, err = enc.Decrypt(t.Context(), shortPayload)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "payload shorter than nonce")
 }
@@ -227,19 +227,19 @@ func TestGCPKMSDecryptEnforcesConfiguredKey(t *testing.T) {
 	fake := newFakeGCPKMSClient()
 	writer, err := NewGCPKMS(fake, testGCPKMSKeyID, nil)
 	require.NoError(t, err)
-	sealed, err := writer.Encrypt([]byte("payload"))
+	sealed, err := writer.Encrypt(t.Context(), []byte("payload"))
 	require.NoError(t, err)
 
 	otherKeyID := "projects/p/locations/us/keyRings/r/cryptoKeys/other"
 	wrongKey, err := NewGCPKMS(fake, otherKeyID, nil)
 	require.NoError(t, err)
-	_, err = wrongKey.Decrypt(sealed)
+	_, err = wrongKey.Decrypt(t.Context(), sealed)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "decrypt data key")
 
 	sameKey, err := NewGCPKMS(fake, testGCPKMSKeyID, nil)
 	require.NoError(t, err)
-	opened, err := sameKey.Decrypt(sealed)
+	opened, err := sameKey.Decrypt(t.Context(), sealed)
 	require.NoError(t, err)
 	assert.Equal(t, []byte("payload"), opened)
 }
@@ -252,13 +252,13 @@ func TestGCPKMSEncryptOneGenerateUnderConcurrency(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := range writers {
 		wg.Go(func() {
-			sealed[i], errs[i] = enc.Encrypt(fmt.Appendf(nil, "payload-%d", i))
+			sealed[i], errs[i] = enc.Encrypt(t.Context(), fmt.Appendf(nil, "payload-%d", i))
 		})
 	}
 	wg.Wait()
 	for i := range writers {
 		require.NoError(t, errs[i])
-		got, err := enc.Decrypt(sealed[i])
+		got, err := enc.Decrypt(t.Context(), sealed[i])
 		require.NoError(t, err)
 		assert.Equal(t, fmt.Sprintf("payload-%d", i), string(got))
 	}

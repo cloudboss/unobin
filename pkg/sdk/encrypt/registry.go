@@ -1,6 +1,10 @@
 package encrypt
 
-import "github.com/cloudboss/unobin/pkg/sdk/cfg"
+import (
+	"context"
+
+	"github.com/cloudboss/unobin/pkg/sdk/cfg"
+)
 
 // EncrypterType registers one of the fixed set of state encrypters.
 // Configuration describes the schema for the `encryption:` block
@@ -13,5 +17,5 @@ type EncrypterType struct {
 	Name          string
 	Description   string
 	Configuration cfg.Registration
-	New           func(config any, body map[string]any) (Encrypter, error)
+	New           func(ctx context.Context, config any, body map[string]any) (Encrypter, error)
 }

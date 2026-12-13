@@ -24,9 +24,9 @@ func TestEncryptersRegistersNoop(t *testing.T) {
 	require.True(t, ok, "expected a noop encrypter")
 	require.Nil(t, et.Configuration, "noop takes no configuration")
 
-	enc, err := et.New(nil, nil)
+	enc, err := et.New(t.Context(), nil, nil)
 	require.NoError(t, err)
-	ciphertext, err := enc.Encrypt([]byte("secret"))
+	ciphertext, err := enc.Encrypt(t.Context(), []byte("secret"))
 	require.NoError(t, err)
 	assert.Equal(t, []byte("secret"), ciphertext, "noop leaves plaintext unchanged")
 }
@@ -49,7 +49,7 @@ func TestNewEnvKeyAcceptsPlainConfig(t *testing.T) {
 	key := base64.StdEncoding.EncodeToString(make([]byte, 32))
 	t.Setenv("UB_STATE_KEY", key)
 
-	enc, err := Encrypters()[EnvKeyName].New(&EnvKeyConfig{EnvVar: "UB_STATE_KEY"}, nil)
+	enc, err := Encrypters()[EnvKeyName].New(t.Context(), &EnvKeyConfig{EnvVar: "UB_STATE_KEY"}, nil)
 	require.NoError(t, err)
 	assert.NotNil(t, enc)
 }
@@ -80,25 +80,25 @@ func kebabFieldNames[T any]() []string {
 }
 
 func TestNewKMSEncrypterRequiresKeyID(t *testing.T) {
-	_, err := newKMSEncrypter(&KMSConfig{}, nil)
+	_, err := newKMSEncrypter(t.Context(), &KMSConfig{}, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "key-id is required")
 }
 
 func TestNewKMSEncrypterRejectsWrongConfigType(t *testing.T) {
-	_, err := newKMSEncrypter(&EnvKeyConfig{}, nil)
+	_, err := newKMSEncrypter(t.Context(), &EnvKeyConfig{}, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "missing or wrong configuration")
 }
 
 func TestNewGCPKMSEncrypterRequiresKeyID(t *testing.T) {
-	_, err := newGCPKMSEncrypter(&GCPKMSConfig{}, nil)
+	_, err := newGCPKMSEncrypter(t.Context(), &GCPKMSConfig{}, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "key-id is required")
 }
 
 func TestNewGCPKMSEncrypterRejectsWrongConfigType(t *testing.T) {
-	_, err := newGCPKMSEncrypter(&EnvKeyConfig{}, nil)
+	_, err := newGCPKMSEncrypter(t.Context(), &EnvKeyConfig{}, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "missing or wrong configuration")
 }

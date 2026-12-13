@@ -134,7 +134,7 @@ func gcState(
 	if keep < 0 {
 		return nil, fmt.Errorf("--keep must not be negative")
 	}
-	metadata, err := loadStateMetadata(info, configPath)
+	metadata, err := loadStateMetadata(ctx, info, configPath)
 	if err != nil {
 		return nil, err
 	}
@@ -325,7 +325,7 @@ func moveState(
 	if err != nil {
 		return nil, err
 	}
-	metadata, err := loadStateMetadata(info, configPath)
+	metadata, err := loadStateMetadata(ctx, info, configPath)
 	if err != nil {
 		return nil, err
 	}
@@ -497,7 +497,7 @@ func removeState(
 	if err != nil {
 		return nil, diagnostic.Context("state remove", err)
 	}
-	metadata, err := loadStateMetadata(info, configPath)
+	metadata, err := loadStateMetadata(ctx, info, configPath)
 	if err != nil {
 		return nil, err
 	}
@@ -606,7 +606,9 @@ func newStateForceUnlockCmd(info Info) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			metadata, err := loadStateMetadata(info, configPath)
+			ctx, stop := commandSignalContext(cmd)
+			defer stop()
+			metadata, err := loadStateMetadata(ctx, info, configPath)
 			if err != nil {
 				return commandResultFailure(cmd, format, collector.Diagnostics(), err)
 			}
@@ -642,7 +644,9 @@ func newStateListCmd(info Info) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			metadata, err := loadStateMetadata(info, configPath)
+			ctx, stop := commandSignalContext(cmd)
+			defer stop()
+			metadata, err := loadStateMetadata(ctx, info, configPath)
 			if err != nil {
 				return commandResultFailure(cmd, format, collector.Diagnostics(), err)
 			}
@@ -697,7 +701,9 @@ func newStateSnapshotsListCmd(info Info) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			metadata, err := loadStateMetadata(info, configPath)
+			ctx, stop := commandSignalContext(cmd)
+			defer stop()
+			metadata, err := loadStateMetadata(ctx, info, configPath)
 			if err != nil {
 				return commandResultFailure(cmd, format, collector.Diagnostics(), err)
 			}
@@ -754,7 +760,9 @@ func newStateShowCmd(info Info) *cobra.Command {
 					cmd, format, collector.Diagnostics(), diagnostic.Context("state show", err),
 				)
 			}
-			metadata, err := loadStateMetadata(info, configPath)
+			ctx, stop := commandSignalContext(cmd)
+			defer stop()
+			metadata, err := loadStateMetadata(ctx, info, configPath)
 			if err != nil {
 				return commandResultFailure(cmd, format, collector.Diagnostics(), err)
 			}
@@ -806,7 +814,9 @@ func newStatePullCmd(info Info) *cobra.Command {
 		Short: "Print a decrypted state snapshot as JSON",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			store, err := loadStateStore(info, configPath)
+			ctx, stop := commandSignalContext(cmd)
+			defer stop()
+			store, err := loadStateStore(ctx, info, configPath)
 			if err != nil {
 				return err
 			}
@@ -831,8 +841,8 @@ func newStatePullCmd(info Info) *cobra.Command {
 	return cmd
 }
 
-func loadStateStore(info Info, configPath string) (state.Backend, error) {
-	metadata, err := loadStateMetadata(info, configPath)
+func loadStateStore(ctx context.Context, info Info, configPath string) (state.Backend, error) {
+	metadata, err := loadStateMetadata(ctx, info, configPath)
 	if err != nil {
 		return nil, err
 	}
@@ -844,12 +854,14 @@ type stateMetadata struct {
 	Stack string
 }
 
-func loadStateMetadata(info Info, configPath string) (stateMetadata, error) {
+func loadStateMetadata(
+	ctx context.Context, info Info, configPath string,
+) (stateMetadata, error) {
 	config, err := parseStackFile(configPath)
 	if err != nil {
 		return stateMetadata{}, err
 	}
-	stateRT, err := loadStateRuntime(info, config, configPath)
+	stateRT, err := loadStateRuntime(ctx, info, config, configPath)
 	if err != nil {
 		return stateMetadata{}, err
 	}

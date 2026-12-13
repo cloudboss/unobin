@@ -94,7 +94,7 @@ func lifecycleArtifacts(t *testing.T, workspace string) (string, string) {
 	for _, name := range plans {
 		body, err := os.ReadFile(filepath.Join(workspace, name))
 		require.NoError(t, err)
-		plan, err := runtime.OpenPlan(body, planSummaryEncrypter)
+		plan, err := runtime.OpenPlan(t.Context(), body, planSummaryEncrypter)
 		require.NoError(t, err)
 		require.Equal(t, revision, plan.Factory.ContentRevision, name)
 		normalized, err := fullPlanJSON(plan)

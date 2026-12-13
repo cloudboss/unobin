@@ -1,6 +1,7 @@
 package state
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -27,13 +28,14 @@ func TestProjectPublicDetectsSubsliceCycle(t *testing.T) {
 }
 
 func TestSealAndOpenRejectNilEncrypter(t *testing.T) {
-	_, err := Seal([]byte("hi"), PayloadTypeState, nil)
+	_, err := Seal(t.Context(), []byte("hi"), PayloadTypeState, nil)
 	require.Error(t, err)
 
 	_, err = Open(
+		t.Context(),
 		[]byte(`{"envelope-version":1,"payload-type":"state","ciphertext":""}`),
 		PayloadTypeState,
-		func(*Ref) (encrypt.Encrypter, error) {
+		func(context.Context, *Ref) (encrypt.Encrypter, error) {
 			return nil, nil
 		},
 	)

@@ -1,6 +1,8 @@
 package runtime
 
 import (
+	"context"
+
 	"github.com/cloudboss/unobin/pkg/sdk/encrypt"
 	"github.com/cloudboss/unobin/pkg/sdk/state"
 )
@@ -9,12 +11,12 @@ import (
 // ready for atomic write. The envelope records the encrypter's own
 // description, whether the operator wrote an encryption block or the
 // resolver chose a default.
-func SealPlan(p *Plan, enc encrypt.Encrypter) ([]byte, error) {
+func SealPlan(ctx context.Context, p *Plan, enc encrypt.Encrypter) ([]byte, error) {
 	body, err := EncodePlan(p)
 	if err != nil {
 		return nil, err
 	}
-	return state.Seal(body, state.PayloadTypePlan, enc)
+	return state.Seal(ctx, body, state.PayloadTypePlan, enc)
 }
 
 // OpenPlan opens a sealed plan envelope and returns its inner PlanFile.
@@ -25,10 +27,11 @@ func SealPlan(p *Plan, enc encrypt.Encrypter) ([]byte, error) {
 // so the ref grants the file no authority its content does not already
 // have.
 func OpenPlan(
+	ctx context.Context,
 	b []byte,
-	resolveEnc func(*StateRef) (encrypt.Encrypter, error),
+	resolveEnc func(context.Context, *StateRef) (encrypt.Encrypter, error),
 ) (*PlanFile, error) {
-	body, err := state.Open(b, state.PayloadTypePlan, resolveEnc)
+	body, err := state.Open(ctx, b, state.PayloadTypePlan, resolveEnc)
 	if err != nil {
 		return nil, err
 	}

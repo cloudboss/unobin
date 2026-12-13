@@ -21,10 +21,10 @@ func setKey(t *testing.T, envVar string) []byte {
 
 func TestNoopPassesThrough(t *testing.T) {
 	e := Noop{}
-	ct, err := e.Encrypt([]byte("hello"))
+	ct, err := e.Encrypt(t.Context(), []byte("hello"))
 	require.NoError(t, err)
 	require.Equal(t, []byte("hello"), ct)
-	pt, err := e.Decrypt(ct)
+	pt, err := e.Decrypt(t.Context(), ct)
 	require.NoError(t, err)
 	require.Equal(t, []byte("hello"), pt)
 }
@@ -53,11 +53,11 @@ func TestEnvKeyRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 
 	plaintext := []byte("the quick brown fox jumps over the lazy dog")
-	ct, err := e.Encrypt(plaintext)
+	ct, err := e.Encrypt(t.Context(), plaintext)
 	require.NoError(t, err)
 	require.NotEqual(t, plaintext, ct)
 
-	pt, err := e.Decrypt(ct)
+	pt, err := e.Decrypt(t.Context(), ct)
 	require.NoError(t, err)
 	require.Equal(t, plaintext, pt)
 }
@@ -67,9 +67,9 @@ func TestEnvKeyUsesFreshNonce(t *testing.T) {
 	e, err := NewEnvKey("UB_TEST_KEY")
 	require.NoError(t, err)
 
-	a, err := e.Encrypt([]byte("same plaintext"))
+	a, err := e.Encrypt(t.Context(), []byte("same plaintext"))
 	require.NoError(t, err)
-	b, err := e.Encrypt([]byte("same plaintext"))
+	b, err := e.Encrypt(t.Context(), []byte("same plaintext"))
 	require.NoError(t, err)
 	require.NotEqual(t, a, b)
 }
@@ -79,11 +79,11 @@ func TestEnvKeyRejectsTamper(t *testing.T) {
 	e, err := NewEnvKey("UB_TEST_KEY")
 	require.NoError(t, err)
 
-	ct, err := e.Encrypt([]byte("payload"))
+	ct, err := e.Encrypt(t.Context(), []byte("payload"))
 	require.NoError(t, err)
 	ct[len(ct)-1] ^= 0x01
 
-	_, err = e.Decrypt(ct)
+	_, err = e.Decrypt(t.Context(), ct)
 	require.Error(t, err)
 }
 
@@ -92,7 +92,7 @@ func TestEnvKeyRejectsShortCiphertext(t *testing.T) {
 	e, err := NewEnvKey("UB_TEST_KEY")
 	require.NoError(t, err)
 
-	_, err = e.Decrypt([]byte("nope"))
+	_, err = e.Decrypt(t.Context(), []byte("nope"))
 	require.Error(t, err)
 }
 
@@ -127,8 +127,8 @@ func TestEnvKeyDifferentKeysDontOpen(t *testing.T) {
 	b, err := NewEnvKey("UB_TEST_KEY_B")
 	require.NoError(t, err)
 
-	ct, err := a.Encrypt([]byte("secret"))
+	ct, err := a.Encrypt(t.Context(), []byte("secret"))
 	require.NoError(t, err)
-	_, err = b.Decrypt(ct)
+	_, err = b.Decrypt(t.Context(), ct)
 	require.Error(t, err)
 }

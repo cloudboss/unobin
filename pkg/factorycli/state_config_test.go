@@ -144,7 +144,7 @@ func TestResolveBackendS3RejectsUnknownKey(t *testing.T) {
 
 func TestResolveEncrypterNilNoEnvKey(t *testing.T) {
 	t.Setenv("UB_STATE_KEY", "")
-	enc, err := fullTestRegistry(t).resolveEncrypter(nil)
+	enc, err := fullTestRegistry(t).resolveEncrypter(t.Context(), nil)
 	require.NoError(t, err)
 	_, ok := enc.(encrypters.Noop)
 	assert.True(t, ok, "expected Noop, got %T", enc)
@@ -152,22 +152,22 @@ func TestResolveEncrypterNilNoEnvKey(t *testing.T) {
 
 func TestResolveEncrypterNilUsesEnvKey(t *testing.T) {
 	t.Setenv("UB_STATE_KEY", "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=")
-	enc, err := fullTestRegistry(t).resolveEncrypter(nil)
+	enc, err := fullTestRegistry(t).resolveEncrypter(t.Context(), nil)
 	require.NoError(t, err)
 	_, isNoop := enc.(encrypters.Noop)
 	assert.False(t, isNoop, "expected an env-key encrypter, got Noop")
 
 	probe := []byte("hello")
-	sealed, err := enc.Encrypt(probe)
+	sealed, err := enc.Encrypt(t.Context(), probe)
 	require.NoError(t, err)
-	opened, err := enc.Decrypt(sealed)
+	opened, err := enc.Decrypt(t.Context(), sealed)
 	require.NoError(t, err)
 	assert.Equal(t, probe, opened)
 }
 
 func TestResolveEncrypterNamed(t *testing.T) {
 	ref := &resolverRef{Name: "noop"}
-	enc, err := fullTestRegistry(t).resolveEncrypter(ref)
+	enc, err := fullTestRegistry(t).resolveEncrypter(t.Context(), ref)
 	require.NoError(t, err)
 	_, ok := enc.(encrypters.Noop)
 	assert.True(t, ok, "expected Noop, got %T", enc)
@@ -180,7 +180,7 @@ func TestResolveEncrypterKMS(t *testing.T) {
 		"key-id": "alias/unobin-state",
 		"aws":    map[string]any{"region": "us-east-1"},
 	}}
-	enc, err := fullTestRegistry(t).resolveEncrypter(ref)
+	enc, err := fullTestRegistry(t).resolveEncrypter(t.Context(), ref)
 	require.NoError(t, err)
 	require.IsType(t, &encrypters.KMS{}, enc)
 }

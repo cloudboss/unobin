@@ -82,8 +82,11 @@ type gcpKMSSealed struct {
 	Payload      []byte `json:"payload"`
 }
 
-func (k *GCPKMS) Encrypt(plaintext []byte) ([]byte, error) {
-	aead, wrapped, err := k.sealKey()
+func (k *GCPKMS) Encrypt(ctx context.Context, plaintext []byte) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	aead, wrapped, err := k.sealKey(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +102,7 @@ func (k *GCPKMS) Encrypt(plaintext []byte) ([]byte, error) {
 	return json.Marshal(blob)
 }
 
-func (k *GCPKMS) sealKey() (cipher.AEAD, []byte, error) {
+func (k *GCPKMS) sealKey(ctx context.Context) (cipher.AEAD, []byte, error) {
 	k.mu.RLock()
 	if k.sealer != nil {
 		sealer, wrapped := k.sealer, k.wrapped
@@ -124,7 +127,7 @@ func (k *GCPKMS) sealKey() (cipher.AEAD, []byte, error) {
 		return nil, nil, err
 	}
 	defer clear(key)
-	wrapped, err := k.client.encryptDataKey(context.Background(), k.keyID, key)
+	wrapped, err := k.client.encryptDataKey(ctx, k.keyID, key)
 	if err != nil {
 		return nil, nil, fmt.Errorf("gcp-kms encrypter: encrypt data key: %w", err)
 	}
@@ -141,7 +144,10 @@ func (k *GCPKMS) sealKey() (cipher.AEAD, []byte, error) {
 	return aead, copied, nil
 }
 
-func (k *GCPKMS) Decrypt(ciphertext []byte) ([]byte, error) {
+func (k *GCPKMS) Decrypt(ctx context.Context, ciphertext []byte) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	var blob gcpKMSSealed
 	if err := json.Unmarshal(ciphertext, &blob); err != nil {
 		return nil, fmt.Errorf("gcp-kms encrypter: %w", err)
@@ -154,7 +160,7 @@ func (k *GCPKMS) Decrypt(ciphertext []byte) ([]byte, error) {
 	if len(blob.EncryptedKey) == 0 {
 		return nil, errors.New("gcp-kms encrypter: encrypted-key is empty")
 	}
-	aead, err := k.openKey(blob.EncryptedKey)
+	aead, err := k.openKey(ctx, blob.EncryptedKey)
 	if err != nil {
 		return nil, err
 	}
@@ -169,7 +175,7 @@ func (k *GCPKMS) Decrypt(ciphertext []byte) ([]byte, error) {
 	return opened, nil
 }
 
-func (k *GCPKMS) openKey(wrapped []byte) (cipher.AEAD, error) {
+func (k *GCPKMS) openKey(ctx context.Context, wrapped []byte) (cipher.AEAD, error) {
 	cacheKey := string(wrapped)
 	k.mu.RLock()
 	if aead, ok := k.unwrapped[cacheKey]; ok {
@@ -178,7 +184,7 @@ func (k *GCPKMS) openKey(wrapped []byte) (cipher.AEAD, error) {
 	}
 	k.mu.RUnlock()
 
-	key, err := k.client.decryptDataKey(context.Background(), k.keyID, wrapped)
+	key, err := k.client.decryptDataKey(ctx, k.keyID, wrapped)
 	if err != nil {
 		return nil, fmt.Errorf("gcp-kms encrypter: decrypt data key: %w", err)
 	}

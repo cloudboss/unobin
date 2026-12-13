@@ -26,12 +26,12 @@ func TestTypesProvideLocalEncryption(t *testing.T) {
 			if i == 0 {
 				configuration = config
 			}
-			encrypter, err := registered.New(configuration, nil)
+			encrypter, err := registered.New(t.Context(), configuration, nil)
 			require.NoError(t, err)
 			plaintext := []byte("local state")
-			sealed, err := encrypter.Encrypt(plaintext)
+			sealed, err := encrypter.Encrypt(t.Context(), plaintext)
 			require.NoError(t, err)
-			opened, err := encrypter.Decrypt(sealed)
+			opened, err := encrypter.Decrypt(t.Context(), sealed)
 			require.NoError(t, err)
 			require.Equal(t, plaintext, opened)
 			want := sdkencrypt.Description{KeySource: registered.Name}
@@ -56,11 +56,11 @@ func TestNewEnvKeyRejectsEmptyEnvVar(t *testing.T) {
 func TestNewEnvKeyValidationErrors(t *testing.T) {
 	t.Run("wrong config type", func(t *testing.T) {
 		types := Types()
-		_, err := types[0].New(nil, nil)
+		_, err := types[0].New(t.Context(), nil, nil)
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "missing or wrong configuration")
 
-		_, err = types[0].New("not-a-config", nil)
+		_, err = types[0].New(t.Context(), "not-a-config", nil)
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "missing or wrong configuration")
 	})
@@ -102,31 +102,31 @@ func TestEnvKeyTamperTruncationAndKeyIsolation(t *testing.T) {
 	require.NoError(t, err)
 
 	plain := []byte("sensitive snapshot bytes")
-	ct1, err := encA.Encrypt(plain)
+	ct1, err := encA.Encrypt(t.Context(), plain)
 	require.NoError(t, err)
-	ct2, err := encA.Encrypt(plain)
+	ct2, err := encA.Encrypt(t.Context(), plain)
 	require.NoError(t, err)
 	require.NotEqual(t, ct1, ct2, "fresh random nonces must yield distinct ciphertexts")
 
 	// Empty plaintext decrypts cleanly.
-	emptyCT, err := encA.Encrypt(nil)
+	emptyCT, err := encA.Encrypt(t.Context(), nil)
 	require.NoError(t, err)
-	emptyPlain, err := encA.Decrypt(emptyCT)
+	emptyPlain, err := encA.Decrypt(t.Context(), emptyCT)
 	require.NoError(t, err)
 	require.Empty(t, emptyPlain)
 
 	// Truncated ciphertext shorter than the GCM nonce fails.
-	_, err = encA.Decrypt(ct1[:4])
+	_, err = encA.Decrypt(t.Context(), ct1[:4])
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "shorter than nonce")
 
 	// Tampering with ciphertext or auth tag fails.
 	tampered := append([]byte(nil), ct1...)
 	tampered[len(tampered)-1] ^= 0xff
-	_, err = encA.Decrypt(tampered)
+	_, err = encA.Decrypt(t.Context(), tampered)
 	require.Error(t, err)
 
 	// Decrypting with a different key fails.
-	_, err = encB.Decrypt(ct1)
+	_, err = encB.Decrypt(t.Context(), ct1)
 	require.Error(t, err)
 }

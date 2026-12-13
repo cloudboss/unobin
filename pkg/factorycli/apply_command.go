@@ -125,6 +125,7 @@ func applyDeprecationDiagnostic() diagnostic.Diagnostic {
 }
 
 func prepareApplyCommand(
+	ctx context.Context,
 	info Info,
 	planPath string,
 	parallelismOverride int,
@@ -140,12 +141,13 @@ func prepareApplyCommand(
 	}
 	var encrypter sdkencrypt.Encrypter
 	plan, err := runtime.OpenPlan(
+		ctx,
 		sealed,
-		func(ref *runtime.StateRef) (sdkencrypt.Encrypter, error) {
+		func(ctx context.Context, ref *runtime.StateRef) (sdkencrypt.Encrypter, error) {
 			if err := validatePlanEncrypterRef(ref); err != nil {
 				return nil, err
 			}
-			resolved, err := registered.resolveEncrypter(fromRuntimeStateRef(ref))
+			resolved, err := registered.resolveEncrypter(ctx, fromRuntimeStateRef(ref))
 			if err != nil {
 				return nil, err
 			}
@@ -294,7 +296,9 @@ func runApplyTextCommand(
 	if conflict != nil {
 		return conflict
 	}
-	prepared, failure := prepareApplyCommand(info, planPath, parallelism, allowUnencryptedPlan)
+	prepared, failure := prepareApplyCommand(
+		controller.Context(), info, planPath, parallelism, allowUnencryptedPlan,
+	)
 	if failure != nil {
 		return failure
 	}
@@ -449,7 +453,9 @@ func runApplyMachineCommand(
 			runtime.NewApplyFailure(runtime.ApplyFailureSetup, conflict),
 		)
 	}
-	prepared, failure := prepareApplyCommand(info, planPath, parallelism, allowUnencryptedPlan)
+	prepared, failure := prepareApplyCommand(
+		controller.Context(), info, planPath, parallelism, allowUnencryptedPlan,
+	)
 	if failure != nil {
 		return finishApplyMachineSetup(stream, controller, nil, failure)
 	}

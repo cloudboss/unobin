@@ -38,13 +38,15 @@ func (r *RejectStack) Run(ctx context.Context, _ ubruntime.NoConfig) (*StackResu
 	if err != nil {
 		return nil, err
 	}
-	sealed, err := ubruntime.SealPlan(plan, encrypters.Noop{})
+	sealed, err := ubruntime.SealPlan(ctx, plan, encrypters.Noop{})
 	if err != nil {
 		return nil, err
 	}
-	saved, err := ubruntime.OpenPlan(sealed, func(*ubruntime.StateRef) (encrypt.Encrypter, error) {
-		return encrypters.Noop{}, nil
-	})
+	saved, err := ubruntime.OpenPlan(
+		ctx, sealed, func(context.Context, *ubruntime.StateRef) (encrypt.Encrypter, error) {
+			return encrypters.Noop{}, nil
+		},
+	)
 	if err != nil {
 		return nil, err
 	}

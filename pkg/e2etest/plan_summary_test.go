@@ -25,7 +25,7 @@ func TestFullPlanComparisonDetectsChangesOutsideStepInputs(t *testing.T) {
 					Inputs: map[string]any{"name": "same"}}},
 			}
 			write := func() {
-				body, err := runtime.SealPlan(plan, encrypters.Noop{})
+				body, err := runtime.SealPlan(t.Context(), plan, encrypters.Noop{})
 				require.NoError(t, err)
 				require.NoError(t, os.WriteFile(filepath.Join(dir, "plan.ubp"), body, 0o600))
 			}

@@ -1,6 +1,7 @@
 package local
 
 import (
+	"context"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
@@ -63,7 +64,10 @@ func (e *EnvKey) Describe() sdkencrypt.Description {
 
 // Encrypt seals plaintext with a fresh random nonce. Output bytes are
 // `nonce || ciphertext+tag`.
-func (e *EnvKey) Encrypt(plaintext []byte) ([]byte, error) {
+func (e *EnvKey) Encrypt(ctx context.Context, plaintext []byte) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	nonce := make([]byte, e.aead.NonceSize())
 	if _, err := rand.Read(nonce); err != nil {
 		return nil, err
@@ -73,7 +77,10 @@ func (e *EnvKey) Encrypt(plaintext []byte) ([]byte, error) {
 
 // Decrypt opens a value produced by Encrypt. Errors on tampered or
 // truncated bytes.
-func (e *EnvKey) Decrypt(ciphertext []byte) ([]byte, error) {
+func (e *EnvKey) Decrypt(ctx context.Context, ciphertext []byte) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if len(ciphertext) < e.aead.NonceSize() {
 		return nil, errors.New("env-key encrypter: ciphertext shorter than nonce")
 	}

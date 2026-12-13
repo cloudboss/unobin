@@ -37,7 +37,7 @@ func TestKMSDescribeDeepClonesAndDecryptRejectsEmptyKey(t *testing.T) {
 		Payload:      []byte("123456789012"),
 	})
 	require.NoError(t, err)
-	_, err = enc.Decrypt(blob)
+	_, err = enc.Decrypt(t.Context(), blob)
 	require.Error(t, err)
 	assert.False(t, called.Load())
 }

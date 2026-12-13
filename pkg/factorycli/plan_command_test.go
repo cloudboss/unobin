@@ -2,6 +2,7 @@ package factorycli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -48,10 +49,12 @@ func TestPlanWriterFailureGolden(t *testing.T) {
 	artifactExists := readErr == nil
 	var artifactStack string
 	if readErr == nil {
-		resolveEncrypter := func(*runtime.StateRef) (sdkencrypt.Encrypter, error) {
+		resolveEncrypter := func(
+			context.Context, *runtime.StateRef,
+		) (sdkencrypt.Encrypter, error) {
 			return encrypters.Noop{}, nil
 		}
-		plan, openErr := runtime.OpenPlan(sealed, resolveEncrypter)
+		plan, openErr := runtime.OpenPlan(t.Context(), sealed, resolveEncrypter)
 		if openErr == nil {
 			artifactStack = plan.Stack
 		}

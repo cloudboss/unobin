@@ -354,12 +354,12 @@ func TestGoogleRequestDeadlines(t *testing.T) {
 		KeyID: "projects/p/locations/us/keyRings/r/cryptoKeys/k",
 		GCP:   cfg,
 	}
-	enc, err := encrypters.Encrypters()[encrypters.GCPKMSName].New(key, nil)
+	enc, err := encrypters.Encrypters()[encrypters.GCPKMSName].New(t.Context(), key, nil)
 	require.NoError(t, err)
-	_, err = enc.Encrypt([]byte("sample"))
+	_, err = enc.Encrypt(t.Context(), []byte("sample"))
 	assert.ErrorIs(t, err, context.DeadlineExceeded)
 	sealed := ubtest.ReadFixture(t, "testdata/kms-envelope.json")
-	_, err = enc.Decrypt([]byte(sealed))
+	_, err = enc.Decrypt(t.Context(), []byte(sealed))
 	assert.ErrorIs(t, err, context.DeadlineExceeded)
 
 	config.Bootstrap = nil

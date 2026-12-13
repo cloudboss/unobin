@@ -79,7 +79,9 @@ func (c *KMSConfig) Validate() error {
 	return nil
 }
 
-func newKMSEncrypter(config any, body map[string]any) (sdkencrypt.Encrypter, error) {
+func newKMSEncrypter(
+	ctx context.Context, config any, body map[string]any,
+) (sdkencrypt.Encrypter, error) {
 	c, ok := config.(*KMSConfig)
 	if !ok {
 		return nil, fmt.Errorf("kms encrypter: missing or wrong configuration (got %T)", config)
@@ -87,7 +89,7 @@ func newKMSEncrypter(config any, body map[string]any) (sdkencrypt.Encrypter, err
 	if err := c.Validate(); err != nil {
 		return nil, err
 	}
-	awsCfg, err := awscfg.Load(context.Background(), c.AWS)
+	awsCfg, err := awscfg.Load(ctx, c.AWS)
 	if err != nil {
 		return nil, fmt.Errorf("kms encrypter: %w", err)
 	}
@@ -101,7 +103,9 @@ func newKMSEncrypter(config any, body map[string]any) (sdkencrypt.Encrypter, err
 	return NewKMS(client, c.KeyID, body)
 }
 
-func newGCPKMSEncrypter(config any, body map[string]any) (sdkencrypt.Encrypter, error) {
+func newGCPKMSEncrypter(
+	ctx context.Context, config any, body map[string]any,
+) (sdkencrypt.Encrypter, error) {
 	c, ok := config.(*GCPKMSConfig)
 	if !ok {
 		return nil, fmt.Errorf("gcp-kms encrypter: missing or wrong configuration (got %T)", config)
@@ -109,7 +113,6 @@ func newGCPKMSEncrypter(config any, body map[string]any) (sdkencrypt.Encrypter, 
 	if err := c.Validate(); err != nil {
 		return nil, err
 	}
-	ctx := context.Background()
 	resolved, err := gcpcfg.Load(ctx, c.GCP)
 	if err != nil {
 		return nil, fmt.Errorf("gcp-kms encrypter: %w", err)

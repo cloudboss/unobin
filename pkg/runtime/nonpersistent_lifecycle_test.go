@@ -489,7 +489,7 @@ func TestLegacyV2SnapshotMigrationWithoutLiveProjectionScrubsAllowedPaths(t *tes
 	require.Equal(t, state.LegacyFormatVersion, legacySnap.ImportedFormatVersion)
 
 	const legacyRev = "2026-01-01T00:00:00Z"
-	sealed, err := state.Seal(legacyJSON, state.PayloadTypeState, encrypters.Noop{})
+	sealed, err := state.Seal(t.Context(), legacyJSON, state.PayloadTypeState, encrypters.Noop{})
 	require.NoError(t, err)
 	snapPath := filepath.Join(root, "test-stack", "prod", "snapshots", legacyRev+".json.enc")
 	require.NoError(t, os.WriteFile(snapPath, sealed, 0o600))

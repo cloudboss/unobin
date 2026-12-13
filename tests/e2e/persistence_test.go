@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -90,9 +91,12 @@ func openPlanNoop(t *testing.T, path string) (*runtime.PlanFile, string) {
 	t.Helper()
 	raw, err := os.ReadFile(path)
 	require.NoError(t, err)
-	pf, err := runtime.OpenPlan(raw, func(*runtime.StateRef) (encrypt.Encrypter, error) {
-		return encrypters.Noop{}, nil
-	})
+	pf, err := runtime.OpenPlan(
+		t.Context(), raw,
+		func(context.Context, *runtime.StateRef) (encrypt.Encrypter, error) {
+			return encrypters.Noop{}, nil
+		},
+	)
 	require.NoError(t, err)
 	encoded, err := json.Marshal(pf)
 	require.NoError(t, err)
@@ -210,7 +214,7 @@ func TestPersistenceCompiledLifecycles(t *testing.T) {
 			pf.Inputs["region"] = "west"
 			body, err := json.Marshal(pf)
 			require.NoError(t, err)
-			sealed, err := state.Seal(body, state.PayloadTypePlan, encrypters.Noop{})
+			sealed, err := state.Seal(t.Context(), body, state.PayloadTypePlan, encrypters.Noop{})
 			require.NoError(t, err)
 			require.NoError(t, os.WriteFile(filepath.Join(workDir, "drifted.ubp"), sealed, 0o600))
 			_, stderr, err := runFactoryCLI(

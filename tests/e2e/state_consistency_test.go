@@ -35,7 +35,7 @@ func TestPlanSnapshotConsistency(t *testing.T) {
 	seal := func() []byte {
 		body, err := state.EncodeSnapshot(snapshot)
 		require.NoError(t, err)
-		sealed, err := state.Seal(body, state.PayloadTypeState, encrypters.Noop{})
+		sealed, err := state.Seal(t.Context(), body, state.PayloadTypeState, encrypters.Noop{})
 		require.NoError(t, err)
 		return sealed
 	}

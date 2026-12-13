@@ -102,7 +102,7 @@ func TestApplyRejectsNoopPlanByDefault(t *testing.T) {
 				Body: map[string]any{"path": stateDir},
 			},
 		}
-		sealed, err := runtime.SealPlan(plan, enc)
+		sealed, err := runtime.SealPlan(t.Context(), plan, enc)
 		require.NoError(t, err)
 		planPath := filepath.Join(t.TempDir(), name)
 		require.NoError(t, os.WriteFile(planPath, sealed, 0o600))
@@ -111,7 +111,7 @@ func TestApplyRejectsNoopPlanByDefault(t *testing.T) {
 
 	noopPlan := writePlan(t, "noop.ubp", encrypters.Noop{})
 
-	_, failure := prepareApplyCommand(info, noopPlan, 0, false)
+	_, failure := prepareApplyCommand(t.Context(), info, noopPlan, 0, false)
 	require.NotNil(t, failure)
 	require.Contains(t, failure.Error(), "--allow-unencrypted-plan")
 
@@ -125,11 +125,11 @@ func TestApplyRejectsNoopPlanByDefault(t *testing.T) {
 	noRefPlan := filepath.Join(t.TempDir(), "no-ref.ubp")
 	require.NoError(t, os.WriteFile(noRefPlan, noRefBytes, 0o600))
 	t.Setenv("UB_STATE_KEY", "")
-	_, failure = prepareApplyCommand(info, noRefPlan, 0, false)
+	_, failure = prepareApplyCommand(t.Context(), info, noRefPlan, 0, false)
 	require.NotNil(t, failure)
 	require.Contains(t, failure.Error(), "--allow-unencrypted-plan")
 
-	prepared, failure := prepareApplyCommand(info, noopPlan, 0, true)
+	prepared, failure := prepareApplyCommand(t.Context(), info, noopPlan, 0, true)
 	require.Nil(t, failure)
 	require.NotNil(t, prepared)
 
@@ -139,7 +139,7 @@ func TestApplyRejectsNoopPlanByDefault(t *testing.T) {
 	require.NoError(t, err)
 	envPlan := writePlan(t, "env.ubp", envEnc)
 
-	prepared, failure = prepareApplyCommand(info, envPlan, 0, false)
+	prepared, failure = prepareApplyCommand(t.Context(), info, envPlan, 0, false)
 	require.Nil(t, failure)
 	require.NotNil(t, prepared)
 }
@@ -312,7 +312,7 @@ func TestApplyRejectsUntrustedPlanEncrypterOverrides(t *testing.T) {
 			planPath := filepath.Join(t.TempDir(), "plan.ubp")
 			require.NoError(t, os.WriteFile(planPath, raw, 0o600))
 
-			_, failure := prepareApplyCommand(info, planPath, 0, false)
+			_, failure := prepareApplyCommand(t.Context(), info, planPath, 0, false)
 			require.NotNil(t, failure)
 			require.Contains(t, failure.Error(), tc.wantErr)
 			require.False(t, contacted, "must not contact untrusted endpoint")

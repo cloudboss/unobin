@@ -1,13 +1,15 @@
 package runtime
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 
-	"github.com/cloudboss/unobin/pkg/sdk/encrypt"
-	"github.com/cloudboss/unobin/pkg/sdk/state"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/cloudboss/unobin/pkg/sdk/encrypt"
+	"github.com/cloudboss/unobin/pkg/sdk/state"
 )
 
 // reversingEncrypter is a deterministic toy encrypter for envelope
@@ -16,8 +18,13 @@ import (
 // plaintext/ciphertext distinction is testable.
 type reversingEncrypter struct{}
 
-func (reversingEncrypter) Encrypt(b []byte) ([]byte, error) { return reverse(b), nil }
-func (reversingEncrypter) Decrypt(b []byte) ([]byte, error) { return reverse(b), nil }
+func (reversingEncrypter) Encrypt(_ context.Context, b []byte) ([]byte, error) {
+	return reverse(b), nil
+}
+
+func (reversingEncrypter) Decrypt(_ context.Context, b []byte) ([]byte, error) {
+	return reverse(b), nil
+}
 func (reversingEncrypter) Describe() encrypt.Description {
 	return encrypt.Description{
 		KeySource: "reversing",
@@ -41,15 +48,18 @@ func samplePlan() *Plan {
 }
 
 func TestSealPlanOpenPlanRoundTrip(t *testing.T) {
-	sealed, err := SealPlan(samplePlan(), reversingEncrypter{})
+	sealed, err := SealPlan(t.Context(), samplePlan(), reversingEncrypter{})
 	require.NoError(t, err)
 
-	pf, err := OpenPlan(sealed, func(ref *StateRef) (encrypt.Encrypter, error) {
-		require.NotNil(t, ref, "envelope should include the encrypter ref")
-		assert.Equal(t, "reversing", ref.Name)
-		assert.Equal(t, "backward", ref.Body["direction"])
-		return reversingEncrypter{}, nil
-	})
+	pf, err := OpenPlan(
+		t.Context(), sealed,
+		func(_ context.Context, ref *StateRef) (encrypt.Encrypter, error) {
+			require.NotNil(t, ref, "envelope should include the encrypter ref")
+			assert.Equal(t, "reversing", ref.Name)
+			assert.Equal(t, "backward", ref.Body["direction"])
+			return reversingEncrypter{}, nil
+		},
+	)
 	require.NoError(t, err)
 	require.Equal(t, "demo", pf.Factory.Name)
 	require.Equal(t, "default", pf.Stack)
@@ -57,7 +67,7 @@ func TestSealPlanOpenPlanRoundTrip(t *testing.T) {
 }
 
 func TestSealPlanRecordsEncrypterDescription(t *testing.T) {
-	sealed, err := SealPlan(samplePlan(), reversingEncrypter{})
+	sealed, err := SealPlan(t.Context(), samplePlan(), reversingEncrypter{})
 	require.NoError(t, err)
 	var env state.Envelope
 	require.NoError(t, json.Unmarshal(sealed, &env))
@@ -71,9 +81,12 @@ func TestOpenPlanRejectsUnknownEnvelopeVersion(t *testing.T) {
 	env := state.Envelope{EnvelopeVersion: 99, Ciphertext: []byte("ignored")}
 	body, err := json.Marshal(env)
 	require.NoError(t, err)
-	_, err = OpenPlan(body, func(*StateRef) (encrypt.Encrypter, error) {
-		return reversingEncrypter{}, nil
-	})
+	_, err = OpenPlan(
+		t.Context(), body,
+		func(context.Context, *StateRef) (encrypt.Encrypter, error) {
+			return reversingEncrypter{}, nil
+		},
+	)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "envelope-version 99")
 }

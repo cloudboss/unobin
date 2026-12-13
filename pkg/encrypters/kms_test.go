@@ -94,7 +94,7 @@ func TestDescribeWithoutConfigReportsKeyID(t *testing.T) {
 
 func TestDescribeReportsKeyARNAfterEncrypt(t *testing.T) {
 	enc, _ := testEncrypter(t)
-	_, err := enc.Encrypt([]byte("payload"))
+	_, err := enc.Encrypt(t.Context(), []byte("payload"))
 	require.NoError(t, err)
 
 	d := enc.Describe()
@@ -105,27 +105,27 @@ func TestDescribeReportsKeyARNAfterEncrypt(t *testing.T) {
 func TestEncryptDecrypt(t *testing.T) {
 	enc, _ := testEncrypter(t)
 	plaintext := []byte("state snapshot bytes")
-	sealed, err := enc.Encrypt(plaintext)
+	sealed, err := enc.Encrypt(t.Context(), plaintext)
 	require.NoError(t, err)
 	assert.NotContains(t, string(sealed), "state snapshot bytes")
 
-	opened, err := enc.Decrypt(sealed)
+	opened, err := enc.Decrypt(t.Context(), sealed)
 	require.NoError(t, err)
 	assert.Equal(t, plaintext, opened)
 }
 
 func TestEncryptUsesConfiguredKey(t *testing.T) {
 	enc, fake := testEncrypter(t)
-	_, err := enc.Encrypt([]byte("x"))
+	_, err := enc.Encrypt(t.Context(), []byte("x"))
 	require.NoError(t, err)
 	assert.Equal(t, []string{"alias/unobin-state"}, fake.generated())
 }
 
 func TestEncryptReusesDataKeyAcrossCalls(t *testing.T) {
 	enc, fake := testEncrypter(t)
-	first, err := enc.Encrypt([]byte("x"))
+	first, err := enc.Encrypt(t.Context(), []byte("x"))
 	require.NoError(t, err)
-	second, err := enc.Encrypt([]byte("y"))
+	second, err := enc.Encrypt(t.Context(), []byte("y"))
 	require.NoError(t, err)
 
 	var a, b struct {
@@ -136,10 +136,10 @@ func TestEncryptReusesDataKeyAcrossCalls(t *testing.T) {
 	assert.Equal(t, a.EncryptedKey, b.EncryptedKey)
 	assert.Len(t, fake.generated(), 1)
 
-	got, err := enc.Decrypt(first)
+	got, err := enc.Decrypt(t.Context(), first)
 	require.NoError(t, err)
 	assert.Equal(t, []byte("x"), got)
-	got, err = enc.Decrypt(second)
+	got, err = enc.Decrypt(t.Context(), second)
 	require.NoError(t, err)
 	assert.Equal(t, []byte("y"), got)
 }
@@ -152,13 +152,13 @@ func TestEncryptOneGenerateUnderConcurrency(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := range writers {
 		wg.Go(func() {
-			sealed[i], errs[i] = enc.Encrypt(fmt.Appendf(nil, "payload-%d", i))
+			sealed[i], errs[i] = enc.Encrypt(t.Context(), fmt.Appendf(nil, "payload-%d", i))
 		})
 	}
 	wg.Wait()
 	for i := range writers {
 		require.NoError(t, errs[i])
-		got, err := enc.Decrypt(sealed[i])
+		got, err := enc.Decrypt(t.Context(), sealed[i])
 		require.NoError(t, err)
 		assert.Equal(t, fmt.Sprintf("payload-%d", i), string(got))
 	}
@@ -167,9 +167,9 @@ func TestEncryptOneGenerateUnderConcurrency(t *testing.T) {
 
 func TestDecryptOfOwnWritesNeedsNoKMSCall(t *testing.T) {
 	enc, fake := testEncrypter(t)
-	sealed, err := enc.Encrypt([]byte("payload"))
+	sealed, err := enc.Encrypt(t.Context(), []byte("payload"))
 	require.NoError(t, err)
-	_, err = enc.Decrypt(sealed)
+	_, err = enc.Decrypt(t.Context(), sealed)
 	require.NoError(t, err)
 	assert.Zero(t, fake.decryptCalls())
 }
@@ -178,7 +178,7 @@ func TestDecryptMemoizesUnwraps(t *testing.T) {
 	writer, fake := testEncrypter(t)
 	var blobs [][]byte
 	for range 3 {
-		sealed, err := writer.Encrypt([]byte("payload"))
+		sealed, err := writer.Encrypt(t.Context(), []byte("payload"))
 		require.NoError(t, err)
 		blobs = append(blobs, sealed)
 	}
@@ -188,7 +188,7 @@ func TestDecryptMemoizesUnwraps(t *testing.T) {
 	reader, err := NewKMS(testClient(t, srv.URL), "alias/unobin-state", nil)
 	require.NoError(t, err)
 	for _, sealed := range blobs {
-		_, err := reader.Decrypt(sealed)
+		_, err := reader.Decrypt(t.Context(), sealed)
 		require.NoError(t, err)
 	}
 	assert.Equal(t, 1, fake.decryptCalls())
@@ -196,7 +196,7 @@ func TestDecryptMemoizesUnwraps(t *testing.T) {
 
 func TestDecryptTamperedPayload(t *testing.T) {
 	enc, _ := testEncrypter(t)
-	sealed, err := enc.Encrypt([]byte("payload"))
+	sealed, err := enc.Encrypt(t.Context(), []byte("payload"))
 	require.NoError(t, err)
 
 	var blob struct {
@@ -209,30 +209,30 @@ func TestDecryptTamperedPayload(t *testing.T) {
 	tampered, err := json.Marshal(blob)
 	require.NoError(t, err)
 
-	_, err = enc.Decrypt(tampered)
+	_, err = enc.Decrypt(t.Context(), tampered)
 	require.Error(t, err)
 }
 
 func TestDecryptForeignDataKey(t *testing.T) {
 	enc, _ := testEncrypter(t)
-	sealed, err := enc.Encrypt([]byte("payload"))
+	sealed, err := enc.Encrypt(t.Context(), []byte("payload"))
 	require.NoError(t, err)
 
 	other, _ := testEncrypter(t)
-	_, err = other.Decrypt(sealed)
+	_, err = other.Decrypt(t.Context(), sealed)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "decrypt data key")
 }
 
 func TestDecryptGarbage(t *testing.T) {
 	enc, _ := testEncrypter(t)
-	_, err := enc.Decrypt([]byte("not json"))
+	_, err := enc.Decrypt(t.Context(), []byte("not json"))
 	require.Error(t, err)
 }
 
 func TestDecryptUnsupportedVersion(t *testing.T) {
 	enc, _ := testEncrypter(t)
-	sealed, err := enc.Encrypt([]byte("payload"))
+	sealed, err := enc.Encrypt(t.Context(), []byte("payload"))
 	require.NoError(t, err)
 
 	var blob map[string]any
@@ -241,7 +241,7 @@ func TestDecryptUnsupportedVersion(t *testing.T) {
 	bumped, err := json.Marshal(blob)
 	require.NoError(t, err)
 
-	_, err = enc.Decrypt(bumped)
+	_, err = enc.Decrypt(t.Context(), bumped)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "unsupported version")
 }
@@ -253,18 +253,18 @@ func TestDecryptEnforcesConfiguredKey(t *testing.T) {
 
 	writer, err := NewKMS(testClient(t, srv.URL), "alias/key-a", nil)
 	require.NoError(t, err)
-	sealed, err := writer.Encrypt([]byte("payload"))
+	sealed, err := writer.Encrypt(t.Context(), []byte("payload"))
 	require.NoError(t, err)
 
 	wrongKey, err := NewKMS(testClient(t, srv.URL), "alias/key-b", nil)
 	require.NoError(t, err)
-	_, err = wrongKey.Decrypt(sealed)
+	_, err = wrongKey.Decrypt(t.Context(), sealed)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "decrypt data key")
 
 	sameKey, err := NewKMS(testClient(t, srv.URL), "alias/key-a", nil)
 	require.NoError(t, err)
-	opened, err := sameKey.Decrypt(sealed)
+	opened, err := sameKey.Decrypt(t.Context(), sealed)
 	require.NoError(t, err)
 	assert.Equal(t, []byte("payload"), opened)
 	assert.Equal(t, []string{"alias/key-b", "alias/key-a"}, fake.decryptedKeys())

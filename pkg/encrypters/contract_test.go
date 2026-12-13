@@ -75,9 +75,9 @@ func TestEncrypterContractSuite(t *testing.T) {
 			enc := tc.construct(t)
 
 			for _, plain := range payloads {
-				ct, err := enc.Encrypt(plain)
+				ct, err := enc.Encrypt(t.Context(), plain)
 				require.NoError(t, err)
-				got, err := enc.Decrypt(ct)
+				got, err := enc.Decrypt(t.Context(), ct)
 				require.NoError(t, err)
 				if len(plain) == 0 {
 					assert.Empty(t, got)
@@ -95,15 +95,15 @@ func TestEncrypterContractSuite(t *testing.T) {
 
 			if !tc.isNoop {
 				sample := []byte("confidential state snapshot")
-				ct1, err := enc.Encrypt(sample)
+				ct1, err := enc.Encrypt(t.Context(), sample)
 				require.NoError(t, err)
-				ct2, err := enc.Encrypt(sample)
+				ct2, err := enc.Encrypt(t.Context(), sample)
 				require.NoError(t, err)
 				assert.NotEqual(t, ct1, ct2, "repeated encryption must use fresh randomness")
 
 				tampered := append([]byte(nil), ct1...)
 				tampered[len(tampered)-1] ^= 0xff
-				_, err = enc.Decrypt(tampered)
+				_, err = enc.Decrypt(t.Context(), tampered)
 				require.Error(t, err, "tampered ciphertext must fail decryption")
 			}
 
@@ -111,9 +111,9 @@ func TestEncrypterContractSuite(t *testing.T) {
 			for range 6 {
 				wg.Go(func() {
 					for range 8 {
-						ct, err := enc.Encrypt([]byte("concurrent-data"))
+						ct, err := enc.Encrypt(t.Context(), []byte("concurrent-data"))
 						if assert.NoError(t, err) {
-							pt, err := enc.Decrypt(ct)
+							pt, err := enc.Decrypt(t.Context(), ct)
 							if assert.NoError(t, err) {
 								assert.Equal(t, []byte("concurrent-data"), pt)
 							}

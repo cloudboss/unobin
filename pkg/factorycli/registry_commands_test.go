@@ -2,6 +2,7 @@ package factorycli
 
 import (
 	"bytes"
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -49,13 +50,13 @@ func TestInvalidSelectionFailsBeforeConstruction(t *testing.T) {
 	stack := parseStateConfigFixture(t, "backend-encryption")
 	var calls int
 	enc := localencrypt.Types()[1]
-	enc.New = func(_ any, _ map[string]any) (sdkencrypt.Encrypter, error) {
+	enc.New = func(_ context.Context, _ any, _ map[string]any) (sdkencrypt.Encrypter, error) {
 		calls++
 		return localencrypt.Noop{}, nil
 	}
 	info := testInfo(t, factory)
 	info.Registries = &Registries{Encrypters: []sdkencrypt.EncrypterType{enc}}
-	_, err := loadEncrypter(info, stack, "dev.ub")
+	_, err := loadEncrypter(t.Context(), info, stack, "dev.ub")
 	require.ErrorContains(t, err, `state: no backend named "local"`)
 	require.Zero(t, calls)
 }
@@ -91,7 +92,7 @@ func TestMissingEncryptionDefaults(t *testing.T) {
 		t.Run(key, func(t *testing.T) {
 			t.Setenv(defaultKeyEnvVar, key)
 			info := Info{Registries: &Registries{}}
-			_, err := loadEncrypter(info, nil, "")
+			_, err := loadEncrypter(t.Context(), info, nil, "")
 			name := "noop"
 			if key != "" {
 				name = "env-key"

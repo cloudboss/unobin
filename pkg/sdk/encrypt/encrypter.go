@@ -1,11 +1,13 @@
 package encrypt
 
+import "context"
+
 // Encrypter seals and unseals opaque bytes. Implementations cover one
 // key source each: an env var holding a 32-byte symmetric key, a KMS
 // service that wraps a per-snapshot data key, and so on.
 type Encrypter interface {
-	Encrypt(plaintext []byte) ([]byte, error)
-	Decrypt(ciphertext []byte) ([]byte, error)
+	Encrypt(ctx context.Context, plaintext []byte) ([]byte, error)
+	Decrypt(ctx context.Context, ciphertext []byte) ([]byte, error)
 
 	// Describe reports which key source this encrypter is and the
 	// non-secret configuration a reader needs to decrypt what it
