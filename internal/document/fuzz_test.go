@@ -173,7 +173,7 @@ func buildDocumentValue(cur *fuzzgen.Cursor, depth int) any {
 		}
 		return v
 	case 4:
-		s := cur.String(16)
+		s := cur.String(160)
 		if !utf8.ValidString(s) {
 			return cur.Ident(8)
 		}
@@ -189,7 +189,10 @@ func buildDocumentValue(cur *fuzzgen.Cursor, depth int) any {
 		n := cur.Count(4)
 		m := make(map[string]any, n)
 		for range n {
-			k := cur.Ident(6)
+			k := cur.String(160)
+			if !utf8.ValidString(k) {
+				k = cur.Ident(6)
+			}
 			m[k] = buildDocumentValue(cur, depth-1)
 		}
 		return m

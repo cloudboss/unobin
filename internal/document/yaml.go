@@ -274,6 +274,9 @@ func encodeYAMLNode(
 			return nil, err
 		}
 		node.Tag, node.Value = "!!str", v
+		if shouldQuoteYAMLString(v) {
+			node.Style = yaml.DoubleQuotedStyle
+		}
 	case map[string]any, []any:
 		var key activeYAMLContainer
 		track := false
@@ -332,4 +335,11 @@ func encodeYAMLNode(
 		return nil, errors.New("unsupported YAML value type")
 	}
 	return node, nil
+}
+
+func shouldQuoteYAMLString(v string) bool {
+	if yamlScalarTag(v) != "!!str" {
+		return true
+	}
+	return strings.ContainsAny(v, "\t\u2028\u2029")
 }
