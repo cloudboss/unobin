@@ -3,12 +3,17 @@ package runtime
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/cloudboss/unobin/pkg/encrypters"
+	"github.com/cloudboss/unobin/pkg/sdk/cfg"
 	"github.com/cloudboss/unobin/pkg/sdk/state"
+	"github.com/cloudboss/unobin/pkg/state/local"
 )
 
 func mustPlanAndApply(t *testing.T, exec *Executor) {
@@ -388,6 +393,155 @@ func TestLegacyV2SnapshotMigrationStripsTemporaryConfigFields(t *testing.T) {
 	require.NoError(t, err)
 	require.NotContains(t, string(afterBytes), "legacy-v2-secret-value")
 	require.NotContains(t, string(afterBytes), "secret-")
+}
+
+type legacyNestedConfig struct {
+	Region   string            `ub:"region"`
+	Token    string            `ub:"token,allow-nonpersistent"`
+	Session  npSessionConfig   `ub:"session"`
+	Sessions []npSessionConfig `ub:"sessions"`
+}
+
+type legacyNestedItem struct {
+	Name string `ub:"name"`
+}
+
+func (r *legacyNestedItem) Create(
+	_ context.Context, _ *legacyNestedConfig,
+) (*npItemOutput, error) {
+	return &npItemOutput{ID: "id-" + r.Name}, nil
+}
+
+func (r *legacyNestedItem) Read(
+	_ context.Context,
+	_ *legacyNestedConfig,
+	prior Prior[legacyNestedItem, *npItemOutput, *legacyNestedConfig],
+) (*npItemOutput, error) {
+	return prior.Outputs, nil
+}
+
+func (r *legacyNestedItem) Update(
+	_ context.Context,
+	_ *legacyNestedConfig,
+	_ Prior[legacyNestedItem, *npItemOutput, *legacyNestedConfig],
+) (*npItemOutput, error) {
+	return &npItemOutput{ID: "id-" + r.Name}, nil
+}
+
+func (r *legacyNestedItem) Delete(
+	_ context.Context,
+	_ *legacyNestedConfig,
+	_ Prior[legacyNestedItem, *npItemOutput, *legacyNestedConfig],
+) error {
+	return nil
+}
+
+func TestLegacyV2SnapshotMigrationWithoutLiveProjectionScrubsAllowedPaths(t *testing.T) {
+	root := t.TempDir()
+	store, err := local.NewStore(root, "test-stack", "prod", encrypters.Noop{})
+	require.NoError(t, err)
+	libs := map[string]*Library{
+		"example": {
+			Name:          "example",
+			LibraryPath:   "example.com/example",
+			Compatibility: LibraryCompatibility{RequiredAPI: "1.2"},
+			Configuration: &cfg.ConfigurationType[*legacyNestedConfig]{
+				New: func() *legacyNestedConfig { return &legacyNestedConfig{} },
+			},
+			Resources: map[string]ResourceRegistration{
+				"item": MakeResourceWith[legacyNestedItem, *npItemOutput, *legacyNestedConfig](
+					ResourceDefinition[legacyNestedItem, *npItemOutput, *legacyNestedConfig]{
+						SchemaVersion: 1,
+					},
+					func() *legacyNestedItem { return &legacyNestedItem{} },
+				),
+			},
+		},
+	}
+
+	legacyJSON := []byte(`{
+  "format-version": 2,
+  "factory": {"name": "np-test", "version": "v1", "content-revision": "r1"},
+  "stack": "prod",
+  "entries": [
+    {
+      "address": "resource.item",
+      "composite": false,
+      "category": "resource",
+      "binding": {"alias": "example", "library-path": "example.com/example", "kind": "item"},
+      "schema-version": 1,
+      "inputs": {"name": "one"},
+      "outputs": {"id": "id-one"},
+      "configuration": {
+        "region": "east",
+        "token": "legacy-top-secret",
+        "session": {"name": "primary", "token": "legacy-session-secret"},
+        "sessions": [
+          {"name": "s1", "token": "legacy-list-secret-1"},
+          {"name": "s2", "token": "legacy-list-secret-2"}
+        ]
+      }
+    }
+  ]
+}`)
+	legacySnap, err := state.DecodeSnapshot(legacyJSON)
+	require.NoError(t, err)
+	require.Equal(t, state.LegacyFormatVersion, legacySnap.ImportedFormatVersion)
+
+	const legacyRev = "2026-01-01T00:00:00Z"
+	sealed, err := state.Seal(legacyJSON, state.PayloadTypeState, encrypters.Noop{})
+	require.NoError(t, err)
+	snapPath := filepath.Join(root, "test-stack", "prod", "snapshots", legacyRev+".json.enc")
+	require.NoError(t, os.WriteFile(snapPath, sealed, 0o600))
+	require.NoError(t, store.SetCurrent(legacyRev))
+
+	before, err := store.Current()
+	require.NoError(t, err)
+	require.Equal(t, state.LegacyFormatVersion, before.ImportedFormatVersion)
+
+	// Refresh with no live configuration block for example so scrubbing must
+	// fall back to the library's allow-nonpersistent paths.
+	refreshExec := buildNPExecutor(t, "lifecycle-empty", libs, store, nil)
+	res, err := refreshExec.Refresh(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, 1, res.Refreshed)
+	require.Equal(t, 0, res.Dropped)
+
+	after, err := store.Current()
+	require.NoError(t, err)
+	item := after.Find("resource.item")
+	require.NotNil(t, item)
+	require.NotNil(t, item.Configuration)
+
+	require.Equal(t, "east", item.Configuration.Members["region"].Value)
+	require.Equal(t, state.ProjectionTemporary, item.Configuration.Members["token"].Kind)
+
+	session := item.Configuration.Members["session"]
+	require.Equal(t, state.ProjectionObject, session.Kind)
+	require.Equal(t, "primary", session.Members["name"].Value)
+	require.Equal(t, state.ProjectionTemporary, session.Members["token"].Kind)
+
+	sessions := item.Configuration.Members["sessions"]
+	require.Equal(t, state.ProjectionList, sessions.Kind)
+	require.Len(t, sessions.Items, 2)
+	for i, wantName := range []string{"s1", "s2"} {
+		member := sessions.Items[i]
+		require.Equal(t, state.ProjectionObject, member.Kind)
+		require.Equal(t, wantName, member.Members["name"].Value)
+		require.Equal(t, state.ProjectionTemporary, member.Members["token"].Kind)
+	}
+
+	afterBytes, err := state.EncodeSnapshot(after)
+	require.NoError(t, err)
+	encoded := string(afterBytes)
+	require.Contains(t, encoded, "east")
+	require.Contains(t, encoded, "primary")
+	require.Contains(t, encoded, "s1")
+	require.Contains(t, encoded, "s2")
+	require.NotContains(t, encoded, "legacy-top-secret")
+	require.NotContains(t, encoded, "legacy-session-secret")
+	require.NotContains(t, encoded, "legacy-list-secret-1")
+	require.NotContains(t, encoded, "legacy-list-secret-2")
 }
 
 type failingWriteBackend struct {
