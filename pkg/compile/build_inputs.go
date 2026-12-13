@@ -54,12 +54,13 @@ func readBuildInputs(goBin, dir string) (buildInputs, error) {
 		return buildInputs{}, ctxErr
 	}
 	inventory := buildInputInventory{
-		digests:     map[string][32]byte{},
-		roots:       map[string]string{},
-		overlays:    map[string]string{},
-		nativeRoots: map[string]bool{},
-		seenModules: map[string]bool{},
-		fileDigests: map[buildFile][32]byte{},
+		digests:         map[string][32]byte{},
+		roots:           map[string]string{},
+		overlays:        map[string]string{},
+		nativeRoots:     map[string]bool{},
+		nativeTextFiles: map[string][]string{},
+		seenModules:     map[string]bool{},
+		fileDigests:     map[buildFile][32]byte{},
 	}
 	for _, pkg := range packages {
 		if pkg.Module != nil && pkg.Module.local() {
@@ -258,13 +259,14 @@ type buildFile struct {
 }
 
 type buildInputInventory struct {
-	digests      map[string][32]byte
-	roots        map[string]string
-	orderedRoots []string
-	overlays     map[string]string
-	nativeRoots  map[string]bool
-	seenModules  map[string]bool
-	fileDigests  map[buildFile][32]byte
+	digests         map[string][32]byte
+	roots           map[string]string
+	orderedRoots    []string
+	overlays        map[string]string
+	nativeRoots     map[string]bool
+	nativeTextFiles map[string][]string
+	seenModules     map[string]bool
+	fileDigests     map[buildFile][32]byte
 }
 
 func (inventory *buildInputInventory) add(key string, body []byte) {
@@ -440,34 +442,210 @@ func (inventory *buildInputInventory) readPackage(pkg buildPackage) error {
 	return nil
 }
 
+func (inventory *buildInputInventory) resolveOverlayPath(path string) (string, bool) {
+	cleaned := filepath.Clean(path)
+	if replacement, exists := inventory.overlays[cleaned]; exists {
+		if replacement == "" {
+			return "", false
+		}
+		return filepath.Clean(replacement), true
+	}
+	return cleaned, true
+}
+
+func (inventory *buildInputInventory) localModuleForPath(
+	path string,
+) (string, string, string, bool) {
+	cleaned := filepath.Clean(path)
+	roots := inventory.orderedRoots
+	if len(roots) != len(inventory.roots) {
+		roots = slices.Sorted(maps.Keys(inventory.roots))
+		slices.SortFunc(roots, func(a, b string) int { return len(b) - len(a) })
+		inventory.orderedRoots = roots
+	}
+	for _, root := range roots {
+		rel, err := filepath.Rel(root, cleaned)
+		if err != nil {
+			continue
+		}
+		if rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return root, inventory.roots[root], rel, true
+		}
+	}
+	return "", "", "", false
+}
+
 func (inventory *buildInputInventory) readNativeFiles(pkg buildPackage) error {
 	root := pkg.Module.Dir
-	if inventory.nativeRoots[root] {
-		return nil
-	}
-	inventory.nativeRoots[root] = true
-	return filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if entry.IsDir() {
-			name := entry.Name()
-			if name == ".git" || name == "vendor" {
-				return fs.SkipDir
+	if !inventory.nativeRoots[root] {
+		inventory.nativeRoots[root] = true
+		var textFiles []string
+		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+			if err != nil {
+				return err
 			}
-			return nil
-		}
-		switch strings.ToLower(filepath.Ext(path)) {
-		case ".h", ".hh", ".hpp", ".hxx", ".inc", ".inl", ".a", ".o", ".so", ".dylib", ".lib":
+			if entry.IsDir() {
+				name := entry.Name()
+				if name == ".git" || name == "vendor" {
+					return fs.SkipDir
+				}
+				return nil
+			}
+			ext := strings.ToLower(filepath.Ext(path))
+			isText := isNativeTextExt(ext)
+			if !isText && !isNativeBinaryExt(ext) {
+				return nil
+			}
 			rel, err := filepath.Rel(root, path)
 			if err != nil {
 				return err
 			}
 			key := "native:" + pkg.Module.Path + "/" + filepath.ToSlash(rel)
-			return inventory.readFile(key, buildFile{path: path})
+			if err := inventory.readFile(key, buildFile{path: path}); err != nil {
+				return err
+			}
+			if isText {
+				textFiles = append(textFiles, filepath.Clean(path))
+			}
+			return nil
+		})
+		if err != nil {
+			return err
 		}
-		return nil
-	})
+		if inventory.nativeTextFiles == nil {
+			inventory.nativeTextFiles = map[string][]string{}
+		}
+		inventory.nativeTextFiles[root] = textFiles
+	}
+	pkgNative := slices.Concat(
+		pkg.CgoFiles, pkg.CFiles, pkg.CXXFiles, pkg.MFiles, pkg.HFiles,
+		pkg.FFiles, pkg.SFiles, pkg.SwigFiles, pkg.SwigCXXFiles,
+	)
+	seeds := make([]string, 0, len(pkgNative)+len(inventory.nativeTextFiles[root]))
+	for _, name := range pkgNative {
+		seeds = append(seeds, filepath.Clean(filepath.Join(pkg.Dir, name)))
+	}
+	seeds = append(seeds, inventory.nativeTextFiles[root]...)
+	return inventory.readNativeIncludes(pkg.Dir, seeds)
+}
+
+func isNativeTextExt(ext string) bool {
+	switch ext {
+	case ".h", ".hh", ".hpp", ".hxx", ".inc", ".inl",
+		".def", ".tpp", ".ipp", ".tcc",
+		".c", ".cc", ".cpp", ".cxx", ".s":
+		return true
+	default:
+		return false
+	}
+}
+
+func isNativeBinaryExt(ext string) bool {
+	switch ext {
+	case ".a", ".o", ".so", ".dylib", ".lib":
+		return true
+	default:
+		return false
+	}
+}
+
+func (inventory *buildInputInventory) readNativeIncludes(pkgDir string, seeds []string) error {
+	scanned := make(map[string]bool, len(seeds))
+	queue := make([]string, 0, len(seeds))
+	for _, seed := range seeds {
+		cleaned := filepath.Clean(seed)
+		if !scanned[cleaned] {
+			scanned[cleaned] = true
+			queue = append(queue, cleaned)
+		}
+	}
+	for len(queue) > 0 {
+		srcPath := queue[0]
+		queue = queue[1:]
+		actual, ok := inventory.resolveOverlayPath(srcPath)
+		if !ok {
+			continue
+		}
+		body, err := os.ReadFile(actual)
+		if err != nil {
+			return fmt.Errorf("read native include source %s: %w", srcPath, err)
+		}
+		includes := parseLocalCIncludes(body, strings.HasSuffix(srcPath, ".go"))
+		searchDirs := []string{filepath.Dir(srcPath)}
+		if pkgDir != "" && filepath.Clean(pkgDir) != searchDirs[0] {
+			searchDirs = append(searchDirs, filepath.Clean(pkgDir))
+		}
+		for _, inc := range includes {
+			for _, baseDir := range searchDirs {
+				candidate := filepath.Clean(filepath.Join(baseDir, filepath.FromSlash(inc)))
+				_, modPath, rel, inLocal := inventory.localModuleForPath(candidate)
+				if !inLocal {
+					continue
+				}
+				candActual, exists := inventory.resolveOverlayPath(candidate)
+				if !exists {
+					continue
+				}
+				info, err := os.Stat(candActual)
+				if err != nil || !info.Mode().IsRegular() {
+					continue
+				}
+				key := "native:" + modPath + "/" + filepath.ToSlash(rel)
+				if err := inventory.readFile(key, buildFile{path: candidate}); err != nil {
+					return err
+				}
+				if !scanned[candidate] {
+					scanned[candidate] = true
+					queue = append(queue, candidate)
+				}
+				break
+			}
+		}
+	}
+	return nil
+}
+
+func parseLocalCIncludes(body []byte, goSource bool) []string {
+	var includes []string
+	for rawLine := range strings.SplitSeq(string(body), "\n") {
+		line := strings.TrimRight(rawLine, "\r")
+		line = strings.TrimLeft(line, " \t")
+		if goSource {
+			switch {
+			case strings.HasPrefix(line, "//"):
+				line = strings.TrimLeft(line[2:], " \t")
+			case strings.HasPrefix(line, "/*"):
+				line = strings.TrimLeft(line[2:], " \t")
+			case strings.HasPrefix(line, "*"):
+				line = strings.TrimLeft(line[1:], " \t")
+			}
+		}
+		if !strings.HasPrefix(line, "#") {
+			continue
+		}
+		rest := strings.TrimLeft(line[1:], " \t")
+		switch {
+		case strings.HasPrefix(rest, "include_next"):
+			rest = rest[len("include_next"):]
+		case strings.HasPrefix(rest, "include"):
+			rest = rest[len("include"):]
+		default:
+			continue
+		}
+		if rest == "" || (rest[0] != ' ' && rest[0] != '\t' && rest[0] != '"') {
+			continue
+		}
+		rest = strings.TrimLeft(rest, " \t")
+		if !strings.HasPrefix(rest, `"`) {
+			continue
+		}
+		inc, _, ok := strings.Cut(rest[1:], `"`)
+		if !ok || inc == "" || filepath.IsAbs(inc) {
+			continue
+		}
+		includes = append(includes, inc)
+	}
+	return includes
 }
 
 func (inventory *buildInputInventory) readGenerated(dir string) error {

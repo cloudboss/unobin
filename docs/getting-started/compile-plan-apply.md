@@ -47,7 +47,12 @@ The revision includes the files recorded by the generator and the inputs Go sele
 for the build. Changing profiles changes the verified revision. An unrelated,
 build-excluded Go file in the output directory has no effect. Local module paths
 are normalized for dependency resolution. When a package embeds a file, the
-revision includes its exact bytes, even for an embedded `go.mod`.
+revision includes its exact bytes, even for an embedded `go.mod`. For locally
+replaced Go modules that use cgo or SWIG, the revision includes recognized
+native source, header, and archive files in that module plus local
+`#include "..."` files resolved transitively within local modules. System
+headers and external `-I` include directories outside local modules are not
+tracked in the revision.
 
 The output directory contains an executable named after the factory directory:
 
