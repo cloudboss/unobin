@@ -13,7 +13,7 @@ import (
 // to f. A maxBytes value of 0 disables the size cap.
 func SeedFuzz(f *testing.F, maxBytes int, dirs ...string) {
 	f.Helper()
-	seeds, err := collectFuzzSeeds(maxBytes, dirs...)
+	seeds, err := CollectFuzzSeeds(maxBytes, dirs...)
 	if err != nil {
 		f.Fatalf("seed fuzz corpus: %v", err)
 	}
@@ -22,7 +22,7 @@ func SeedFuzz(f *testing.F, maxBytes int, dirs ...string) {
 	}
 }
 
-func collectFuzzSeeds(maxBytes int, dirs ...string) ([][]byte, error) {
+func CollectFuzzSeeds(maxBytes int, dirs ...string) ([][]byte, error) {
 	seen := make(map[[sha256.Size]byte]bool)
 	var seeds [][]byte
 	for _, dir := range dirs {

@@ -19,7 +19,7 @@ func TestCollectFuzzSeedsDeduplicatesAndCapsSize(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "big.ub"), []byte("big: '1234567890'\n"), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "ignore.txt"), []byte("x: 3\n"), 0o644))
 
-	seeds, err := collectFuzzSeeds(10, dir)
+	seeds, err := CollectFuzzSeeds(10, dir)
 	require.NoError(t, err)
 	assert.Equal(t, [][]byte{[]byte("a: 1\n"), []byte("b: 2\n")}, seeds)
 }

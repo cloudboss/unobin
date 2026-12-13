@@ -548,6 +548,8 @@ func parseInterpolatedSlot(
 			continue
 		}
 		switch c {
+		case '#':
+			return 0, InterpolatedPart{}, fmt.Errorf("unterminated interpolation slot")
 		case '\'':
 			inStr = true
 		case '(', '[', '{':
@@ -584,17 +586,17 @@ func finishInterpolatedSlot(
 	verb := ""
 	if colon >= 0 {
 		exprEnd = colon
-		verb = strings.TrimSpace(s[colon+1 : close])
+		verb = strings.Trim(s[colon+1:close], " \t")
 		if verb == "" || verb[0] != '%' {
 			return InterpolatedPart{}, fmt.Errorf("interpolation directive must be a printf verb like %%03d")
 		}
 	}
 	rawExpr := s[exprStart:exprEnd]
-	exprText := strings.TrimSpace(rawExpr)
+	exprText := strings.Trim(rawExpr, " \t")
 	if exprText == "" {
 		return InterpolatedPart{}, fmt.Errorf("empty interpolation slot")
 	}
-	leftTrimmed := strings.TrimLeftFunc(rawExpr, unicode.IsSpace)
+	leftTrimmed := strings.TrimLeft(rawExpr, " \t")
 	exprOffset := exprStart + len(rawExpr) - len(leftTrimmed)
 	expr, err := parseExprAtFn(
 		source.start.File,
@@ -1226,7 +1228,7 @@ DoubleQuotedKey <- s:DoubleQuotedString {
 // TestSlotFormParity holds the two together.
 InterpolatedStringNode <- InterpolatedMultiTriple / InterpolatedSingleTriple / InterpolatedSingleQuote
 
-InterpolatedMultiTriple <- "$'''" s:Sigil OpeningSpace LineBreak ( MultiLineContent Indent / [ \t]* ) "'''" {
+InterpolatedMultiTriple <- "$'''" s:Sigil OpeningSpace LineBreak ( [ \t]* &("'''" CloseFollower) / MultiLineContent Indent ) "'''" {
 	return buildInterpolatedTriple(c.rangeSpan(), c.text, c.pos.col, s.(string))
 }
 
@@ -1280,7 +1282,7 @@ InterpolatedSingleLiteral <- ( "\\" . / !"{{" !"'" !"\n" !"\r" . )+ {
 
 TripleQuoteStringLitNode <- MultiLineTripleQuote / SingleLineTripleQuote
 
-MultiLineTripleQuote <- "'''" s:Sigil OpeningSpace LineBreak ( MultiLineContent Indent / [ \t]* ) "'''" {
+MultiLineTripleQuote <- "'''" s:Sigil OpeningSpace LineBreak ( [ \t]* &("'''" CloseFollower) / MultiLineContent Indent ) "'''" {
 	sig := s.(string)
 	val, err := processTripleQuoteBody(c.text, c.pos.col, sig)
 	return &StringLit{S: c.rangeSpan(), Value: val, Form: formFromSigil(sig)}, err
