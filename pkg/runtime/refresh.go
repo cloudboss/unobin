@@ -5,7 +5,6 @@ import (
 	"errors"
 	"maps"
 	"slices"
-	"sync"
 
 	"github.com/cloudboss/unobin/pkg/diagnostic"
 	"github.com/cloudboss/unobin/pkg/sdk/state"
@@ -73,27 +72,28 @@ func (e *Executor) Refresh(ctx context.Context) (result *RefreshResult, err erro
 		return nil, err
 	}
 	results := make([]leafResult, len(leaves))
-	sem := make(chan struct{}, e.effectiveParallelism())
-	var wg sync.WaitGroup
+	jobs := make([]boundedReadJob[*state.Entry], len(leaves))
 	for i, ent := range leaves {
-		select {
-		case sem <- struct{}{}:
-		case <-ctx.Done():
-			results[i] = leafResult{idx: i, err: ctx.Err()}
-			continue
-		}
-		wg.Go(func() {
-			defer func() { <-sem }()
+		lock, timeout := e.nodeLimits(ent.Address)
+		jobs[i] = boundedReadJob[*state.Entry]{item: ent, lock: lock, timeout: timeout}
+	}
+	runBoundedReads(
+		ctx,
+		e.effectiveParallelism(),
+		jobs,
+		func(callCtx context.Context, i int, ent *state.Entry) {
 			var dropped bool
 			updated, err := guard("refreshing this resource", true, func() (*state.Entry, error) {
-				u, d, rerr := e.refreshLeaf(ctx, rs, ent)
+				u, d, rerr := e.refreshLeaf(callCtx, rs, ent)
 				dropped = d
 				return u, rerr
 			})
 			results[i] = leafResult{idx: i, updated: updated, dropped: dropped, err: err}
-		})
-	}
-	wg.Wait()
+		},
+		func(i int, _ *state.Entry, err error) {
+			results[i] = leafResult{idx: i, err: err}
+		},
+	)
 	rs.next.Entries = append(rs.next.Entries, preserved...)
 	for _, r := range results {
 		if r.err != nil {

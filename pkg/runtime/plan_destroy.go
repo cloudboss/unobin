@@ -3,7 +3,6 @@ package runtime
 import (
 	"context"
 	"errors"
-	"sync"
 
 	"github.com/cloudboss/unobin/pkg/diagnostic"
 	"github.com/cloudboss/unobin/pkg/sdk/state"
@@ -67,23 +66,24 @@ func (e *Executor) readDestroySteps(
 	}
 	gone := make([]bool, len(jobs))
 	errs := make([]error, len(jobs))
-	sem := make(chan struct{}, e.effectiveParallelism())
-	var wg sync.WaitGroup
+	readJobs := make([]boundedReadJob[*PlanStep], len(jobs))
 	for i, s := range jobs {
-		select {
-		case sem <- struct{}{}:
-		case <-ctx.Done():
-			errs[i] = ctx.Err()
-			continue
-		}
-		wg.Go(func() {
-			defer func() { <-sem }()
-			gone[i], errs[i] = guard("reading this resource", true, func() (bool, error) {
-				return e.readDestroyTarget(ctx, rs, s)
-			})
-		})
+		lock, timeout := e.nodeLimits(s.Address)
+		readJobs[i] = boundedReadJob[*PlanStep]{item: s, lock: lock, timeout: timeout}
 	}
-	wg.Wait()
+	runBoundedReads(
+		ctx,
+		e.effectiveParallelism(),
+		readJobs,
+		func(callCtx context.Context, i int, s *PlanStep) {
+			gone[i], errs[i] = guard("reading this resource", true, func() (bool, error) {
+				return e.readDestroyTarget(callCtx, rs, s)
+			})
+		},
+		func(i int, _ *PlanStep, err error) {
+			errs[i] = err
+		},
+	)
 	for i, s := range jobs {
 		if errs[i] != nil {
 			return diagnostic.Context(s.Address+": read", errs[i])

@@ -1,0 +1,5 @@
+resources: {
+  a: core.thing { name: 'a', size: 1, @lock: 'client', @timeout: '2s' }
+  b: core.thing { name: 'b', size: 1, @lock: 'client', @timeout: '2s' }
+  c: core.thing { name: 'c', size: resource.a.size + resource.b.size }
+}

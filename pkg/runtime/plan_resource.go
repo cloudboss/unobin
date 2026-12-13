@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"sync"
 
 	"github.com/cloudboss/unobin/pkg/diagnostic"
 	"github.com/cloudboss/unobin/pkg/sdk/state"
@@ -262,23 +261,24 @@ func (e *Executor) runPendingReads(ctx context.Context, rs *runState) error {
 	if len(rs.pendingReads) == 0 {
 		return nil
 	}
-	sem := make(chan struct{}, e.effectiveParallelism())
-	var wg sync.WaitGroup
-	for _, pr := range rs.pendingReads {
-		select {
-		case sem <- struct{}{}:
-		case <-ctx.Done():
-			pr.err = ctx.Err()
-			continue
-		}
-		wg.Go(func() {
-			defer func() { <-sem }()
-			pr.observed, pr.err = guard("reading this resource", true, func() (map[string]any, error) {
-				return e.readResourceTarget(ctx, rs, pr)
-			})
-		})
+	jobs := make([]boundedReadJob[*pendingRead], len(rs.pendingReads))
+	for i, pr := range rs.pendingReads {
+		lock, timeout := e.nodeLimits(pr.step.Address)
+		jobs[i] = boundedReadJob[*pendingRead]{item: pr, lock: lock, timeout: timeout}
 	}
-	wg.Wait()
+	runBoundedReads(
+		ctx,
+		e.effectiveParallelism(),
+		jobs,
+		func(callCtx context.Context, _ int, pr *pendingRead) {
+			pr.observed, pr.err = guard("reading this resource", true, func() (map[string]any, error) {
+				return e.readResourceTarget(callCtx, rs, pr)
+			})
+		},
+		func(_ int, pr *pendingRead, err error) {
+			pr.err = err
+		},
+	)
 	return nil
 }
 

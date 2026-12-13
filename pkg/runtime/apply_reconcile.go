@@ -5,7 +5,6 @@ import (
 	"context"
 	"maps"
 	"slices"
-	"sync"
 
 	"github.com/cloudboss/unobin/pkg/sdk/state"
 )
@@ -50,27 +49,28 @@ func (e *Executor) reconcileChangedOutputs(ctx context.Context, rs *runState, pf
 		err  error
 	}
 	results := make([]reread, len(entries))
-	sem := make(chan struct{}, e.effectiveParallelism())
-	var wg sync.WaitGroup
+	jobs := make([]boundedReadJob[*state.Entry], len(entries))
 	for i, ent := range entries {
-		select {
-		case sem <- struct{}{}:
-		case <-ctx.Done():
-			results[i] = reread{err: ctx.Err()}
-			continue
-		}
-		wg.Go(func() {
-			defer func() { <-sem }()
+		lock, timeout := e.nodeLimits(ent.Address)
+		jobs[i] = boundedReadJob[*state.Entry]{item: ent, lock: lock, timeout: timeout}
+	}
+	runBoundedReads(
+		ctx,
+		e.effectiveParallelism(),
+		jobs,
+		func(callCtx context.Context, i int, ent *state.Entry) {
 			var gone bool
 			updated, err := guard("reconciling this resource", true, func() (*state.Entry, error) {
-				u, g, rerr := e.refreshLeaf(ctx, rs, ent)
+				u, g, rerr := e.refreshLeaf(callCtx, rs, ent)
 				gone = g
 				return u, rerr
 			})
 			results[i] = reread{ent: updated, gone: gone, err: err}
-		})
-	}
-	wg.Wait()
+		},
+		func(i int, _ *state.Entry, err error) {
+			results[i] = reread{err: err}
+		},
+	)
 	changed := map[string]bool{}
 	outputsChanged := false
 	for _, r := range results {

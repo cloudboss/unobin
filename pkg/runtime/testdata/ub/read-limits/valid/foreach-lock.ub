@@ -1,0 +1,13 @@
+resources: {
+  items: core.thing {
+    @for-each: { one: 1, two: 2 }
+    @lock: 'shared'
+    @timeout: '2s'
+    name: @each.key
+    size: @each.value
+  }
+  after: core.thing {
+    name: 'after'
+    size: resource.items['one'].size + resource.items['two'].size
+  }
+}
