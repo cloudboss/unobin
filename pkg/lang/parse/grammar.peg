@@ -526,7 +526,6 @@ func parseInterpolatedSlot(
 	s := source.body
 	depth := 0
 	inStr := false
-	colon := -1
 	for j := start + 2; j < len(s); {
 		c := s[j]
 		if c == '\n' || c == '\r' {
@@ -551,6 +550,22 @@ func parseInterpolatedSlot(
 		case '#':
 			return 0, InterpolatedPart{}, fmt.Errorf("unterminated interpolation slot")
 		case '\'':
+			if j+2 < len(s) && s[j+1] == '\'' && s[j+2] == '\'' {
+				end := strings.Index(s[j+3:], "'''")
+				if end < 0 {
+					return 0, InterpolatedPart{}, fmt.Errorf("unterminated interpolation slot")
+				}
+				if strings.ContainsAny(s[j+3:j+3+end], "\n\r") {
+					return 0, InterpolatedPart{}, fmt.Errorf(
+						"interpolation slot must be on one line",
+					)
+				}
+				j += 3 + end + 3
+				for j < len(s) && s[j] == '\'' {
+					j++
+				}
+				continue
+			}
 			inStr = true
 		case '(', '[', '{':
 			depth++
@@ -559,16 +574,78 @@ func parseInterpolatedSlot(
 				depth--
 			}
 		case ':':
-			if depth == 0 && colon < 0 {
-				colon = j
+			if depth == 0 {
+				return parseInterpolatedDirective(source, start, j)
 			}
 		case '}':
 			if depth > 0 {
 				depth--
 			} else if j+1 < len(s) && s[j+1] == '}' {
-				part, err := finishInterpolatedSlot(source, start, start+2, colon, j)
+				part, err := finishInterpolatedSlot(source, start, start+2, -1, j)
 				return j + 2, part, err
 			}
+		}
+		j++
+	}
+	return 0, InterpolatedPart{}, fmt.Errorf("unterminated interpolation slot")
+}
+
+// parseInterpolatedDirective scans the directive portion of a slot starting
+// after the top-level ':' at colon, matching InterpolatedVerb and
+// InterpolatedBadVerb in the single-quoted grammar.
+func parseInterpolatedDirective(
+	source interpolatedTripleSource,
+	slotStart, colon int,
+) (int, InterpolatedPart, error) {
+	s := source.body
+	k := colon + 1
+	for k < len(s) && (s[k] == ' ' || s[k] == '\t') {
+		k++
+	}
+	if k < len(s) && s[k] == '%' {
+		for j := k + 1; j < len(s); j++ {
+			switch s[j] {
+			case '\n', '\r':
+				return 0, InterpolatedPart{}, fmt.Errorf("interpolation slot must be on one line")
+			case '\'':
+				return 0, InterpolatedPart{}, fmt.Errorf(
+					"interpolation directive must be a printf verb like %%03d",
+				)
+			case '}':
+				if j+1 < len(s) && s[j+1] == '}' {
+					part, err := finishInterpolatedSlot(source, slotStart, slotStart+2, colon, j)
+					return j + 2, part, err
+				}
+			}
+		}
+		return 0, InterpolatedPart{}, fmt.Errorf("unterminated interpolation slot")
+	}
+
+	inStr := false
+	for j := k; j < len(s); {
+		c := s[j]
+		if c == '\n' || c == '\r' {
+			return 0, InterpolatedPart{}, fmt.Errorf("interpolation slot must be on one line")
+		}
+		if inStr {
+			if c == '\\' && j+1 < len(s) && s[j+1] != '\n' && s[j+1] != '\r' {
+				j += 2
+				continue
+			}
+			if c == '\'' {
+				inStr = false
+			}
+			j++
+			continue
+		}
+		if c == '\'' {
+			inStr = true
+			j++
+			continue
+		}
+		if c == '}' && j+1 < len(s) && s[j+1] == '}' {
+			part, err := finishInterpolatedSlot(source, slotStart, slotStart+2, colon, j)
+			return j + 2, part, err
 		}
 		j++
 	}
@@ -1243,7 +1320,7 @@ InterpolatedSingleQuote <- "$'" !"''" parts:InterpolatedSinglePart* "'" {
 InterpolatedSinglePart <- InterpolatedSlot / InterpolatedSingleLiteral
 
 InterpolatedSlot <- EmptySlot / "{{" _ e:Value v:( InterpolatedVerb / InterpolatedBadVerb )? _ "}}" {
-	if bytes.ContainsRune(c.text, '\n') {
+	if bytes.ContainsAny(c.text, "\n\r") {
 		return InterpolatedPart{S: c.span()}, fmt.Errorf("interpolation slot must be on one line")
 	}
 	part := InterpolatedPart{S: c.span(), Expr: e.(Expr)}
@@ -1254,7 +1331,7 @@ InterpolatedSlot <- EmptySlot / "{{" _ e:Value v:( InterpolatedVerb / Interpolat
 }
 
 EmptySlot <- "{{" _ "}}" {
-	if bytes.ContainsRune(c.text, '\n') {
+	if bytes.ContainsAny(c.text, "\n\r") {
 		return InterpolatedPart{S: c.span()}, fmt.Errorf("interpolation slot must be on one line")
 	}
 	return InterpolatedPart{S: c.span()}, fmt.Errorf("empty interpolation slot")
@@ -1264,11 +1341,11 @@ InterpolatedVerb <- _ ":" _ v:VerbBody {
 	return v, nil
 }
 
-InterpolatedBadVerb <- _ ":" ( "'" ( "\\" . / !"'" !"\n" . )* "'" / !"}}" !"\n" . )* {
+InterpolatedBadVerb <- _ ":" ( "'" ( "\\" . / !"'" !"\n" !"\r" . )* "'" / !"}}" !"\n" !"\r" . )* {
 	return "", fmt.Errorf("interpolation directive must be a printf verb like %%03d")
 }
 
-VerbBody <- "%" ( !"}}" !"\n" !"'" . )* {
+VerbBody <- "%" ( !"}}" !"\n" !"\r" !"'" . )* {
 	return strings.TrimRight(string(c.text), " \t"), nil
 }
 
