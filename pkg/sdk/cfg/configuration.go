@@ -18,10 +18,10 @@ type Registration interface {
 
 // ConfigurationType registers a library's configuration. New returns
 // a pointer to a fresh configuration struct. The decoder populates
-// its fields from stack inputs. The struct's fields must be wrapper
-// types from this package or nested structs whose fields are wrapper
-// types; the schema walker rejects any other field type at library
-// load. Description appears in the schema commands.
+// its fields from stack inputs. The struct may use ordinary Go field
+// types (scalars, slices, maps, pointers, and nested structs) or
+// wrapper types from this package. Description appears in the schema
+// commands.
 type ConfigurationType[C any] struct {
 	Description string
 	New         func() C

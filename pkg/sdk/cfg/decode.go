@@ -14,16 +14,17 @@ import (
 )
 
 // Decode populates a fresh instance returned by ct.New() with values
-// from raw. Field names match in kebab form (AssumeRole reads from
-// "assume-role"). A non-pointer wrapper field is required; a pointer
-// to a wrapper is optional and falls back to the wrapper's Default
-// when the key is absent. An unknown key in raw is an error.
+// from raw. Field names use the ub tag name or kebab form (AssumeRole
+// reads from "assume-role"). An unknown key in raw is an error.
 //
-// Atomic wrappers (String, Integer, Number, Boolean), List, Map,
-// Object, and nested struct recursion are supported. A struct
-// composes another configuration through a named field only; an
-// anonymous field is an error, so a field is never silently keyed by
-// its type name.
+// Plain Go structs support standard scalar, slice, map, pointer, and
+// nested struct fields using the same decoding rules as resource
+// inputs. Structs that use wrapper types from this package also
+// support atomic wrappers (String, Integer, Number, Boolean), List,
+// Map, Object, and nested structs: a non-pointer wrapper field is
+// required, a pointer to a wrapper is optional and falls back to the
+// wrapper's Default when the key is absent, and an anonymous field is
+// an error so a field is never silently keyed by its type name.
 func Decode(ct Registration, raw map[string]any) (any, error) {
 	if ct == nil {
 		return nil, errors.New("Decode: configuration registration is nil")
