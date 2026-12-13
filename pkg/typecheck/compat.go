@@ -40,7 +40,7 @@ func Assignable(dst, src Type) bool {
 	}
 
 	if dst.Kind == Optional {
-		if src.Kind == Null {
+		if src.Unwrap().Kind == Null {
 			return true
 		}
 		inner := dst.Elem
