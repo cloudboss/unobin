@@ -3,7 +3,6 @@ package runtime
 import (
 	"context"
 	"errors"
-	"fmt"
 	"maps"
 	"slices"
 	"sync"
@@ -65,6 +64,9 @@ func (e *Executor) Refresh(ctx context.Context) (result *RefreshResult, err erro
 			continue
 		}
 		leaves = append(leaves, ent)
+	}
+	if err := e.verifyPriorResourceBindings(rs, leaves, ""); err != nil {
+		return nil, err
 	}
 	priorRS, err := e.preparePriorConfigurations(ctx, rs, rs.prior, e.Inputs, true, leaves)
 	if err != nil {
@@ -133,17 +135,9 @@ func (e *Executor) refreshLeaf(
 	rs *runState,
 	ent *state.Entry,
 ) (*state.Entry, bool, error) {
-	alias, typeName, ok := entryBindingParts(ent)
-	if !ok {
-		return nil, false, fmt.Errorf("missing binding for resource %q", ent.Address)
-	}
-	lib, ok := e.librariesForAddress(rs, ent.Address)[alias]
-	if !ok {
-		return nil, false, fmt.Errorf("library %q is not imported", alias)
-	}
-	rt, ok := lib.Resources[typeName]
-	if !ok {
-		return nil, false, fmt.Errorf("library %s has no resource %q", alias, typeName)
+	rt, alias, err := e.resourceRegistrationForBinding(rs, ent.Address, bindingFromEntry(ent))
+	if err != nil {
+		return nil, false, err
 	}
 	migrated, err := migrateEntry(rt, alias, ent.SchemaVersion,
 		MigrationState{Inputs: ent.Inputs, Outputs: ent.Outputs})

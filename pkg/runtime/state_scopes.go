@@ -62,21 +62,24 @@ func seedScopeEntries(scope *EvalContext, entries []*state.Entry) error {
 func (e *Executor) scopeBoundary(
 	rs *runState, address string, parent *EvalContext,
 ) (*Node, error) {
-	if boundary := e.DAG.Nodes[declarationAddress(address)]; boundary != nil {
-		return boundary, nil
-	}
 	if rs.scopeSnapshot == nil {
+		if e.DAG != nil {
+			if boundary := e.DAG.Nodes[declarationAddress(address)]; boundary != nil {
+				return boundary, nil
+			}
+		}
 		return nil, fmt.Errorf("composite %s: boundary node not in DAG", address)
 	}
-	var category Category
-	var binding *state.Binding
-	if sc := rs.scopeSnapshot.snapshot.FindScope(address); sc != nil {
-		category = Category(sc.Category)
-		binding = sc.Binding
-	} else if entry := rs.scopeSnapshot.find(address); entry != nil && entry.Composite {
-		category = Category(entry.Category)
-		binding = entry.Binding
-	} else {
+	category, binding, found := rs.savedCompositeBinding(address)
+	if e.DAG != nil {
+		if boundary := e.DAG.Nodes[declarationAddress(address)]; boundary != nil {
+			if !found || (boundary.IsComposite() && boundary.Category() == category &&
+				sameCompositeImplementation(binding, bindingForNode(boundary))) {
+				return boundary, nil
+			}
+		}
+	}
+	if !found {
 		return nil, fmt.Errorf("composite %s: boundary entry not in state", address)
 	}
 	alias, export, ok := bindingParts(binding)
@@ -86,6 +89,12 @@ func (e *Executor) scopeBoundary(
 	library := parent.Libraries[alias]
 	if library == nil {
 		return nil, fmt.Errorf("composite %s: library %q is not imported", address, alias)
+	}
+	if library.LibraryPath != binding.LibraryPath {
+		return nil, fmt.Errorf(
+			"composite %s: library %q resolves to %q, expected %q",
+			address, alias, library.LibraryPath, binding.LibraryPath,
+		)
 	}
 	composite := library.Composite(category, export)
 	if composite == nil || composite.SyntaxBody == nil {

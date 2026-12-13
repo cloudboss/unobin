@@ -186,7 +186,11 @@ func (e *Executor) priorTargetConfiguration(
 	if declared || rs.operation.hasPriorConfigurationBinding(configAddr) {
 		return nil, nil, fmt.Errorf("library config %s could not be evaluated", configAddr)
 	}
-	return emptyDecodedConfig(e.librariesForAddress(rs, addr)[alias]), nil, nil
+	libs, err := e.priorLibrariesForAddress(rs, addr)
+	if err != nil {
+		return nil, nil, err
+	}
+	return emptyDecodedConfig(libs[alias]), nil, nil
 }
 
 func (e *Executor) configForStateAddress(rs *runState, addr, alias string) (any, error) {
@@ -201,7 +205,11 @@ func (e *Executor) configForStateAddress(rs *runState, addr, alias string) (any,
 	if declared {
 		return nil, fmt.Errorf("library config %s could not be evaluated", configAddr)
 	}
-	return emptyDecodedConfig(e.librariesForAddress(rs, addr)[alias]), nil
+	libs, err := e.priorLibrariesForAddress(rs, addr)
+	if err != nil {
+		return nil, err
+	}
+	return emptyDecodedConfig(libs[alias]), nil
 }
 
 // ExecResult is what the Executor produces: the outputs map, the
@@ -337,6 +345,7 @@ func (e *Executor) initRun(
 			return nil, diagnostic.Context("snapshot "+revision, err)
 		}
 		rs.prior = prior
+		rs.priorEntries = indexSnapshotEntries(prior)
 	}
 	rs.priorRevision = revision
 	rs.operation = newOperationContext(ctx)
@@ -368,6 +377,40 @@ func (e *Executor) librariesFor(n *Node) map[string]*Library {
 	return librariesForNode(e.DAG, e.Libraries, n)
 }
 
+func sameCompositeImplementation(a, b *state.Binding) bool {
+	return sameBinding(a, b) || sameResourceImplementationKind(a, b)
+}
+
+func (rs *runState) savedCompositeBinding(addr string) (Category, *state.Binding, bool) {
+	if rs == nil {
+		return "", nil, false
+	}
+	if rs.scopeSnapshot != nil {
+		if sc := rs.scopeSnapshot.snapshot.FindScope(addr); sc != nil {
+			return Category(sc.Category), sc.Binding, true
+		}
+		if entry := rs.scopeSnapshot.find(addr); entry != nil && entry.Composite {
+			return Category(entry.Category), entry.Binding, true
+		}
+		return "", nil, false
+	}
+	if rs.prior != nil {
+		if sc := rs.prior.FindScope(addr); sc != nil {
+			return Category(sc.Category), sc.Binding, true
+		}
+		var entry *state.Entry
+		if rs.priorEntries != nil && rs.priorEntries.snapshot == rs.prior {
+			entry = rs.priorEntries.find(addr)
+		} else {
+			entry = rs.prior.Find(addr)
+		}
+		if entry != nil && entry.Composite {
+			return Category(entry.Category), entry.Binding, true
+		}
+	}
+	return "", nil, false
+}
+
 // librariesForAddress uses the current enclosing body or its reconstructed
 // prior-state imports. Only root addresses use the executor's root imports.
 func (e *Executor) librariesForAddress(rs *runState, addr string) map[string]*Library {
@@ -377,10 +420,72 @@ func (e *Executor) librariesForAddress(rs *runState, addr string) map[string]*Li
 	}
 	if e.DAG != nil {
 		if boundary := e.DAG.Nodes[declarationAddress(parent)]; boundary != nil {
-			return boundary.Libraries
+			savedCategory, savedBinding, found := rs.savedCompositeBinding(parent)
+			if !found || (boundary.IsComposite() && boundary.Category() == savedCategory &&
+				sameCompositeImplementation(savedBinding, bindingForNode(boundary))) {
+				return boundary.Libraries
+			}
 		}
 	}
+	if rs == nil || rs.operation == nil {
+		return nil
+	}
 	return rs.operation.priorScopeLibraryMap(parent)
+}
+
+func (e *Executor) priorLibrariesForAddress(
+	rs *runState, addr string,
+) (map[string]*Library, error) {
+	parent := DirectParent(addr)
+	if parent == "" {
+		return e.Libraries, nil
+	}
+	if rs != nil && rs.operation != nil {
+		if libs := rs.operation.priorScopeLibraryMap(parent); libs != nil {
+			return libs, nil
+		}
+	}
+	if savedCategory, savedBinding, found := rs.savedCompositeBinding(parent); found {
+		parentLibs, err := e.priorLibrariesForAddress(rs, parent)
+		if err != nil {
+			return nil, err
+		}
+		if e.DAG != nil {
+			if boundary := e.DAG.Nodes[declarationAddress(parent)]; boundary != nil &&
+				boundary.IsComposite() && boundary.Category() == savedCategory &&
+				sameCompositeImplementation(savedBinding, bindingForNode(boundary)) {
+				return boundary.Libraries, nil
+			}
+		}
+		alias, export, ok := bindingParts(savedBinding)
+		if !ok {
+			return nil, fmt.Errorf("composite %s: missing binding", parent)
+		}
+		lib := parentLibs[alias]
+		if lib == nil {
+			return nil, fmt.Errorf("composite %s: library %q is not imported", parent, alias)
+		}
+		if lib.LibraryPath != savedBinding.LibraryPath {
+			return nil, fmt.Errorf(
+				"composite %s: library %q resolves to %q, expected %q",
+				parent, alias, lib.LibraryPath, savedBinding.LibraryPath,
+			)
+		}
+		composite := lib.Composite(savedCategory, export)
+		if composite == nil || composite.SyntaxBody == nil {
+			return nil, fmt.Errorf(
+				"composite %s: library %s has no %s %q",
+				parent, alias, savedCategory, export,
+			)
+		}
+		return composite.Libraries, nil
+	}
+	if e.DAG != nil {
+		if boundary := e.DAG.Nodes[declarationAddress(parent)]; boundary != nil {
+			return boundary.Libraries, nil
+		}
+	}
+	return nil, nil
 }
 
 // enclosingScope returns the scope enclosing a step or call-site
@@ -1156,6 +1261,45 @@ func stepBindingParts(step *PlanStep) (alias, typeName string, ok bool) {
 	return alias, typeName, ok
 }
 
+func stepBinding(step *PlanStep) *state.Binding {
+	if step == nil {
+		return nil
+	}
+	if _, _, ok := bindingParts(step.Binding); ok {
+		return step.Binding
+	}
+	if _, alias, typeName, _, ok := parseAddress(step.Address); ok {
+		return &state.Binding{Alias: alias, Export: typeName}
+	}
+	return nil
+}
+
+func (e *Executor) libraryForBinding(
+	rs *runState,
+	addr string,
+	sel *state.Binding,
+) (*Library, string, error) {
+	alias, _, ok := bindingParts(sel)
+	if !ok {
+		return nil, "", fmt.Errorf("missing binding for %q", addr)
+	}
+	libs, err := e.priorLibrariesForAddress(rs, addr)
+	if err != nil {
+		return nil, "", err
+	}
+	lib, ok := libs[alias]
+	if !ok || lib == nil {
+		return nil, "", fmt.Errorf("library %q is not imported", alias)
+	}
+	if lib.LibraryPath != sel.LibraryPath {
+		return nil, "", fmt.Errorf(
+			"library %q resolves to %q, expected %q",
+			alias, lib.LibraryPath, sel.LibraryPath,
+		)
+	}
+	return lib, alias, nil
+}
+
 func (e *Executor) resourceRegistrationForBinding(
 	rs *runState,
 	addr string,
@@ -1165,15 +1309,31 @@ func (e *Executor) resourceRegistrationForBinding(
 	if !ok {
 		return nil, "", fmt.Errorf("missing binding for %q", addr)
 	}
-	lib, ok := e.librariesForAddress(rs, addr)[alias]
-	if !ok {
-		return nil, "", fmt.Errorf("library %q is not imported", alias)
+	lib, _, err := e.libraryForBinding(rs, addr, sel)
+	if err != nil {
+		return nil, "", err
 	}
 	rt, ok := lib.Resources[typeName]
 	if !ok {
 		return nil, "", fmt.Errorf("library %s has no resource %q", alias, typeName)
 	}
 	return rt, alias, nil
+}
+
+func (e *Executor) verifyPriorResourceBindings(
+	rs *runState, entries []*state.Entry, suffix string,
+) error {
+	for _, ent := range entries {
+		if ent == nil || ent.Composite || ent.Category != string(NodeResource) {
+			continue
+		}
+		if _, _, err := e.resourceRegistrationForBinding(
+			rs, ent.Address, bindingFromEntry(ent),
+		); err != nil {
+			return diagnostic.Context(ent.Address+suffix, err)
+		}
+	}
+	return nil
 }
 
 // evalBody evaluates an object literal body to a map[string]any of input

@@ -3,7 +3,6 @@ package runtime
 import (
 	"context"
 	"errors"
-	"fmt"
 	"sync"
 
 	"github.com/cloudboss/unobin/pkg/diagnostic"
@@ -32,17 +31,9 @@ func (e *Executor) migrateDestroySteps(rs *runState, steps []*PlanStep) error {
 		if prior == nil {
 			continue
 		}
-		alias, typeName, ok := stepBindingParts(step)
-		if !ok {
-			continue
-		}
-		lib, ok := e.librariesForAddress(rs, step.Address)[alias]
-		if !ok {
-			continue
-		}
-		rt, ok := lib.Resources[typeName]
-		if !ok {
-			continue
+		rt, alias, err := e.resourceRegistrationForBinding(rs, step.Address, stepBinding(step))
+		if err != nil {
+			return diagnostic.Context(step.Address+": read", err)
 		}
 		migrated, err := migrateEntry(rt, alias, prior.SchemaVersion, MigrationState{
 			Inputs:  step.PriorInputs,
@@ -107,17 +98,9 @@ func (e *Executor) readDestroySteps(
 func (e *Executor) readDestroyTarget(
 	ctx context.Context, rs *runState, step *PlanStep,
 ) (bool, error) {
-	alias, typeName, ok := stepBindingParts(step)
-	if !ok {
-		return false, fmt.Errorf("missing binding for %q", step.Address)
-	}
-	lib, ok := e.librariesForAddress(rs, step.Address)[alias]
-	if !ok {
-		return false, fmt.Errorf("library %q is not imported", alias)
-	}
-	rt, ok := lib.Resources[typeName]
-	if !ok {
-		return false, fmt.Errorf("library %s has no resource %q", alias, typeName)
+	rt, alias, err := e.resourceRegistrationForBinding(rs, step.Address, stepBinding(step))
+	if err != nil {
+		return false, err
 	}
 	cfg, configuration, err := e.priorTargetConfiguration(rs, step.Address, alias)
 	if err != nil {

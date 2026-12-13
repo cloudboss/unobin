@@ -56,6 +56,7 @@ func (e *Executor) applySourceEntryMoves(rs *runState) ([]PlannedEntryMove, erro
 	}
 	if next != nil {
 		rs.prior = next
+		rs.priorEntries = indexSnapshotEntries(next)
 	}
 	planned := make([]PlannedEntryMove, 0, len(results))
 	for _, result := range results {
@@ -270,6 +271,7 @@ func (e *Executor) applyPlannedEntryMoves(rs *runState, moves []PlannedEntryMove
 	if next != nil {
 		rs.next = next
 		rs.prior = cloneSnapshot(next)
+		rs.priorEntries = indexSnapshotEntries(rs.prior)
 	}
 	return nil
 }

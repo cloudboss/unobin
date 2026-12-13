@@ -335,8 +335,12 @@ func (e *Executor) Plan(ctx context.Context) (*Plan, error) {
 	}
 	plan.StateMoves = moves
 	if e.Destroy {
+		destroyTargets := collectPriorLeafResources(rs.prior)
+		if err := e.verifyPriorResourceBindings(rs, destroyTargets, ": read"); err != nil {
+			return nil, err
+		}
 		if _, err := e.preparePriorConfigurations(
-			ctx, rs, rs.prior, e.Inputs, true, collectPriorLeafResources(rs.prior),
+			ctx, rs, rs.prior, e.Inputs, true, destroyTargets,
 		); err != nil {
 			return nil, err
 		}
@@ -450,6 +454,9 @@ func (e *Executor) Plan(ctx context.Context) (*Plan, error) {
 	}
 	if !e.Destroy {
 		if destroyTargets := collectDestroyStepResources(rs.prior, plan.Steps); len(destroyTargets) > 0 {
+			if err := e.verifyPriorResourceBindings(rs, destroyTargets, ": read"); err != nil {
+				return nil, err
+			}
 			if _, err := e.preparePriorConfigurations(
 				ctx, rs, rs.prior, e.Inputs, true, destroyTargets,
 			); err != nil {

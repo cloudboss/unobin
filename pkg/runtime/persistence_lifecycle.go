@@ -262,7 +262,14 @@ func (e *Executor) scrubRefreshConfiguration(
 		}
 	}
 	if rs.prior != nil && rs.prior.ImportedFormatVersion == state.LegacyFormatVersion {
-		lib := e.librariesForAddress(rs, ent.Address)[alias]
+		libs, err := e.priorLibrariesForAddress(rs, ent.Address)
+		if err != nil {
+			return err
+		}
+		lib := libs[alias]
+		if lib != nil && ent.Binding != nil && lib.LibraryPath != ent.Binding.LibraryPath {
+			lib = nil
+		}
 		allowed, err := libraryNonpersistentPaths(lib)
 		if err != nil {
 			return err

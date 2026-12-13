@@ -1,0 +1,9 @@
+data-sources: {
+  cfg: auth.cfg {}
+}
+library-configs: {
+  core: { endpoint: data-source.cfg.endpoint }
+}
+resources: {
+  one: core.thing { name: 'a' }
+}

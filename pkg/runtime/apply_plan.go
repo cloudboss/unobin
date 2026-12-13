@@ -99,6 +99,9 @@ func (e *Executor) ApplyPlan(ctx context.Context, pf *PlanFile) (result *ExecRes
 			return nil, NewApplyFailure(ApplyFailureSetup, err)
 		}
 	}
+	if err := e.verifyPriorPlanStepBindings(rs, pf.Steps); err != nil {
+		return nil, NewApplyFailure(ApplyFailureSetup, err)
+	}
 	requiredPrior := collectRequiredPriorResources(rs.prior, pf.Steps)
 	if _, err := e.preparePriorConfigurations(
 		ctx, rs, rs.prior, rs.eval.Inputs, len(requiredPrior) > 0, requiredPrior,
@@ -758,13 +761,44 @@ func instanceScope(
 	return childScopeWithEach(parent, instKey, value), nil
 }
 
+func (e *Executor) verifyPriorPlanStepBindings(rs *runState, steps []PlanStep) error {
+	for i := range steps {
+		step := &steps[i]
+		if step.Composite || step.Kind != NodeResource {
+			continue
+		}
+		switch step.Decision {
+		case DecisionDestroy:
+			if _, _, err := e.resourceRegistrationForBinding(
+				rs, step.Address, stepBinding(step),
+			); err != nil {
+				return diagnostic.Context(step.Address, err)
+			}
+		case DecisionReplace:
+			if step.PriorBinding != nil && !sameBinding(step.PriorBinding, step.Binding) &&
+				!sameResourceImplementationKind(step.PriorBinding, step.Binding) {
+				if _, _, err := e.resourceRegistrationForBinding(
+					rs, step.Address, step.PriorBinding,
+				); err != nil {
+					return diagnostic.Context(step.Address, err)
+				}
+			}
+		}
+	}
+	return nil
+}
+
 // applyDestroy deletes a resource and removes it from state. The binding
 // identifies the library, so this works whether the resource was
 // orphaned (removed from source) or is part of a full teardown.
 func (e *Executor) applyDestroy(ctx context.Context, rs *runState, step *PlanStep) error {
-	alias, typeName, ok := stepBindingParts(step)
-	if !ok {
+	binding := stepBinding(step)
+	if binding == nil {
 		return fmt.Errorf("destroy: missing binding for %q", step.Address)
+	}
+	rt, alias, err := e.resourceRegistrationForBinding(rs, step.Address, binding)
+	if err != nil {
+		return err
 	}
 	cfg, projection, err := e.priorTargetConfiguration(rs, step.Address, alias)
 	if err != nil {
@@ -776,14 +810,6 @@ func (e *Executor) applyDestroy(ctx context.Context, rs *runState, step *PlanSte
 	}
 	if step.AlreadyGone {
 		return e.removeRecord(rs, step)
-	}
-	lib, ok := e.librariesForAddress(rs, step.Address)[alias]
-	if !ok {
-		return fmt.Errorf("library %q is not imported", alias)
-	}
-	rt, ok := lib.Resources[typeName]
-	if !ok {
-		return fmt.Errorf("library %s has no resource %q", alias, typeName)
 	}
 	receiver, err := newReceiverGuarded(rt)
 	if err != nil {
