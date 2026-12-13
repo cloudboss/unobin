@@ -1,6 +1,10 @@
 package runtime
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/cloudboss/unobin/pkg/lang"
+)
 
 func librariesForNode(dag *DAG, root map[string]*Library, n *Node) map[string]*Library {
 	if n == nil || n.Composite == "" {
@@ -29,11 +33,13 @@ func (e *Executor) newValueScope(
 ) (*EvalContext, error) {
 	setID := e.RootAssetSetID
 	libraries := e.Libraries
-	locals := e.rootLocalExprs()
+	var locals map[string]lang.Expr
 	if boundary != nil {
 		setID = boundary.AssetSetID
 		libraries = boundary.Libraries
 		locals = compositeLocalExprs(boundary)
+	} else {
+		locals = e.rootLocalExprs()
 	}
 	assets, err := e.assetSet(setID)
 	if err != nil {

@@ -237,7 +237,7 @@ func (e *Executor) ensureCapturedScope(
 	if category == "" || binding == nil {
 		return nil
 	}
-	rs.next.Scopes = append(rs.next.Scopes, &state.Scope{
+	rs.next.UpsertScope(&state.Scope{
 		Address:   addr,
 		Parent:    DirectParent(addr),
 		Category:  category,

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/cloudboss/unobin/pkg/lang"
 	"github.com/cloudboss/unobin/pkg/lang/syntax"
@@ -12,10 +13,12 @@ import (
 // DAG describes dependencies between unexpanded declarations. Its node and
 // edge addresses retain composite call prefixes and omit iteration keys.
 type DAG struct {
-	Nodes      map[string]*Node
-	Edges      map[string][]string
-	repeated   map[string][]*Node
-	rootLocals map[string]lang.Expr
+	Nodes                map[string]*Node
+	Edges                map[string][]string
+	repeated             map[string][]*Node
+	rootLocals           map[string]lang.Expr
+	nonpersistentOnce    sync.Once
+	nonpersistentLookups map[string]bool
 }
 
 // BuildSyntaxDAG builds the dependency graph from a typed factory or

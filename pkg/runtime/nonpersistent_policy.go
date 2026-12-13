@@ -37,17 +37,20 @@ func nonpersistentLookupSet(dag *DAG) map[string]bool {
 	if dag == nil {
 		return nil
 	}
-	var set map[string]bool
-	for addr, node := range dag.Nodes {
-		if !isNonpersistentDataNode(dag, node) {
-			continue
+	dag.nonpersistentOnce.Do(func() {
+		var set map[string]bool
+		for addr, node := range dag.Nodes {
+			if !isNonpersistentDataNode(dag, node) {
+				continue
+			}
+			if set == nil {
+				set = map[string]bool{}
+			}
+			set[addr] = true
 		}
-		if set == nil {
-			set = map[string]bool{}
-		}
-		set[addr] = true
-	}
-	return set
+		dag.nonpersistentLookups = set
+	})
+	return dag.nonpersistentLookups
 }
 
 func bindingLabel(n *Node) string {

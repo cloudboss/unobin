@@ -165,39 +165,51 @@ func (s *Snapshot) Find(address string) *Entry {
 	return nil
 }
 
+func scopeAddress(sc *Scope) string {
+	if sc == nil {
+		return ""
+	}
+	return sc.Address
+}
+
+func compareScopes(a, b *Scope) int {
+	return cmp.Compare(scopeAddress(a), scopeAddress(b))
+}
+
+func compareScopeAddress(sc *Scope, address string) int {
+	return cmp.Compare(scopeAddress(sc), address)
+}
+
 // FindScope returns the scope at address, or nil.
 func (s *Snapshot) FindScope(address string) *Scope {
-	for _, sc := range s.Scopes {
-		if sc != nil && sc.Address == address {
+	if s == nil || len(s.Scopes) == 0 {
+		return nil
+	}
+	if idx, found := slices.BinarySearchFunc(s.Scopes, address, compareScopeAddress); found {
+		if sc := s.Scopes[idx]; sc != nil && sc.Address == address {
 			return sc
 		}
 	}
 	return nil
 }
 
-// UpsertScope replaces an existing scope with the same address or appends a
+// UpsertScope replaces an existing scope with the same address or inserts a
 // new scope, keeping scopes sorted by address.
 func (s *Snapshot) UpsertScope(scope *Scope) {
 	if scope == nil {
 		return
 	}
-	for i, existing := range s.Scopes {
-		if existing != nil && existing.Address == scope.Address {
-			s.Scopes[i] = scope
-			return
-		}
+	n := len(s.Scopes)
+	if n == 0 || scopeAddress(s.Scopes[n-1]) < scope.Address {
+		s.Scopes = append(s.Scopes, scope)
+		return
 	}
-	s.Scopes = append(s.Scopes, scope)
-	slices.SortFunc(s.Scopes, func(a, b *Scope) int {
-		var addrA, addrB string
-		if a != nil {
-			addrA = a.Address
-		}
-		if b != nil {
-			addrB = b.Address
-		}
-		return cmp.Compare(addrA, addrB)
-	})
+	idx, found := slices.BinarySearchFunc(s.Scopes, scope.Address, compareScopeAddress)
+	if found {
+		s.Scopes[idx] = scope
+		return
+	}
+	s.Scopes = slices.Insert(s.Scopes, idx, scope)
 }
 
 // EncodeSnapshot serializes s as pretty-printed format-3 JSON with a trailing
@@ -253,6 +265,9 @@ func decodeSnapshotV3(b []byte) (*Snapshot, error) {
 	jsonvalue.CoerceNumbers(s.Outputs)
 	if err := s.Validate(); err != nil {
 		return nil, err
+	}
+	if !slices.IsSortedFunc(s.Scopes, compareScopes) {
+		slices.SortFunc(s.Scopes, compareScopes)
 	}
 	return &s, nil
 }
