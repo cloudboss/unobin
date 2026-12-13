@@ -36,6 +36,10 @@ func (e *Executor) planOneResource(
 	rs *runState, n *Node, rt ResourceRegistration,
 	scope *EvalContext, addr string,
 ) (*PlanStep, error) {
+	prior, err := priorEntryForPlan(rs, addr, n)
+	if err != nil {
+		return nil, err
+	}
 	bodyVal, err := evaluateBody(n.Body, scope)
 	if err != nil {
 		return nil, err
@@ -49,10 +53,6 @@ func (e *Executor) planOneResource(
 	}
 	if err := e.prepareDesiredInputs(rs, n, display, unresolved); err != nil {
 		return nil, err
-	}
-	var prior *state.Entry
-	if rs.prior != nil {
-		prior = rs.priorEntry(addr)
 	}
 	step := &PlanStep{
 		Address:          addr,

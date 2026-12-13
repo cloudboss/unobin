@@ -69,10 +69,17 @@ type FactoryRef struct {
 }
 
 func (pf *PlanFile) validateResourceSteps(prior *state.Snapshot) error {
-	steps := make(map[string]*PlanStep, len(pf.Steps))
-	destroying := map[string]bool{}
+	steps := make([]*PlanStep, len(pf.Steps))
 	for i := range pf.Steps {
-		step := &pf.Steps[i]
+		steps[i] = &pf.Steps[i]
+	}
+	return validateResourceSteps(steps, prior)
+}
+
+func validateResourceSteps(planSteps []*PlanStep, prior *state.Snapshot) error {
+	steps := make(map[string]*PlanStep, len(planSteps))
+	destroying := map[string]bool{}
+	for _, step := range planSteps {
 		if err := validatePlanStepProjections(step); err != nil {
 			return err
 		}
@@ -119,8 +126,7 @@ func (pf *PlanFile) validateResourceSteps(prior *state.Snapshot) error {
 		}
 	}
 	if len(destroying) != 0 {
-		for i := range pf.Steps {
-			step := &pf.Steps[i]
+		for _, step := range planSteps {
 			if destroying[step.Address] && step.Kind == NodeResource && !step.Composite {
 				return fmt.Errorf("cannot destroy %s without a matching state entry; plan again",
 					step.Address)

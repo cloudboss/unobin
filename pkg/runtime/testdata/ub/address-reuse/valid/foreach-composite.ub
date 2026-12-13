@@ -1,0 +1,6 @@
+resources: {
+  one: nested.pass {
+    @for-each: { a: 1 }
+    size:      @each.value
+  }
+}

@@ -1,0 +1,7 @@
+resources: {
+  one: core.thing {
+    @for-each: { a: 1 }
+    name:      @each.key
+    size:      @each.value
+  }
+}

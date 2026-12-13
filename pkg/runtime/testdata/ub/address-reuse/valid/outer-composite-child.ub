@@ -1,0 +1,9 @@
+imports: {
+  nested: 'example.com/nested'
+}
+resources: {
+  inner: nested.pass { size: 1 }
+}
+outputs: {
+  size: { value: resource.inner.size }
+}

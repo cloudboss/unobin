@@ -1,0 +1,9 @@
+imports: {
+  core: 'example.com/core'
+}
+resources: {
+  inner: core.thing { name: 'inner', size: 1 }
+}
+outputs: {
+  size: { value: resource.inner.size }
+}

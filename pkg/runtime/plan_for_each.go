@@ -106,6 +106,10 @@ func (e *Executor) planForEachComposite(
 	var steps []*PlanStep
 	for _, key := range sortedKeys(instances) {
 		instAddr := instanceAddress(boundary.Address, key)
+		prior, err := priorEntryForPlan(rs, instAddr, boundary)
+		if err != nil {
+			return nil, diagnostic.Context(fmt.Sprintf("@for-each[%q]", key), err)
+		}
 		if _, err := e.ensureCompositeScope(rs, instAddr); err != nil {
 			return nil, diagnostic.Context(fmt.Sprintf("@for-each[%q]", key), err)
 		}
@@ -134,10 +138,8 @@ func (e *Executor) planForEachComposite(
 		}
 		scope, _ := e.ensureCompositeScope(rs, instAddr)
 		var priorOut map[string]any
-		if rs.prior != nil {
-			if prior := rs.priorEntry(instAddr); prior != nil {
-				priorOut = prior.Outputs
-			}
+		if prior != nil {
+			priorOut = prior.Outputs
 		}
 		compStep, err := e.newCompositePlanStep(rs, boundary, instAddr, scope, priorOut)
 		if err != nil {
@@ -209,15 +211,17 @@ func (e *Executor) planInternalUnder(
 	ctx context.Context, rs *runState, n *Node, addr string,
 ) ([]*PlanStep, error) {
 	if n.IsComposite() {
+		prior, err := priorEntryForPlan(rs, addr, n)
+		if err != nil {
+			return nil, err
+		}
 		own, err := e.ensureCompositeScope(rs, addr)
 		if err != nil {
 			return nil, err
 		}
 		var priorOut map[string]any
-		if rs.prior != nil {
-			if prior := rs.priorEntry(addr); prior != nil {
-				priorOut = prior.Outputs
-			}
+		if prior != nil {
+			priorOut = prior.Outputs
 		}
 		compStep, err := e.newCompositePlanStep(rs, n, addr, own, priorOut)
 		if err != nil {

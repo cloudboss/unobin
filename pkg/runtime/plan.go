@@ -470,6 +470,9 @@ func (e *Executor) Plan(ctx context.Context) (*Plan, error) {
 	if err := e.readDestroySteps(ctx, rs, plan.Steps); err != nil {
 		return nil, err
 	}
+	if err := validateResourceSteps(plan.Steps, rs.prior); err != nil {
+		return nil, err
+	}
 	return plan, nil
 }
 
@@ -741,6 +744,34 @@ func (e *Executor) checkCompositeConstraints(rs *runState, step *PlanStep) []err
 	return out
 }
 
+func priorEntryForPlan(rs *runState, addr string, n *Node) (*state.Entry, error) {
+	if rs == nil || rs.prior == nil {
+		return nil, nil
+	}
+	prior := rs.priorEntry(addr)
+	if prior == nil {
+		return nil, nil
+	}
+	if prior.Composite == n.IsComposite() {
+		return prior, nil
+	}
+	if prior.Category == string(NodeResource) || n.Category() == NodeResource {
+		if !prior.Composite {
+			return nil, fmt.Errorf(
+				"%s is a primitive resource in state and cannot be reused by a composite "+
+					"declaration; move it with state-moves or remove it first",
+				addr,
+			)
+		}
+		return nil, fmt.Errorf(
+			"%s is a composite resource in state and cannot be reused by a primitive "+
+				"declaration; move it with state-moves or remove it first",
+			addr,
+		)
+	}
+	return nil, nil
+}
+
 // planComposite plans the composite boundary. The call site args are
 // evaluated against the boundary's enclosing scope (root for top-level
 // boundaries, the outer composite's scope for nested ones) by
@@ -748,13 +779,13 @@ func (e *Executor) checkCompositeConstraints(rs *runState, step *PlanStep) []err
 // The boundary itself does no CRUD: its decision is Eval and its
 // outputs are computed at apply time after the internals run.
 func (e *Executor) planComposite(rs *runState, n *Node) (*PlanStep, error) {
-	scope, err := e.ensureCompositeScope(rs, n.Address)
+	prior, err := priorEntryForPlan(rs, n.Address, n)
 	if err != nil {
 		return nil, err
 	}
-	var prior *state.Entry
-	if rs.prior != nil {
-		prior = rs.priorEntry(n.Address)
+	scope, err := e.ensureCompositeScope(rs, n.Address)
+	if err != nil {
+		return nil, err
 	}
 	var priorOut map[string]any
 	if prior != nil {

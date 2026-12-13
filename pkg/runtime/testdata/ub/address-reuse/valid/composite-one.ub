@@ -1,0 +1,3 @@
+resources: {
+  one: nested.pass { size: 1 }
+}

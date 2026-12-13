@@ -1,0 +1,7 @@
+state-moves: [
+  { from: resource.one, to: resource.kept },
+]
+resources: {
+  kept: nested.pass { size: 1 }
+  one:  core.thing { name: 'one', size: 2 }
+}

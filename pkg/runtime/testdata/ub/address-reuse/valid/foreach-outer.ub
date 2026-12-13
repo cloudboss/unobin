@@ -1,0 +1,5 @@
+resources: {
+  outer: nested.outer {
+    @for-each: { a: 1 }
+  }
+}

@@ -516,6 +516,11 @@ func (e *Executor) ensureCompositeScope(rs *runState, callSite string) (*EvalCon
 	if err != nil {
 		return nil, err
 	}
+	if rs.planning && rs.scopeSnapshot == nil {
+		if _, err := priorEntryForPlan(rs, callSite, boundary); err != nil {
+			return nil, err
+		}
+	}
 	if rs.scopeSnapshot != nil {
 		args, err := e.stateScopeInputs(rs, boundary, callSite, parent)
 		if err != nil {
