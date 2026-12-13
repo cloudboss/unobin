@@ -465,10 +465,10 @@ func (e *Executor) readObserved(
 	if err != nil {
 		return nil, err
 	}
-	result, err := rt.Read(ctx, receiver, cfg, resolvedPrior)
+	outputs, err := callResourceRead(ctx, rt, receiver, cfg, resolvedPrior)
 	if err != nil {
 		blameLibrary(err, alias)
 		return nil, err
 	}
-	return mapify(result)
+	return outputs, nil
 }

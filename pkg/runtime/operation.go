@@ -2,7 +2,6 @@ package runtime
 
 import (
 	"context"
-	"fmt"
 	"sync"
 
 	"github.com/cloudboss/unobin/pkg/diagnostic"
@@ -119,14 +118,10 @@ func (op *operationContext) startDataRead(
 			readCtx, cancel = context.WithTimeout(readCtx, node.Timeout)
 			defer cancel()
 		}
-		result, err := source.Read(readCtx, receiver, config)
+		outputs, err := callDataSourceRead(readCtx, source, receiver, config)
 		if err != nil {
 			blameLibrary(err, node.Alias)
 			return nil, diagnostic.Context("read", err)
-		}
-		outputs, err := mapify(result)
-		if err != nil {
-			return nil, fmt.Errorf("convert outputs: %w", err)
 		}
 		if outputs == nil {
 			outputs = map[string]any{}

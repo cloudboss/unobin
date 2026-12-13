@@ -313,13 +313,9 @@ func (e *Executor) applyAction(ctx context.Context, rs *runState, step *PlanStep
 		if err := e.decodeInputs(receiver, prep.inputs); err != nil {
 			return err
 		}
-		result, err := at.Run(ctx, receiver, e.configFor(rs, prep.node, step.Address))
+		outputs, err = callActionRun(ctx, at, receiver, e.configFor(rs, prep.node, step.Address))
 		if err != nil {
 			return err
-		}
-		outputs, err = mapify(result)
-		if err != nil {
-			return fmt.Errorf("convert outputs: %w", err)
 		}
 	default:
 		return fmt.Errorf("action: unexpected decision %q", step.Decision)
@@ -452,13 +448,10 @@ func (e *Executor) applyResource(
 	var outputs map[string]any
 	switch step.Decision {
 	case DecisionCreate:
-		result, err := rt.Create(ctx, receiver, cfg)
+		var err error
+		outputs, err = callResourceCreate(ctx, rt, receiver, cfg)
 		if err != nil {
 			return err
-		}
-		outputs, err = mapify(result)
-		if err != nil {
-			return fmt.Errorf("convert outputs: %w", err)
 		}
 		if err := e.verifyStableID(rt, prep.inputs, outputs, nil); err != nil {
 			return diagnostic.Context("create", err)
@@ -478,13 +471,9 @@ func (e *Executor) applyResource(
 		if err != nil {
 			return diagnostic.Context("update", err)
 		}
-		result, err := rt.Update(ctx, receiver, cfg, prior)
+		outputs, err = callResourceUpdate(ctx, rt, receiver, cfg, prior)
 		if err != nil {
 			return err
-		}
-		outputs, err = mapify(result)
-		if err != nil {
-			return fmt.Errorf("convert outputs: %w", err)
 		}
 		expected, err := rt.StableID(prior.Inputs, prior.Outputs)
 		if err != nil {
@@ -576,13 +565,9 @@ func (e *Executor) applyResource(
 				"replace: prior removal completed but state write failed", persistErr,
 			)
 		}
-		result, err := rt.Create(ctx, receiver, cfg)
+		outputs, err = callResourceCreate(ctx, rt, receiver, cfg)
 		if err != nil {
 			return diagnostic.Context("replace: create", err)
-		}
-		outputs, err = mapify(result)
-		if err != nil {
-			return fmt.Errorf("convert outputs: %w", err)
 		}
 		if err := e.verifyStableID(rt, prep.inputs, outputs, nil); err != nil {
 			return diagnostic.Context("replace: create", err)
