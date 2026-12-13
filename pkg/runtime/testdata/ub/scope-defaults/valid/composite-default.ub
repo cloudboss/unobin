@@ -1,0 +1,11 @@
+inputs: {
+  endpoint: { type: string, default: 'region-a' }
+  note: { type: string, default: 'saved-note' }
+}
+imports: { fix: 'example.com/fix' }
+library-configs: { fix: { endpoint: input.endpoint } }
+resources: { this: fix.config-echo {} }
+outputs: {
+  endpoint: { value: resource.this.endpoint }
+  note: { value: input.note }
+}

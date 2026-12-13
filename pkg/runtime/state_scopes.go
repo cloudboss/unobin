@@ -119,23 +119,45 @@ func (e *Executor) stateScopeInputs(
 	rs *runState, boundary *Node, address string, parent *EvalContext,
 ) (*evaluatedValue, error) {
 	sc := rs.scopeSnapshot.snapshot.FindScope(address)
-	saved := map[string]any{}
-	if sc != nil && sc.Arguments != nil {
-		pub, err := sc.Arguments.PublicMap()
+	var savedEntry *state.Entry
+	if sc == nil || sc.Arguments == nil {
+		savedEntry = rs.scopeSnapshot.find(address)
+	}
+	if boundary.Body == nil {
+		var args *evaluatedValue
+		var err error
+		if sc != nil && sc.Arguments != nil {
+			args, err = evaluatedValueFromProjection(address, nil, sc.Arguments)
+		} else if savedEntry != nil && savedEntry.Inputs != nil {
+			args, err = newEvaluatedValue(cloneMap(savedEntry.Inputs))
+		} else {
+			args = objectEvaluatedValue(map[string]*evaluatedValue{})
+		}
 		if err != nil {
 			return nil, err
 		}
-		if pub != nil {
-			saved = pub
+		if args.kind == valueObject {
+			if err := applyCompositeInputDefaults(boundary, args); err != nil {
+				return nil, err
+			}
 		}
-	} else if entry := rs.scopeSnapshot.find(address); entry != nil {
-		saved = entry.Inputs
+		return args, nil
 	}
-	if boundary.Body == nil {
-		if sc != nil && sc.Arguments != nil {
-			return evaluatedValueFromProjection(address, nil, sc.Arguments)
+	savedField := func(name string) (*evaluatedValue, bool, error) {
+		if sc != nil && sc.Arguments != nil && sc.Arguments.Kind == state.ProjectionObject {
+			if proj, ok := sc.Arguments.Members[name]; ok {
+				val, err := evaluatedValueFromProjection(address, []string{name}, &proj)
+				return val, true, err
+			}
+			return nil, false, nil
 		}
-		return newEvaluatedValue(cloneMap(saved))
+		if savedEntry != nil {
+			if prior, ok := savedEntry.Inputs[name]; ok {
+				val, err := newEvaluatedValue(cloneValue(prior))
+				return val, true, err
+			}
+		}
+		return nil, false, nil
 	}
 	scope := parent
 	declaration, key := splitInstanceAddress(address)
@@ -161,11 +183,11 @@ func (e *Executor) stateScopeInputs(
 			continue
 		}
 		if missingEach && referencesEach(field.Value) {
-			if prior, ok := saved[field.Key.Name]; ok {
-				val, err := newEvaluatedValue(cloneValue(prior))
-				if err != nil {
-					return nil, diagnostic.Context(field.Key.Name, err)
-				}
+			val, ok, err := savedField(field.Key.Name)
+			if err != nil {
+				return nil, diagnostic.Context(field.Key.Name, err)
+			}
+			if ok {
 				members[field.Key.Name] = val
 				continue
 			}
@@ -176,11 +198,11 @@ func (e *Executor) stateScopeInputs(
 			return nil, diagnostic.Context(field.Key.Name, err)
 		}
 		if value.hasPending() || len(valueEvalPrereqs(value)) > 0 {
-			if prior, ok := saved[field.Key.Name]; ok {
-				val, err := newEvaluatedValue(cloneValue(prior))
-				if err != nil {
-					return nil, diagnostic.Context(field.Key.Name, err)
-				}
+			val, ok, err := savedField(field.Key.Name)
+			if err != nil {
+				return nil, diagnostic.Context(field.Key.Name, err)
+			}
+			if ok && !val.hasPending() {
 				members[field.Key.Name] = val
 				continue
 			}
@@ -189,7 +211,35 @@ func (e *Executor) stateScopeInputs(
 		}
 		members[field.Key.Name] = value
 	}
-	return objectEvaluatedValue(members), nil
+	if sc != nil && sc.Arguments != nil && sc.Arguments.Kind == state.ProjectionObject {
+		for _, name := range sortedKeys(sc.Arguments.Members) {
+			if _, present := members[name]; present {
+				continue
+			}
+			proj := sc.Arguments.Members[name]
+			val, err := evaluatedValueFromProjection(address, []string{name}, &proj)
+			if err != nil {
+				return nil, diagnostic.Context(name, err)
+			}
+			members[name] = val
+		}
+	} else if savedEntry != nil {
+		for _, name := range sortedKeys(savedEntry.Inputs) {
+			if _, present := members[name]; present {
+				continue
+			}
+			val, err := newEvaluatedValue(cloneValue(savedEntry.Inputs[name]))
+			if err != nil {
+				return nil, diagnostic.Context(name, err)
+			}
+			members[name] = val
+		}
+	}
+	args := objectEvaluatedValue(members)
+	if err := applyCompositeInputDefaults(boundary, args); err != nil {
+		return nil, err
+	}
+	return args, nil
 }
 
 func referencesEach(expression lang.Expr) bool {

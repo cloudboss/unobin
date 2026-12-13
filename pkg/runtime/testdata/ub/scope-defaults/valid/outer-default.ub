@@ -1,0 +1,6 @@
+inputs: {
+  endpoint: { type: string, default: 'region-a' }
+}
+imports: { inner: 'example.com/inner' }
+resources: { nested: inner.app {} }
+outputs: { endpoint: { value: resource.nested.endpoint } }

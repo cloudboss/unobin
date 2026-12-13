@@ -1,0 +1,3 @@
+imports: { wrapper: 'example.com/wrapper' }
+resources: { app: wrapper.app {} }
+outputs: { endpoint: { value: resource.app.endpoint } }

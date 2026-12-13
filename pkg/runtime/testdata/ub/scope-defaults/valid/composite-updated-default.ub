@@ -1,0 +1,8 @@
+inputs: {
+  endpoint: { type: string, default: 'region-b' }
+  extra: { type: string, default: 'added-default' }
+}
+imports: { fix: 'example.com/fix' }
+library-configs: { fix: { endpoint: input.endpoint + ':' + input.extra } }
+resources: { this: fix.config-echo {} }
+outputs: { endpoint: { value: resource.this.endpoint } }

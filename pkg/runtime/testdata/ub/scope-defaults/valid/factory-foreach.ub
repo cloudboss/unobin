@@ -1,0 +1,7 @@
+imports: { wrapper: 'example.com/wrapper' }
+resources: {
+  apps: wrapper.app {
+    @for-each: { one: '1', two: '2' }
+  }
+}
+outputs: { endpoint: { value: resource.apps['one'].endpoint } }

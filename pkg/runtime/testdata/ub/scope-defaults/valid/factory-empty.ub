@@ -1,0 +1,2 @@
+imports: { wrapper: 'example.com/wrapper' }
+resources: {}
