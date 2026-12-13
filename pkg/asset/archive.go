@@ -121,7 +121,7 @@ func canonicalDirectoryArchive(entries []CapturedEntry) ([]byte, error) {
 
 func validInternalPath(value string) bool {
 	return utf8.ValidString(value) &&
-		!strings.Contains(value, `\`) &&
+		!strings.ContainsAny(value, "\\\x00") &&
 		value != "." &&
 		fs.ValidPath(value)
 }
