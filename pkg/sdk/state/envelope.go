@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/cloudboss/unobin/internal/jsonvalue"
 	"github.com/cloudboss/unobin/pkg/sdk/encrypt"
 )
 
@@ -34,6 +35,14 @@ const (
 type Ref struct {
 	Name string         `json:"name"`
 	Body map[string]any `json:"body,omitempty"`
+}
+
+type refJSON Ref
+
+func (r Ref) MarshalJSON() ([]byte, error) {
+	raw := refJSON(r)
+	raw.Body = jsonvalue.PrepareMap(r.Body)
+	return json.Marshal(raw)
 }
 
 // Envelope is the on-disk container for a plan or a state snapshot. The

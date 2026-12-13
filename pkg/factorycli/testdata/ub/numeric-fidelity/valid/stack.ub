@@ -1,0 +1,7 @@
+stack: {
+  factory: {
+    inputs: { amount: 3.0 }
+  }
+  state: local { path: '.state' }
+  encryption: noop {}
+}

@@ -1,6 +1,7 @@
 package ub
 
 import (
+	"bytes"
 	"cmp"
 	"encoding/base64"
 	"fmt"
@@ -122,18 +123,16 @@ func (e *encoder) encodeKind(v reflect.Value) error {
 			e.buf = append(e.buf, "-0.0"...)
 			return nil
 		}
-		if math.Abs(f) >= 1<<63 {
-			// A decimal point selects float parsing. Rounding to 32 bits here
-			// could put the decimal value above MaxFloat32 during decoding.
-			e.buf = strconv.AppendFloat(e.buf, f, 'f', -1, 64)
-			e.buf = append(e.buf, ".0"...)
-			return nil
-		}
 		bits := 64
-		if v.Kind() == reflect.Float32 {
+		if v.Kind() == reflect.Float32 && math.Abs(f) < 1<<63 {
+			// Rounding to 32 bits above 2^63 could exceed MaxFloat32 on decode.
 			bits = 32
 		}
+		start := len(e.buf)
 		e.buf = strconv.AppendFloat(e.buf, f, 'f', -1, bits)
+		if !bytes.ContainsRune(e.buf[start:], '.') {
+			e.buf = append(e.buf, ".0"...)
+		}
 		return nil
 	case reflect.String:
 		return e.encodeString(v.String())

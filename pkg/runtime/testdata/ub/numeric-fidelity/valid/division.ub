@@ -1,0 +1,6 @@
+inputs: {
+  amount: { type: number }
+}
+outputs: {
+  half: { value: input.amount / 2 }
+}

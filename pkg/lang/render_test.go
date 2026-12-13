@@ -20,7 +20,7 @@ func TestRenderPrimitives(t *testing.T) {
 		{"negative int", int64(-7), "-7"},
 		{"int", int(5), "5"},
 		{"float", 1.5, "1.5"},
-		{"float-no-fraction", 2.0, "2"},
+		{"float-no-fraction", 2.0, "2.0"},
 		{"plain string", "hello", "'hello'"},
 	}
 	for _, c := range cases {

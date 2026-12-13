@@ -3,12 +3,12 @@ package factorycli
 import (
 	"bytes"
 	"cmp"
-	"encoding/json"
 	"fmt"
 	"io"
 	"slices"
 	"strings"
 
+	"github.com/cloudboss/unobin/internal/jsonvalue"
 	"github.com/cloudboss/unobin/pkg/asset"
 	"github.com/cloudboss/unobin/pkg/lang"
 	"github.com/cloudboss/unobin/pkg/runtime"
@@ -486,11 +486,11 @@ func driftedFields(s *runtime.PlanStep) []string {
 }
 
 func sameJSONValue(a, b any) bool {
-	aj, err := json.Marshal(a)
+	aj, err := jsonvalue.Marshal(a)
 	if err != nil {
 		return false
 	}
-	bj, err := json.Marshal(b)
+	bj, err := jsonvalue.Marshal(b)
 	if err != nil {
 		return false
 	}

@@ -85,6 +85,13 @@ type entryJSON struct {
 	DependsOn        []string       `json:"depends-on,omitempty"`
 }
 
+func (e Entry) MarshalJSON() ([]byte, error) {
+	raw := entryJSON(e)
+	raw.Inputs = jsonvalue.PrepareMap(e.Inputs)
+	raw.Outputs = jsonvalue.PrepareMap(e.Outputs)
+	return json.Marshal(raw)
+}
+
 func (e *Entry) UnmarshalJSON(b []byte) error {
 	var raw struct {
 		entryJSON
@@ -117,16 +124,24 @@ type FactoryInfo struct {
 // the current snapshot at the start of plan or apply, and writes a fresh
 // one after each successful resource action.
 type Snapshot struct {
-	FormatVersion int            `json:"format-version"`
-	Factory       FactoryInfo    `json:"factory"`
-	Stack         string         `json:"stack"`
-	GeneratedAt   time.Time      `json:"generated-at"`
+	FormatVersion    int            `json:"format-version"`
+	Factory          FactoryInfo    `json:"factory"`
+	Stack            string         `json:"stack"`
+	GeneratedAt      time.Time      `json:"generated-at"`
 	Scopes           []*Scope       `json:"scopes,omitempty"`
 	Entries          []*Entry       `json:"entries"`
 	Outputs          map[string]any `json:"outputs,omitempty"`
 	SensitiveOutputs []string       `json:"sensitive-outputs,omitempty"`
 
 	ImportedFormatVersion int `json:"-"`
+}
+
+type snapshotJSON Snapshot
+
+func (s Snapshot) MarshalJSON() ([]byte, error) {
+	raw := snapshotJSON(s)
+	raw.Outputs = jsonvalue.PrepareMap(s.Outputs)
+	return json.Marshal(raw)
 }
 
 // NewSnapshot returns an empty snapshot at the current schema version.

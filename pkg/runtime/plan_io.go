@@ -42,6 +42,25 @@ type PlanFile struct {
 	ImportedFormatVersion int `json:"-"`
 }
 
+type planFileJSON PlanFile
+
+func (pf PlanFile) MarshalJSON() ([]byte, error) {
+	raw := planFileJSON(pf)
+	raw.Inputs = jsonvalue.PrepareMap(pf.Inputs)
+	return json.Marshal(raw)
+}
+
+type planStepJSON PlanStep
+
+func (s PlanStep) MarshalJSON() ([]byte, error) {
+	raw := planStepJSON(s)
+	raw.Inputs = jsonvalue.PrepareMap(s.Inputs)
+	raw.PriorInputs = jsonvalue.PrepareMap(s.PriorInputs)
+	raw.PriorOutputs = jsonvalue.PrepareMap(s.PriorOutputs)
+	raw.ObservedOutputs = jsonvalue.PrepareMap(s.ObservedOutputs)
+	return json.Marshal(raw)
+}
+
 // FactoryRef identifies the stack a plan was computed against.
 type FactoryRef struct {
 	Name            string `json:"name"`
