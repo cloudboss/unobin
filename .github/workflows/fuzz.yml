@@ -1,0 +1,57 @@
+name: fuzz
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+    inputs:
+      fuzz_time:
+        description: Duration per fuzz target
+        required: false
+        default: "3m"
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: lang-encoding
+            pkgs: >-
+              ./pkg/lang/... ./pkg/encoding/ub ./internal/jsonvalue
+              ./internal/document ./pkg/structdecode ./pkg/sdk/cfg
+          - name: compiler-lsp
+            pkgs: >-
+              ./pkg/typecheck ./pkg/check ./pkg/codegen ./pkg/goschema
+              ./pkg/libraryapi ./pkg/gopackage ./pkg/lsp/...
+          - name: runtime-state
+            pkgs: >-
+              ./pkg/runtime ./pkg/stateref ./pkg/sdk/state
+              ./pkg/encrypters/local ./pkg/factorycli
+          - name: asset-deps
+            pkgs: ./pkg/asset ./pkg/deps ./pkg/resolve
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache@v4
+        with:
+          path: _output/gocache/fuzz
+          key: fuzz-nightly-${{ matrix.name }}-${{ hashFiles('go.mod') }}-${{ github.run_id }}
+          restore-keys: |
+            fuzz-nightly-${{ matrix.name }}-${{ hashFiles('go.mod') }}-
+            fuzz-nightly-${{ matrix.name }}-
+      - name: Run deep fuzzers (${{ matrix.name }})
+        run: >-
+          make fuzz
+          FUZZ_PKG="${{ matrix.pkgs }}"
+          FUZZ_TIME="${{ inputs.fuzz_time || '3m' }}"
+      - name: Upload failing fuzz inputs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-nightly-failures-${{ matrix.name }}
+          path: "**/testdata/fuzz/**"
+          if-no-files-found: ignore

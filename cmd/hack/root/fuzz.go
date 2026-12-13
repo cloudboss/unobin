@@ -69,8 +69,13 @@ func runFuzz(opts fuzzOptions, stdout, stderr io.Writer, run fuzzRunner) error {
 		opts.fuzzTime = "15s"
 	}
 
+	patterns := strings.Fields(opts.pkg)
+	if len(patterns) == 0 {
+		patterns = []string{"./..."}
+	}
+	listArgs := append([]string{"list"}, patterns...)
 	var listOut bytes.Buffer
-	if err := run(opts.goBin, []string{"list", opts.pkg}, &listOut, stderr); err != nil {
+	if err := run(opts.goBin, listArgs, &listOut, stderr); err != nil {
 		return fmt.Errorf("list packages %q: %w", opts.pkg, err)
 	}
 	pkgs := nonEmptyLines(listOut.String())

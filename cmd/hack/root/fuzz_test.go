@@ -85,6 +85,30 @@ func TestRunFuzzListOnlySkipsExecution(t *testing.T) {
 	assert.Equal(t, "example.com/p/a FuzzOnly\n", stdout.String())
 }
 
+func TestRunFuzzAcceptsMultipleSpaceSeparatedPackages(t *testing.T) {
+	var calls [][]string
+	runner := func(name string, args []string, stdout, _ io.Writer) error {
+		calls = append(calls, append([]string{name}, args...))
+		if len(args) >= 1 && args[0] == "list" {
+			fmt.Fprintln(stdout, "example.com/p/a")
+			return nil
+		}
+		fmt.Fprintln(stdout, "FuzzMulti")
+		return nil
+	}
+
+	var stdout, stderr bytes.Buffer
+	err := runFuzz(fuzzOptions{
+		pkg:      "./pkg/a ./pkg/b",
+		pattern:  "^Fuzz",
+		fuzzTime: "5s",
+		goBin:    "go",
+		listOnly: true,
+	}, &stdout, &stderr, runner)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"go", "list", "./pkg/a", "./pkg/b"}, calls[0])
+}
+
 func TestRunFuzzStopsOnTargetFailure(t *testing.T) {
 	runner := func(_ string, args []string, stdout, _ io.Writer) error {
 		if len(args) >= 1 && args[0] == "list" {
