@@ -150,17 +150,54 @@ func (e *Executor) reconcileCompositeOutputs(
 		}
 		return cmp.Compare(a.Address, b.Address)
 	})
+	rs.forEachInstances = map[string]map[string]any{}
+	for addr, scope := range rs.composites {
+		if !affected[addr] || scope == nil {
+			continue
+		}
+		if node := e.DAG.Nodes[declarationAddress(addr)]; node != nil {
+			scope.generation++
+			scope.locals = compositeLocalScope(node)
+		}
+	}
+	refreshedInputs := map[string]bool{}
+	var refreshScopeInputs func(addr string) error
+	refreshScopeInputs = func(addr string) error {
+		if refreshedInputs[addr] {
+			return nil
+		}
+		if parent := DirectParent(addr); parent != "" && affected[parent] {
+			if err := refreshScopeInputs(parent); err != nil {
+				return err
+			}
+		}
+		refreshedInputs[addr] = true
+		node := e.DAG.Nodes[declarationAddress(addr)]
+		if node == nil || !node.IsComposite() {
+			return nil
+		}
+		scope, err := e.ensureCompositeScope(rs, addr)
+		if err != nil {
+			return err
+		}
+		if err := e.refreshCompositeScopeInputs(rs, node, addr, scope); err != nil {
+			return err
+		}
+		scope.generation++
+		scope.locals = compositeLocalScope(node)
+		return nil
+	}
 	for _, step := range steps {
 		node := e.DAG.Nodes[declarationAddress(step.Address)]
 		if node == nil {
 			continue
 		}
 		_ = guardErr("reconciling composite outputs", true, func() error {
-			scope, err := e.ensureCompositeScope(rs, step.Address)
-			if err != nil {
+			if err := refreshScopeInputs(step.Address); err != nil {
 				return err
 			}
-			if err := e.refreshCompositeScopeInputs(rs, node, step.Address, scope); err != nil {
+			scope, err := e.ensureCompositeScope(rs, step.Address)
+			if err != nil {
 				return err
 			}
 			scope.generation++

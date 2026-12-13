@@ -1,0 +1,15 @@
+resources: {
+  a: core.thing { name: 'a', size: 1 }
+  b: core.thing { name: 'b', size: resource.a.size }
+  direct: nested.pass { size: resource.a.size }
+  repeated: nested.pass {
+    @for-each: { one: resource.a.size, two: resource.a.size * 2 }
+    size: @each.value + 1
+  }
+}
+outputs: {
+  size: { value: resource.a.size }
+  direct: { value: resource.direct.size }
+  repeated-one: { value: resource.repeated['one'].size }
+  repeated-two: { value: resource.repeated['two'].size }
+}

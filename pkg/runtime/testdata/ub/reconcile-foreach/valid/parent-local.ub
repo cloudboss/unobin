@@ -1,0 +1,19 @@
+inputs: { base: { type: integer } }
+imports: {
+  core: 'example.com/core'
+  nested: 'example.com/nested'
+}
+locals: {
+  from-input: input.base + 10
+  from-inner: resource.a.size + 5
+}
+resources: {
+  a: core.thing { name: 'inner-a', size: 1 }
+  b: core.thing { name: 'inner-b', size: resource.a.size }
+  from-input-child: nested.pass { size: local.from-input }
+  from-inner-child: nested.pass { size: local.from-inner }
+}
+outputs: {
+  from-input: { value: resource.from-input-child.size }
+  from-inner: { value: resource.from-inner-child.size }
+}

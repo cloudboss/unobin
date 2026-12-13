@@ -1,0 +1,12 @@
+resources: {
+  a: core.thing { name: 'a', size: 1 }
+  b: core.thing { name: 'b', size: resource.a.size }
+  repeated: nested.pass {
+    @for-each: if resource.a.size == 1 then { one: 1 } else { two: 2 }
+    size: @each.value
+  }
+}
+outputs: {
+  size: { value: resource.a.size }
+  repeated: { value: resource.repeated['one'].size }
+}
