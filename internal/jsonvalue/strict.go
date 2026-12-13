@@ -44,7 +44,7 @@ func checkDocument(data []byte, maxValues int) error {
 		name := parent == jsontext.KindBeginObject && index%2 == 0
 		if !name && token.Kind() != jsontext.KindEndArray && token.Kind() != jsontext.KindEndObject {
 			values++
-			if depth > maxStrictDepth || maxValues > 0 && values > maxValues {
+			if decoder.StackDepth() > maxStrictDepth || maxValues > 0 && values > maxValues {
 				return errors.New("JSON document exceeds limits")
 			}
 		}

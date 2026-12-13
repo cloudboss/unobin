@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"reflect"
 	"slices"
 
@@ -141,7 +142,8 @@ func decodeHistoricalScalar(target reflect.Value, raw any) error {
 			return nil
 		}
 	case float64:
-		if target.Type() == reflect.TypeFor[float64]() {
+		if target.Type() == reflect.TypeFor[float64]() &&
+			!math.IsNaN(value) && !math.IsInf(value, 0) {
 			target.SetFloat(value)
 			return nil
 		}
