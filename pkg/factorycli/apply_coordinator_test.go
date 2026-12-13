@@ -328,7 +328,7 @@ type applyCoordinatorState struct {
 	err      error
 }
 
-func (s *applyCoordinatorState) CurrentRev() (string, error) {
+func (s *applyCoordinatorState) CurrentRev(context.Context) (string, error) {
 	if s.err != nil {
 		return "", s.err
 	}

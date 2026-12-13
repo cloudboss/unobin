@@ -79,9 +79,9 @@ func TestDestroyMigratesOldSchemaVersion(t *testing.T) {
 			Outputs:       map[string]any{"id": "legacy-val"},
 		}},
 	}
-	rev, err := store.Write(snap)
+	rev, err := store.Write(t.Context(), snap)
 	require.NoError(t, err)
-	require.NoError(t, store.SetCurrent(rev))
+	require.NoError(t, store.SetCurrent(t.Context(), rev))
 
 	src := applyPlanFixture(t, "destroy-migrates-old-schema")
 	exec := applyPlanTestExecutor(t, src, libs, store, stack)

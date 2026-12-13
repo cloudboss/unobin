@@ -57,7 +57,7 @@ func TestActionTriggerEvaluatesBeforeRun(t *testing.T) {
 			require.ErrorContains(t, err, tt.wantErr)
 			assert.Zero(t, action.runs)
 
-			snap, err := store.Current()
+			snap, err := store.Current(t.Context())
 			require.NoError(t, err)
 			require.NotNil(t, snap.Find("resource.a"))
 			assert.Equal(t, "fake-a", snap.Find("resource.a").Outputs["id"])
@@ -76,7 +76,7 @@ func TestActionTriggerAlwaysStoresEmptyHash(t *testing.T) {
 
 	applyOnce(t, exec)
 	assert.Equal(t, 1, action.runs)
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	ent := snap.Find("action.hi")
 	require.NotNil(t, ent)

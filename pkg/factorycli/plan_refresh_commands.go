@@ -418,7 +418,7 @@ func doOutputWithFormat(
 	}
 	stack := stateRT.stack
 	store := stateRT.store
-	snap, err := store.Current()
+	snap, err := store.Current(ctx)
 	if err != nil {
 		return fail(err)
 	}

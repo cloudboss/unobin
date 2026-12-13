@@ -208,9 +208,9 @@ func stateMutationGoldenCase(
 	err error,
 ) stateMutationCaseGolden {
 	t.Helper()
-	current, currentErr := store.CurrentRev()
+	current, currentErr := store.CurrentRev(t.Context())
 	require.NoError(t, currentErr)
-	snapshot, currentErr := store.Backend.Current()
+	snapshot, currentErr := store.Backend.Current(t.Context())
 	require.NoError(t, currentErr)
 	entries := make([]string, 0, len(snapshot.Entries))
 	for _, entry := range snapshot.Entries {
@@ -240,9 +240,9 @@ func newStateMutationStore(t *testing.T, address string) (*local.Store, string) 
 		},
 		Inputs: map[string]any{}, Outputs: map[string]any{},
 	}}
-	revision, err := store.Write(snapshot)
+	revision, err := store.Write(t.Context(), snapshot)
 	require.NoError(t, err)
-	require.NoError(t, store.SetCurrent(revision))
+	require.NoError(t, store.SetCurrent(t.Context(), revision))
 	return store, revision
 }
 
@@ -261,16 +261,16 @@ type stateMutationBackend struct {
 	unlockCalls          int
 }
 
-func (b *stateMutationBackend) Current() (*state.Snapshot, error) {
+func (b *stateMutationBackend) Current(context.Context) (*state.Snapshot, error) {
 	return nil, errors.New("unexpected second current snapshot lookup")
 }
 
-func (b *stateMutationBackend) SetCurrent(revision string) error {
+func (b *stateMutationBackend) SetCurrent(ctx context.Context, revision string) error {
 	if b.setCurrentErr == nil {
-		return b.Backend.SetCurrent(revision)
+		return b.Backend.SetCurrent(ctx, revision)
 	}
 	if b.commitBeforeSetError {
-		if err := b.Backend.SetCurrent(revision); err != nil {
+		if err := b.Backend.SetCurrent(ctx, revision); err != nil {
 			return err
 		}
 	}
@@ -290,9 +290,9 @@ type stateMutationLock struct {
 	backend *stateMutationBackend
 }
 
-func (l *stateMutationLock) Unlock() error {
+func (l *stateMutationLock) Unlock(ctx context.Context) error {
 	l.backend.unlockCalls++
-	if err := l.Lock.Unlock(); err != nil {
+	if err := l.Lock.Unlock(ctx); err != nil {
 		return err
 	}
 	return l.backend.unlockErr
@@ -308,11 +308,11 @@ type stateGCBackend struct {
 	lock       *stateGCLock
 }
 
-func (b *stateGCBackend) List() ([]string, error) {
+func (b *stateGCBackend) List(context.Context) ([]string, error) {
 	return append([]string{}, b.revisions...), nil
 }
 
-func (b *stateGCBackend) CurrentRev() (string, error) {
+func (b *stateGCBackend) CurrentRev(context.Context) (string, error) {
 	if b.currentErr != nil {
 		return "", b.currentErr
 	}
@@ -326,11 +326,11 @@ func (b *stateGCBackend) Stack() string {
 	return "dev"
 }
 
-func (b *stateGCBackend) Get(string) (*state.Snapshot, error) {
+func (b *stateGCBackend) Get(context.Context, string) (*state.Snapshot, error) {
 	return &state.Snapshot{Stack: b.Stack()}, nil
 }
 
-func (b *stateGCBackend) Delete(revision string) error {
+func (b *stateGCBackend) Delete(_ context.Context, revision string) error {
 	b.deletes = append(b.deletes, revision)
 	return b.deleteErr[revision]
 }
@@ -344,7 +344,7 @@ type stateGCLock struct {
 	calls int
 }
 
-func (l *stateGCLock) Unlock() error {
+func (l *stateGCLock) Unlock(context.Context) error {
 	l.calls++
 	return l.err
 }
@@ -378,9 +378,9 @@ func TestRemoveStateMetadataCleansDependsOnTimestampAndCompositeChildren(t *test
 			Binding:  &state.Binding{Alias: "std", LibraryPath: "example.com/std", Export: "file"},
 		},
 	}
-	rev, err := store.Write(snap)
+	rev, err := store.Write(t.Context(), snap)
 	require.NoError(t, err)
-	require.NoError(t, store.SetCurrent(rev))
+	require.NoError(t, store.SetCurrent(t.Context(), rev))
 
 	_, err = removeStateMetadata(
 		stateMetadata{Store: store, Stack: "dev"},
@@ -388,7 +388,7 @@ func TestRemoveStateMetadataCleansDependsOnTimestampAndCompositeChildren(t *test
 	)
 	require.NoError(t, err)
 
-	after, err := store.Current()
+	after, err := store.Current(t.Context())
 	require.NoError(t, err)
 	require.True(t, after.GeneratedAt.After(initialTime))
 	require.Nil(t, after.FindScope("resource.app"))

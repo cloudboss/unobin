@@ -571,7 +571,7 @@ func TestApplyFillsDeclaredDefaults(t *testing.T) {
 	_, err := planAndApply(exec)
 	require.NoError(t, err)
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	require.Len(t, snap.Entries, 1)
 	// The snapshot has been through the store's JSON encoding, which
@@ -637,7 +637,7 @@ func TestCompositeInputDefaults(t *testing.T) {
 			result, err := planAndApplyExisting(exec, plan)
 			require.NoError(t, err)
 			require.Equal(t, want, result.Outputs["inputs"])
-			snapshot, err := store.Current()
+			snapshot, err := store.Current(t.Context())
 			require.NoError(t, err)
 			entry := snapshot.Find(address)
 			require.NotNil(t, entry)

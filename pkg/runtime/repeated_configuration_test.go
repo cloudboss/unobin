@@ -23,7 +23,7 @@ func TestRepeatedCompositeConfigurationsRemainIndependent(t *testing.T) {
 				}
 				_, err := planAndApply(exec)
 				require.NoError(t, err)
-				snapshot, err := exec.Store.Current()
+				snapshot, err := exec.Store.Current(t.Context())
 				require.NoError(t, err)
 				got := map[string]any{}
 				for _, entry := range snapshot.Entries {

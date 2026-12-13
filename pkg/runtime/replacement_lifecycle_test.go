@@ -184,10 +184,10 @@ func TestStableIDOnReread(t *testing.T) {
 		exec := planTestExecutor(t, string(src), libs, store, info)
 		c.setObserved(&stableDriftOutput{ID: "object-2", Generation: 2})
 		applyOnce(t, exec)
-		snap, err := store.Current()
+		snap, err := store.Current(t.Context())
 		require.NoError(t, err)
 		_, refreshErr := exec.Refresh(t.Context())
-		after, err := store.Current()
+		after, err := store.Current(t.Context())
 		require.NoError(t, err)
 		return fmt.Sprintf("reconciled %v\nrefresh %v\nrecorded %v\n",
 			snap.Find("resource.one").Outputs, refreshErr, after.Find("resource.one").Outputs), nil

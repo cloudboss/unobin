@@ -38,7 +38,7 @@ func TestPersistenceCompositeMigrationRefreshPreservesDestroyOrder(t *testing.T)
 	persistedExec := buildNPExecutor(t, "lifecycle-consumer", libs, store, nil)
 	mustPlanAndApply(t, persistedExec)
 
-	initialSnap, err := store.Current()
+	initialSnap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	require.NotNil(t, initialSnap.Find("data-source.token"))
 	require.NotNil(t, initialSnap.Find("data-source.token/resource.child"))
@@ -51,7 +51,7 @@ func TestPersistenceCompositeMigrationRefreshPreservesDestroyOrder(t *testing.T)
 	_, err = unsavedRefresh.Refresh(context.Background())
 	require.NoError(t, err)
 
-	refreshedSnap, err := store.Current()
+	refreshedSnap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	require.Nil(t, refreshedSnap.Find("data-source.token"))
 	require.NotNil(t, refreshedSnap.FindScope("data-source.token"))
@@ -87,7 +87,7 @@ func TestPersistenceCompositeMigrationRefreshPreservesDestroyOrder(t *testing.T)
 	require.NotEqual(t, -1, deleteChildIdx, "events=%v", events)
 	require.Less(t, deleteOneIdx, deleteChildIdx, "events=%v", events)
 
-	finalSnap, err := store.Current()
+	finalSnap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	require.Empty(t, finalSnap.Entries)
 	require.Empty(t, finalSnap.Scopes)
@@ -133,7 +133,7 @@ func TestPersistenceCompositeMigrationRefreshRetainsManagedChildScope(t *testing
 				_, err := refreshExec.Refresh(context.Background())
 				require.NoError(t, err)
 
-				snap, err := store.Current()
+				snap, err := store.Current(t.Context())
 				require.NoError(t, err)
 				require.NotNil(t, snap.FindScope("data-source.app"))
 				require.NotNil(t, snap.Find("data-source.app/resource.child"))
@@ -147,14 +147,14 @@ func TestPersistenceCompositeMigrationRefreshRetainsManagedChildScope(t *testing
 					require.Equal(t, 1, res.Refreshed)
 				case "plan-apply-orphan":
 					mustPlanAndApply(t, removedExec)
-					after, err := store.Current()
+					after, err := store.Current(t.Context())
 					require.NoError(t, err)
 					require.Empty(t, after.Entries)
 					require.Empty(t, after.Scopes)
 				case "destroy":
 					removedExec.Destroy = true
 					mustPlanAndApply(t, removedExec)
-					after, err := store.Current()
+					after, err := store.Current(t.Context())
 					require.NoError(t, err)
 					require.Empty(t, after.Entries)
 					require.Empty(t, after.Scopes)
@@ -197,7 +197,7 @@ func TestPersistenceCompositeMigrationMoveFailureRetainsManagedChildScope(t *tes
 		_, err = movedApplyExec.ApplyPlan(context.Background(), pf)
 		require.ErrorContains(t, err, "auth service unavailable")
 
-		snap, err := store.Current()
+		snap, err := store.Current(t.Context())
 		require.NoError(t, err)
 		require.NotNil(t, snap.FindScope("data-source.moved"))
 		require.NotNil(t, snap.Find("data-source.moved/resource.child"))
@@ -211,7 +211,7 @@ func TestPersistenceCompositeMigrationMoveFailureRetainsManagedChildScope(t *tes
 		destroyExec.Destroy = true
 		mustPlanAndApply(t, destroyExec)
 
-		after, err := store.Current()
+		after, err := store.Current(t.Context())
 		require.NoError(t, err)
 		require.Empty(t, after.Entries)
 		require.Empty(t, after.Scopes)
@@ -228,7 +228,7 @@ func TestPersistenceCompositeMigrationMoveFailureRetainsManagedChildScope(t *tes
 		)
 		mustPlanAndApply(t, initExec)
 
-		before, err := store.Current()
+		before, err := store.Current(t.Context())
 		require.NoError(t, err)
 		require.Nil(t, before.Find("data-source.app"))
 		require.NotNil(t, before.FindScope("data-source.app"))
@@ -250,7 +250,7 @@ func TestPersistenceCompositeMigrationMoveFailureRetainsManagedChildScope(t *tes
 		_, err = movedExec.ApplyPlan(context.Background(), pf)
 		require.NoError(t, err)
 
-		after, err := store.Current()
+		after, err := store.Current(t.Context())
 		require.NoError(t, err)
 		require.Nil(t, after.FindScope("data-source.app"))
 		require.NotNil(t, after.FindScope("data-source.moved"))
@@ -329,7 +329,7 @@ func TestRemovedCompositeLocalLookupSucceedsAndMissingCallerInputFailsBeforeMuta
 		)
 		restoredDestroy.Destroy = true
 		mustPlanAndApply(t, restoredDestroy)
-		after, err := store.Current()
+		after, err := store.Current(t.Context())
 		require.NoError(t, err)
 		require.Empty(t, after.Entries)
 		require.Empty(t, after.Scopes)
@@ -370,9 +370,9 @@ func TestLegacyV2SnapshotMigrationStripsTemporaryConfigFields(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, state.LegacyFormatVersion, legacySnap.ImportedFormatVersion)
 
-	rev, err := store.Write(legacySnap)
+	rev, err := store.Write(t.Context(), legacySnap)
 	require.NoError(t, err)
-	require.NoError(t, store.SetCurrent(rev))
+	require.NoError(t, store.SetCurrent(t.Context(), rev))
 
 	refreshExec := buildNPExecutor(
 		t, "consumers", libs, store, map[string]any{"region": "east"}, "data-source.session",
@@ -380,7 +380,7 @@ func TestLegacyV2SnapshotMigrationStripsTemporaryConfigFields(t *testing.T) {
 	_, err = refreshExec.Refresh(context.Background())
 	require.NoError(t, err)
 
-	after, err := store.Current()
+	after, err := store.Current(t.Context())
 	require.NoError(t, err)
 	require.Nil(t, after.Find("data-source.session"))
 	item := after.Find("resource.item")
@@ -493,9 +493,9 @@ func TestLegacyV2SnapshotMigrationWithoutLiveProjectionScrubsAllowedPaths(t *tes
 	require.NoError(t, err)
 	snapPath := filepath.Join(root, "test-stack", "prod", "snapshots", legacyRev+".json.enc")
 	require.NoError(t, os.WriteFile(snapPath, sealed, 0o600))
-	require.NoError(t, store.SetCurrent(legacyRev))
+	require.NoError(t, store.SetCurrent(t.Context(), legacyRev))
 
-	before, err := store.Current()
+	before, err := store.Current(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, state.LegacyFormatVersion, before.ImportedFormatVersion)
 
@@ -507,7 +507,7 @@ func TestLegacyV2SnapshotMigrationWithoutLiveProjectionScrubsAllowedPaths(t *tes
 	require.Equal(t, 1, res.Refreshed)
 	require.Equal(t, 0, res.Dropped)
 
-	after, err := store.Current()
+	after, err := store.Current(t.Context())
 	require.NoError(t, err)
 	item := after.Find("resource.item")
 	require.NotNil(t, item)
@@ -551,18 +551,18 @@ type failingWriteBackend struct {
 	failAfterPublish bool
 }
 
-func (b *failingWriteBackend) Write(s *state.Snapshot) (string, error) {
+func (b *failingWriteBackend) Write(ctx context.Context, s *state.Snapshot) (string, error) {
 	if b.failWrite != nil {
 		return "", b.failWrite
 	}
-	return b.Backend.Write(s)
+	return b.Backend.Write(ctx, s)
 }
 
-func (b *failingWriteBackend) SetCurrent(rev string) error {
+func (b *failingWriteBackend) SetCurrent(ctx context.Context, rev string) error {
 	if b.failSetCurrent != nil {
 		return b.failSetCurrent
 	}
-	if err := b.Backend.SetCurrent(rev); err != nil {
+	if err := b.Backend.SetCurrent(ctx, rev); err != nil {
 		return err
 	}
 	if b.failAfterPublish {
@@ -593,7 +593,7 @@ func TestNonpersistentRefreshConsumerNotFoundAndStoreFailurePreservesPriorRevisi
 		require.Equal(t, 1, res.Dropped)
 		require.Equal(t, 1, res.Refreshed)
 
-		snap, err := store.Current()
+		snap, err := store.Current(t.Context())
 		require.NoError(t, err)
 		require.Nil(t, snap.Find("resource.one"))
 		require.Nil(t, snap.Find("data-source.token"))
@@ -612,7 +612,7 @@ func TestNonpersistentRefreshConsumerNotFoundAndStoreFailurePreservesPriorRevisi
 				initExec := buildNPExecutor(t, "lifecycle-consumer", libs, baseStore, nil)
 				mustPlanAndApply(t, initExec)
 
-				beforeRev, err := baseStore.CurrentRev()
+				beforeRev, err := baseStore.CurrentRev(t.Context())
 				require.NoError(t, err)
 
 				failing := &failingWriteBackend{Backend: baseStore}
@@ -628,7 +628,7 @@ func TestNonpersistentRefreshConsumerNotFoundAndStoreFailurePreservesPriorRevisi
 				_, err = refreshExec.Refresh(context.Background())
 				require.Error(t, err)
 
-				afterRev, err := baseStore.CurrentRev()
+				afterRev, err := baseStore.CurrentRev(t.Context())
 				require.NoError(t, err)
 				require.Equal(t, beforeRev, afterRev)
 			})

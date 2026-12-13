@@ -54,7 +54,7 @@ func TestRefreshUpdatesLeafOutputs(t *testing.T) {
 	require.Equal(t, 0, res.Dropped)
 	require.NotEmpty(t, res.WrittenRev)
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	require.Len(t, snap.Entries, 1)
 	require.Equal(t, "resource.one", snap.Entries[0].Address)
@@ -82,7 +82,7 @@ func TestRefreshUsesShortAddressBinding(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 1, res.Refreshed)
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	require.Len(t, snap.Entries, 1)
 	require.Equal(t, "resource.one", snap.Entries[0].Address)
@@ -100,7 +100,7 @@ func TestDestroyUsesShortAddressBinding(t *testing.T) {
 	applyOnce(t, refreshTestExecutor(t, ``, libs, store, stack))
 	require.EqualValues(t, 1, c.deletes)
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	require.Empty(t, snap.Entries)
 }
@@ -121,7 +121,7 @@ func TestRefreshDropsResourceThatIsGone(t *testing.T) {
 	require.Equal(t, 0, res.Refreshed)
 	require.Equal(t, 1, res.Dropped)
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	require.Empty(t, snap.Entries)
 }
@@ -138,7 +138,7 @@ func TestRefreshPreservesActionEntries(t *testing.T) {
 	require.Equal(t, 0, res.Refreshed)
 	require.Equal(t, 0, res.Dropped)
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	require.Len(t, snap.Entries, 1)
 	require.False(t, snap.Entries[0].Composite)
@@ -155,7 +155,7 @@ func TestRefreshWaitsForLock(t *testing.T) {
 
 	held, err := store.Lock(context.Background())
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = held.Unlock() })
+	t.Cleanup(func() { _ = held.Unlock(t.Context()) })
 
 	exec := refreshTestExecutor(t, src, libs, store, stack)
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
@@ -195,7 +195,7 @@ func TestRefreshUpdatesCompositeInternalLeaf(t *testing.T) {
 	require.Equal(t, 1, res.Refreshed)
 	require.Equal(t, 0, res.Dropped)
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	leafAddr := "resource.x/resource.inside"
 	var leaf *state.Entry
@@ -284,9 +284,9 @@ func TestRefreshMigratesPriorEntry(t *testing.T) {
 		Inputs:        map[string]any{"label": "alpha", "size": float64(1)},
 		Outputs:       map[string]any{"id": "fake-alpha", "name": "alpha", "size": float64(1)},
 	}}
-	rev, err := store.Write(prior)
+	rev, err := store.Write(t.Context(), prior)
 	require.NoError(t, err)
-	require.NoError(t, store.SetCurrent(rev))
+	require.NoError(t, store.SetCurrent(t.Context(), rev))
 
 	var c resourceCounters
 	libs := inputMigratingLibs(&c)
@@ -295,7 +295,7 @@ func TestRefreshMigratesPriorEntry(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 1, res.Refreshed)
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	ent := snap.Find("resource.one")
 	require.NotNil(t, ent)
@@ -329,7 +329,7 @@ func TestRefreshDoesNotInventDefaults(t *testing.T) {
 	_, err := exec.Refresh(context.Background())
 	require.NoError(t, err)
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	ent := snap.Find("resource.one")
 	require.NotNil(t, ent)

@@ -120,31 +120,34 @@ func (s *Store) Stack() string { return s.stack }
 
 // Current returns the snapshot named by the current pointer. Returns
 // sdkstate.ErrNoCurrent when no snapshot has been written yet.
-func (s *Store) Current() (*sdkstate.Snapshot, error) {
-	rev, err := s.currentRev()
+func (s *Store) Current(ctx context.Context) (*sdkstate.Snapshot, error) {
+	rev, err := s.currentRev(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return sdkstate.ReadSnapshot(s, rev)
+	return sdkstate.ReadSnapshot(ctx, s, rev)
 }
 
 // CurrentRev returns the rev the current pointer names, or
 // sdkstate.ErrNoCurrent.
-func (s *Store) CurrentRev() (string, error) {
-	return s.currentRev()
+func (s *Store) CurrentRev(ctx context.Context) (string, error) {
+	return s.currentRev(ctx)
 }
 
 // Get returns the snapshot with the given rev.
-func (s *Store) Get(rev string) (*sdkstate.Snapshot, error) {
+func (s *Store) Get(ctx context.Context, rev string) (*sdkstate.Snapshot, error) {
 	if err := sdkstate.ValidateRevision(rev); err != nil {
 		return nil, fmt.Errorf("s3 store: get %s: %w", rev, err)
 	}
-	sealed, err := s.getObject(context.Background(), s.snapshotKey(rev))
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	sealed, err := s.getObject(ctx, s.snapshotKey(rev))
 	if err != nil {
 		return nil, fmt.Errorf("s3 store: get %s: %w", rev, err)
 	}
 	body, err := sdkstate.Open(
-		context.Background(),
+		ctx,
 		sealed,
 		sdkstate.PayloadTypeState,
 		func(context.Context, *sdkstate.Ref) (sdkencrypt.Encrypter, error) {
@@ -164,22 +167,28 @@ func (s *Store) Get(rev string) (*sdkstate.Snapshot, error) {
 // the same nanosecond) a numeric suffix is appended until the create
 // wins, so uniqueness does not depend on the clock advancing between
 // writes.
-func (s *Store) Write(snap *sdkstate.Snapshot) (string, error) {
+func (s *Store) Write(ctx context.Context, snap *sdkstate.Snapshot) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	body, err := sdkstate.EncodeSnapshot(snap)
 	if err != nil {
 		return "", err
 	}
-	sealed, err := sdkstate.Seal(context.Background(), body, sdkstate.PayloadTypeState, s.enc)
+	sealed, err := sdkstate.Seal(ctx, body, sdkstate.PayloadTypeState, s.enc)
 	if err != nil {
 		return "", err
 	}
 	base := now().UTC().Format(time.RFC3339Nano)
 	rev := base
 	for attempt := range maxRevAttempts {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
 		if attempt > 0 {
 			rev = fmt.Sprintf("%s_%d", base, attempt)
 		}
-		_, err := s.putObject(context.Background(), s.snapshotKey(rev), sealed, true)
+		_, err := s.putObject(ctx, s.snapshotKey(rev), sealed, true)
 		if err == nil {
 			return rev, nil
 		}
@@ -194,12 +203,15 @@ func (s *Store) Write(snap *sdkstate.Snapshot) (string, error) {
 
 // SetCurrent atomically points "current" at the named rev. The
 // snapshot must already exist.
-func (s *Store) SetCurrent(rev string) error {
+func (s *Store) SetCurrent(ctx context.Context, rev string) error {
 	if err := sdkstate.ValidateRevision(rev); err != nil {
 		return fmt.Errorf("set-current %s: %w", rev, err)
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	key := s.snapshotKey(rev)
-	_, err := s.client.HeadObject(context.Background(), &s3.HeadObjectInput{
+	_, err := s.client.HeadObject(ctx, &s3.HeadObjectInput{
 		Bucket: aws.String(s.Bucket),
 		Key:    aws.String(key),
 	})
@@ -207,7 +219,7 @@ func (s *Store) SetCurrent(rev string) error {
 		return fmt.Errorf("set-current %s: %w", rev, err)
 	}
 	if _, err := s.putObject(
-		context.Background(), s.key("current"), []byte(rev+"\n"), false,
+		ctx, s.key("current"), []byte(rev+"\n"), false,
 	); err != nil {
 		return fmt.Errorf("set-current %s: %w", rev, err)
 	}
@@ -215,7 +227,10 @@ func (s *Store) SetCurrent(rev string) error {
 }
 
 // List returns the revs of every stored snapshot in chronological order.
-func (s *Store) List() ([]string, error) {
+func (s *Store) List(ctx context.Context) ([]string, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	prefix := s.key("snapshots") + "/"
 	var out []string
 	p := s3.NewListObjectsV2Paginator(s.client, &s3.ListObjectsV2Input{
@@ -223,7 +238,7 @@ func (s *Store) List() ([]string, error) {
 		Prefix: aws.String(prefix),
 	})
 	for p.HasMorePages() {
-		page, err := p.NextPage(context.Background())
+		page, err := p.NextPage(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("s3 store: list: %w", err)
 		}
@@ -239,11 +254,14 @@ func (s *Store) List() ([]string, error) {
 
 // Delete removes the snapshot with the given rev. Removing a rev that
 // does not exist is not an error.
-func (s *Store) Delete(rev string) error {
+func (s *Store) Delete(ctx context.Context, rev string) error {
 	if err := sdkstate.ValidateRevision(rev); err != nil {
 		return fmt.Errorf("s3 store: delete %s: %w", rev, err)
 	}
-	_, err := s.client.DeleteObject(context.Background(), &s3.DeleteObjectInput{
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	_, err := s.client.DeleteObject(ctx, &s3.DeleteObjectInput{
 		Bucket: aws.String(s.Bucket),
 		Key:    aws.String(s.snapshotKey(rev)),
 	})
@@ -316,8 +334,11 @@ func (s *Store) holderDescription() string {
 // ForceUnlock removes the lock marker without checking who holds it.
 // Operators run this to recover after a leaked lock and must ensure
 // no concurrent run is in progress.
-func (s *Store) ForceUnlock() error {
-	_, err := s.client.DeleteObject(context.Background(), &s3.DeleteObjectInput{
+func (s *Store) ForceUnlock(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	_, err := s.client.DeleteObject(ctx, &s3.DeleteObjectInput{
 		Bucket: aws.String(s.Bucket),
 		Key:    aws.String(s.key("lock")),
 	})
@@ -333,16 +354,19 @@ type s3Lock struct {
 	etag  string
 }
 
-func (l *s3Lock) Unlock() error {
+func (l *s3Lock) Unlock(ctx context.Context) error {
 	if l.etag == "" {
 		return errors.New("s3 store: unlock: missing lock ETag")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	in := &s3.DeleteObjectInput{
 		Bucket:  aws.String(l.store.Bucket),
 		Key:     aws.String(l.key),
 		IfMatch: aws.String(l.etag),
 	}
-	_, err := l.store.client.DeleteObject(context.Background(), in)
+	_, err := l.store.client.DeleteObject(ctx, in)
 	return err
 }
 
@@ -391,8 +415,11 @@ func (s *Store) putObject(
 	return aws.ToString(out.ETag), nil
 }
 
-func (s *Store) currentRev() (string, error) {
-	body, err := s.getObject(context.Background(), s.key("current"))
+func (s *Store) currentRev(ctx context.Context) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	body, err := s.getObject(ctx, s.key("current"))
 	if err != nil {
 		if isNotFound(err) {
 			return "", sdkstate.ErrNoCurrent

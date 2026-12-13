@@ -43,7 +43,7 @@ func TestLocalDependencyOrder(t *testing.T) {
 		if err != nil {
 			return got.String(), []string{err.Error()}
 		}
-		snap, err := exec.Store.Current()
+		snap, err := exec.Store.Current(t.Context())
 		require.NoError(t, err)
 		items["b"] = "changed"
 		next, err := exec.Plan(t.Context())

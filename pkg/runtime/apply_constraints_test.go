@@ -167,7 +167,7 @@ func TestApplyDeferredResourceConstraintsBeforeMutation(t *testing.T) {
 			require.EqualValues(t, 1, c.creates)
 			require.Zero(t, c.updates)
 			require.Zero(t, c.deletes)
-			snapshot, err := store.Current()
+			snapshot, err := store.Current(t.Context())
 			require.NoError(t, err)
 			require.Equal(t, "good", snapshot.Find("resource.consumer").Inputs["name"])
 		})
@@ -234,7 +234,7 @@ func TestApplyPendingReplacementInputConstraints(t *testing.T) {
 	require.EqualValues(t, 1, c.creates)
 	require.Zero(t, c.updates)
 	require.Zero(t, c.deletes)
-	snapshot, err := store.Current()
+	snapshot, err := store.Current(t.Context())
 	require.NoError(t, err)
 	require.EqualValues(t, 1, snapshot.Find("resource.consumer").Inputs["size"])
 }
@@ -286,7 +286,7 @@ func TestApplyInputConstraintsSeeDefaults(t *testing.T) {
 			}
 			require.NoError(t, err)
 			require.EqualValues(t, 1, c.creates)
-			snapshot, err := store.Current()
+			snapshot, err := store.Current(t.Context())
 			require.NoError(t, err)
 			require.EqualValues(t, 7, snapshot.Find("resource.consumer").Inputs["size"])
 		})

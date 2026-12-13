@@ -165,7 +165,7 @@ func TestSemanticEqualitySuppressesReplaceAndPersistsDesiredInput(t *testing.T) 
 
 	_, err = planAndApplyExisting(exec, plan)
 	require.NoError(t, err)
-	snapshot, err := store.Current()
+	snapshot, err := store.Current(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, "alpha", snapshot.Find("resource.one").Inputs["name"])
 }

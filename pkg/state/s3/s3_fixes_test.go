@@ -22,5 +22,5 @@ func TestNewStorePrefixValidationAndSanitization(t *testing.T) {
 
 func TestS3LockUnlockRejectsMissingETag(t *testing.T) {
 	l := &s3Lock{store: &Store{Bucket: "bkt"}, key: "fac/dev/lock", etag: ""}
-	require.Error(t, l.Unlock())
+	require.Error(t, l.Unlock(t.Context()))
 }

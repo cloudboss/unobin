@@ -2,6 +2,7 @@ package e2etest
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"path/filepath"
@@ -59,7 +60,7 @@ func stateSummaryJSON(workspace string, c CompiledCase, stackPath string) (strin
 	if err != nil {
 		return "", err
 	}
-	snap, err := store.Current()
+	snap, err := store.Current(context.Background())
 	if errors.Is(err, sdkstate.ErrNoCurrent) {
 		snap = sdkstate.NewSnapshot(sdkstate.FactoryInfo{Name: c.Name}, stackName)
 	} else if err != nil {

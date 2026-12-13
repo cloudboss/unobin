@@ -172,7 +172,7 @@ func prepareApplyCommand(
 		return nil, runtime.NewApplyFailure(runtime.ApplyFailureSetup, err)
 	}
 	store, err := registered.resolveBackend(
-		fromRuntimeStateRef(plan.Backend), info.FactoryName, plan.Stack, encrypter,
+		ctx, fromRuntimeStateRef(plan.Backend), info.FactoryName, plan.Stack, encrypter,
 	)
 	if err != nil {
 		return nil, runtime.NewApplyFailure(runtime.ApplyFailureSetup, err)
@@ -717,7 +717,7 @@ func enrichApplyFailure(
 	if failure == nil || store == nil {
 		return failure
 	}
-	revision, err := currentStateRevision(store)
+	revision, err := currentStateRevision(context.Background(), store)
 	if err != nil {
 		failure = runtime.NewApplyFailure(
 			failure.Stage, errors.Join(failure.Cause, err),

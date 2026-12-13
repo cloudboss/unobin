@@ -576,7 +576,7 @@ func TestExecutorRunsComposite(t *testing.T) {
 	require.Equal(t, "fake-alpha", res.Outputs["out"])
 	require.Equal(t, int64(1), c.creates)
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	require.Len(t, snap.Entries, 2)
 
@@ -621,7 +621,7 @@ func TestExecutorAppliesDataComposite(t *testing.T) {
 	require.Equal(t, "looked-up:abc", res.Outputs["out"],
 		"the data composite's published output flows to the root output")
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	var libCall *state.Entry
 	for _, e := range snap.Entries {
@@ -661,7 +661,7 @@ func TestExecutorAppliesActionComposite(t *testing.T) {
 	require.Equal(t, "hi", res.Outputs["out"],
 		"the action composite's published output flows to the root output")
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	var libCall *state.Entry
 	for _, e := range snap.Entries {
@@ -694,7 +694,7 @@ func TestExecutorForEachResourceCreatesPerInstance(t *testing.T) {
 	require.Equal(t, "fake-alpha", res.Outputs["alpha-id"])
 	require.Equal(t, "fake-beta", res.Outputs["beta-id"])
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	addrs := map[string]bool{}
 	for _, ent := range snap.Entries {
@@ -721,7 +721,7 @@ func TestExecutorForEachOrphanInstanceDeleted(t *testing.T) {
 	runOnce(map[string]any{"alpha": int64(1)})
 	require.Equal(t, int64(1), atomic.LoadInt64(&c.deletes), "beta instance destroyed")
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	addrs := map[string]bool{}
 	for _, ent := range snap.Entries {
@@ -834,7 +834,7 @@ func TestExecutorRunsNestedComposite(t *testing.T) {
 	require.Equal(t, int64(1), c.creates,
 		"only the deepest leaf creates a real resource")
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 
 	byAddr := map[string]*state.Entry{}
@@ -895,7 +895,7 @@ func TestExecutorNestedCompositeEncapsulation(t *testing.T) {
 		res := applyOnce(t, exec)
 		require.Equal(t, "beta", res.Outputs["out"])
 
-		snap, err := store.Current()
+		snap, err := store.Current(t.Context())
 		require.NoError(t, err)
 		var inner *state.Entry
 		for _, e := range snap.Entries {
@@ -947,7 +947,7 @@ func TestExecutorCompositeInternalDataAndAction(t *testing.T) {
 	res := applyOnce(t, exec)
 	require.Equal(t, "looked-up:banana", res.Outputs["result"])
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	var actionEntry, libCall *state.Entry
 	for _, e := range snap.Entries {
@@ -1037,7 +1037,7 @@ func TestExecutorOrphanResourceDeleted(t *testing.T) {
 	require.Equal(t, int64(1), atomic.LoadInt64(&c.deletes),
 		"the orphan resource (orph) should be deleted on the second run")
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	addresses := []string{}
 	for _, e := range snap.Entries {
@@ -1130,11 +1130,11 @@ func TestExecutorPersistsSnapshot(t *testing.T) {
 	res := applyOnce(t, exec)
 	require.NotEmpty(t, res.WrittenRev)
 
-	gotRev, err := store.CurrentRev()
+	gotRev, err := store.CurrentRev(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, res.WrittenRev, gotRev)
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	require.Len(t, snap.Entries, 1)
 	require.Equal(t, "action.hi", snap.Entries[0].Address)

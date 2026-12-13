@@ -34,7 +34,7 @@ func TestNewStorePrefixValidationAndSanitization(t *testing.T) {
 
 func TestGCSLockUnlockRejectsZeroGeneration(t *testing.T) {
 	l := &gcsLock{store: &Store{Bucket: "bkt"}, key: "fac/dev/lock", generation: 0}
-	require.Error(t, l.Unlock())
+	require.Error(t, l.Unlock(t.Context()))
 }
 
 type cancelCheckingGCSClient struct {

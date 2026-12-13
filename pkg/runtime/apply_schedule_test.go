@@ -350,7 +350,7 @@ func TestApplySchedulerDrainKeepsCompletedState(t *testing.T) {
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, ErrInterrupted), "want ErrInterrupted, got %v", err)
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	got := make([]string, 0, len(snap.Entries))
 	for _, ent := range snap.Entries {

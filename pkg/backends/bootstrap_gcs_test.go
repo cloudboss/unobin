@@ -235,14 +235,14 @@ func TestNewGCSBackendBootstrapsBeforeStateRequests(t *testing.T) {
 		},
 		Bootstrap: &GCSBootstrapConfig{Location: new("US")},
 	}
-	_, err := newGCSBackend(config, "", "stack", encrypters.Noop{})
+	_, err := newGCSBackend(t.Context(), config, "", "stack", encrypters.Noop{})
 	require.ErrorContains(t, err, "factory is required")
 	assert.Empty(t, requests)
-	backend, err := newGCSBackend(config, "factory", "stack", encrypters.Noop{})
+	backend, err := newGCSBackend(t.Context(), config, "factory", "stack", encrypters.Noop{})
 	require.NoError(t, err)
-	_, err = backend.Current()
+	_, err = backend.Current(t.Context())
 	require.ErrorIs(t, err, sdkstate.ErrNoCurrent)
-	_, err = newGCSBackend(config, "factory", "stack", encrypters.Noop{})
+	_, err = newGCSBackend(t.Context(), config, "factory", "stack", encrypters.Noop{})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"GET /b/state", "POST /b",
 		"GET /b/state/o/factory/stack/current", "GET /b/state"}, requests)
@@ -275,7 +275,7 @@ func TestNewGCSBackendUsesEnvProjectViaGCPCfgLoad(t *testing.T) {
 		},
 		Bootstrap: &GCSBootstrapConfig{Location: new("US")},
 	}
-	_, err := newGCSBackend(config, "factory", "stack", encrypters.Noop{})
+	_, err := newGCSBackend(t.Context(), config, "factory", "stack", encrypters.Noop{})
 	require.NoError(t, err)
 	require.Equal(t, "env-project", gotProject)
 }
@@ -341,13 +341,13 @@ func TestGoogleRequestDeadlines(t *testing.T) {
 	}
 
 	config := &GCSBackendConfig{Bucket: "state", GCP: cfg}
-	store, err := newGCSBackend(config, "factory", "slow", encrypters.Noop{})
+	store, err := newGCSBackend(t.Context(), config, "factory", "slow", encrypters.Noop{})
 	require.NoError(t, err)
-	_, err = store.CurrentRev()
+	_, err = store.CurrentRev(t.Context())
 	assert.ErrorIs(t, err, context.DeadlineExceeded)
 
 	config.Bootstrap = &GCSBootstrapConfig{Location: new("US")}
-	_, err = newGCSBackend(config, "factory", "slow", encrypters.Noop{})
+	_, err = newGCSBackend(t.Context(), config, "factory", "slow", encrypters.Noop{})
 	assert.ErrorIs(t, err, context.DeadlineExceeded)
 
 	key := &encrypters.GCPKMSConfig{
@@ -364,9 +364,9 @@ func TestGoogleRequestDeadlines(t *testing.T) {
 
 	config.Bootstrap = nil
 	cfg.RequestTimeout = new("10s")
-	store, err = newGCSBackend(config, "factory", "fast", encrypters.Noop{})
+	store, err = newGCSBackend(t.Context(), config, "factory", "fast", encrypters.Noop{})
 	require.NoError(t, err)
-	rev, err := store.CurrentRev()
+	rev, err := store.CurrentRev(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, "revision", rev)
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)

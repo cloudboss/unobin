@@ -43,7 +43,7 @@ func AcquireStateLock(
 		return nil, errors.New("acquire lock: backend returned a nil lock")
 	}
 	return func(operationErr error) error {
-		unlockErr := lock.Unlock()
+		unlockErr := lock.Unlock(context.WithoutCancel(ctx))
 		if unlockErr == nil {
 			return operationErr
 		}
@@ -51,8 +51,8 @@ func AcquireStateLock(
 	}, nil
 }
 
-func checkedCurrentRevision(store state.Backend) (string, error) {
-	revision, err := store.CurrentRev()
+func checkedCurrentRevision(ctx context.Context, store state.Backend) (string, error) {
+	revision, err := store.CurrentRev(ctx)
 	if errors.Is(err, state.ErrNoCurrent) {
 		return "", nil
 	}

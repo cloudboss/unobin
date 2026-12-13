@@ -60,7 +60,7 @@ func TestSeedStateWritesCurrentSnapshot(t *testing.T) {
 		encrypters.Noop{},
 	)
 	require.NoError(t, err)
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, sdkstate.FactoryInfo{
 		Name:            "seeded",

@@ -134,6 +134,7 @@ func defaultEncryptionRef() *resolverRef {
 // selections. A nil ref means the stack file has no state: block, which is an
 // error: a state backend must be configured explicitly.
 func (r *registry) resolveBackend(
+	ctx context.Context,
 	ref *resolverRef,
 	factory, stack string,
 	enc sdkencrypt.Encrypter,
@@ -154,7 +155,7 @@ func (r *registry) resolveBackend(
 	if err := validateRefConfig(decoded); err != nil {
 		return nil, diagnostic.Context("state", err)
 	}
-	return bt.New(decoded, factory, stack, enc)
+	return bt.New(ctx, decoded, factory, stack, enc)
 }
 
 func (r *registry) lookupBackendType(ref *resolverRef) (sdkstate.BackendType, error) {

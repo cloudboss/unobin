@@ -1,6 +1,8 @@
 package state
 
 import (
+	"context"
+
 	"github.com/cloudboss/unobin/pkg/sdk/cfg"
 	"github.com/cloudboss/unobin/pkg/sdk/encrypt"
 )
@@ -15,5 +17,7 @@ type BackendType struct {
 	Name          string
 	Description   string
 	Configuration cfg.Registration
-	New           func(config any, factory, stack string, enc encrypt.Encrypter) (Backend, error)
+	New           func(
+		ctx context.Context, config any, factory, stack string, enc encrypt.Encrypter,
+	) (Backend, error)
 }

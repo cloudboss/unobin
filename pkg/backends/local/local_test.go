@@ -15,17 +15,17 @@ func TestTypeCreatesLocalState(t *testing.T) {
 	require.Equal(t, "local", registered.Name)
 	config, err := cfg.Decode(registered.Configuration, map[string]any{"path": t.TempDir()})
 	require.NoError(t, err)
-	backend, err := registered.New(config, "factory", "stack", localencrypt.Noop{})
+	backend, err := registered.New(t.Context(), config, "factory", "stack", localencrypt.Noop{})
 	require.NoError(t, err)
 	require.Equal(t, "stack", backend.Stack())
-	_, err = backend.Current()
+	_, err = backend.Current(t.Context())
 	require.ErrorIs(t, err, state.ErrNoCurrent)
 }
 
 func TestTypeRejectsMissingPath(t *testing.T) {
 	registered := Type()
-	_, err := registered.New(&Config{}, "factory", "stack", nil)
+	_, err := registered.New(t.Context(), &Config{}, "factory", "stack", nil)
 	require.EqualError(t, err, "local backend: path is required")
-	_, err = registered.New(nil, "factory", "stack", nil)
+	_, err = registered.New(t.Context(), nil, "factory", "stack", nil)
 	require.EqualError(t, err, "local backend: missing or wrong configuration (got <nil>)")
 }

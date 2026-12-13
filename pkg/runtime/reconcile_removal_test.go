@@ -33,7 +33,7 @@ func TestReconcileUpdatesRetainedDependencyAfterConsumerRemoval(t *testing.T) {
 
 	result := applyOnce(t, makeExec("retained"))
 	require.EqualValues(t, 1, c.deletes)
-	after, err := store.Current()
+	after, err := store.Current(t.Context())
 	require.NoError(t, err)
 	require.Nil(t, after.Find("resource.b"))
 	assert.EqualValues(t, 99, result.Outputs["a-size"])
@@ -75,7 +75,7 @@ func TestReconcileUpdatesPriorDependencyWhenConsumerRepoints(t *testing.T) {
 	applyOnce(t, makeExec("initial"))
 	result := applyOnce(t, makeExec("repointed"))
 	require.EqualValues(t, 1, c.updates)
-	after, err := store.Current()
+	after, err := store.Current(t.Context())
 	require.NoError(t, err)
 	assert.EqualValues(t, 77, result.Outputs["a-size"])
 	assert.EqualValues(t, 77, after.Find("resource.a").Outputs["size"])

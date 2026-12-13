@@ -43,9 +43,9 @@ func writeTestSnapshot(t *testing.T, info Info, stack string, snap *state.Snapsh
 	t.Helper()
 	store, err := localstate.NewStore(".state", info.FactoryName, stack, encrypters.Noop{})
 	require.NoError(t, err)
-	rev, err := store.Write(snap)
+	rev, err := store.Write(t.Context(), snap)
 	require.NoError(t, err)
-	require.NoError(t, store.SetCurrent(rev))
+	require.NoError(t, store.SetCurrent(t.Context(), rev))
 	return rev
 }
 

@@ -52,7 +52,7 @@ func TestReconcileUpdatesForEachCompositeValues(t *testing.T) {
 	assert.EqualValues(t, 100, res.Outputs["repeated-one"])
 	assert.EqualValues(t, 199, res.Outputs["repeated-two"])
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	assert.EqualValues(t, 100, snap.Outputs["repeated-one"])
 	assert.EqualValues(t, 199, snap.Outputs["repeated-two"])

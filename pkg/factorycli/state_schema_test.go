@@ -2,6 +2,7 @@ package factorycli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"testing"
 
@@ -26,11 +27,13 @@ func TestStateSchemaReportsSelectedTypes(t *testing.T) {
 	}}
 	var calls int
 	constructor := backend.New
-	backend.New = func(config any, factory, stack string, enc encrypt.Encrypter) (
+	backend.New = func(
+		ctx context.Context, config any, factory, stack string, enc encrypt.Encrypter,
+	) (
 		sdkstate.Backend, error,
 	) {
 		calls++
-		return constructor(config, factory, stack, enc)
+		return constructor(ctx, config, factory, stack, enc)
 	}
 	root := newRootCmd(Info{FactoryName: "factory", Registries: &Registries{
 		Backends: []sdkstate.BackendType{backend}, Encrypters: localencrypt.Types(),

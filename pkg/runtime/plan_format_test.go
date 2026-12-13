@@ -125,7 +125,7 @@ func TestActionCheckpoint(t *testing.T) {
 		if err != nil {
 			return err.Error(), nil
 		}
-		snap, err := store.Get(result.WrittenRev)
+		snap, err := store.Get(t.Context(), result.WrittenRev)
 		if err != nil {
 			return err.Error(), nil
 		}
@@ -139,11 +139,11 @@ func TestActionCheckpoint(t *testing.T) {
 			action.value = []any{action.value}
 		}
 		_, applyErr := planAndApply(exec)
-		current, err := store.CurrentRev()
+		current, err := store.CurrentRev(t.Context())
 		require.NoError(t, err)
 		fmt.Fprintln(&got, "runs", action.runs, applyErr)
 		fmt.Fprintln(&got, "first revision current", result.WrittenRev == current)
-		after, err := store.Current()
+		after, err := store.Current(t.Context())
 		require.NoError(t, err)
 		require.Equal(t, snap, after)
 		return got.String(), nil

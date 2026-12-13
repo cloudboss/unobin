@@ -21,15 +21,15 @@ func TestRefreshPreservesNonResourceEntries(t *testing.T) {
 	snapshot.Outputs = map[string]any{"status": "complete"}
 	store := newStateStore(t)
 	snapshot.Stack = store.Stack()
-	revision, err := store.Write(snapshot)
+	revision, err := store.Write(t.Context(), snapshot)
 	require.NoError(t, err)
-	require.NoError(t, store.SetCurrent(revision))
+	require.NoError(t, store.SetCurrent(t.Context(), revision))
 	executor := &Executor{DAG: moveDAG(), Store: store, Factory: snapshot.Factory}
 	result, err := executor.Refresh(context.Background())
 	require.NoError(t, err)
 	require.Zero(t, result.Refreshed)
 	require.Zero(t, result.Dropped)
-	current, err := store.Current()
+	current, err := store.Current(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, snapshot.Entries, current.Entries)
 	require.Equal(t, snapshot.Outputs, current.Outputs)

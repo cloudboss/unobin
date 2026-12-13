@@ -706,15 +706,15 @@ func TestDestroyComparesPlannedConfiguration(t *testing.T) {
 			}
 			fmt.Fprintln(&got, next, historical, planned, reads, deletes)
 			if next == "empty" {
-				_, err := exec.Store.CurrentRev()
+				_, err := exec.Store.CurrentRev(t.Context())
 				require.ErrorIs(t, err, state.ErrNoCurrent)
 				fmt.Fprintln(&got, applyErr)
 				continue
 			}
-			snap, err := store.Current()
+			snap, err := store.Current(t.Context())
 			require.NoError(t, err)
 			if applyErr != nil {
-				rev, err := store.CurrentRev()
+				rev, err := store.CurrentRev(t.Context())
 				require.NoError(t, err)
 				require.Equal(t, before.WrittenRev, rev)
 			}
@@ -743,7 +743,7 @@ func TestDestroyAcceptsTemporaryCredentialRotation(t *testing.T) {
 	require.NotContains(t, string(encoded), "secret-")
 	_, err = planAndApplyExisting(exec, plan)
 	require.NoError(t, err)
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	require.Empty(t, snap.Entries)
 	var got strings.Builder

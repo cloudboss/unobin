@@ -250,7 +250,7 @@ func TestParallelLifecycleRace(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, int32(8), counters.deletes.Load())
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	require.NotNil(t, snap)
 	assert.Equal(t, state.CurrentFormatVersion, snap.FormatVersion)

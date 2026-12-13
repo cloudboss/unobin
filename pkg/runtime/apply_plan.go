@@ -57,7 +57,7 @@ func (e *Executor) ApplyPlan(ctx context.Context, pf *PlanFile) (result *ExecRes
 		err = NewApplyFailure(failure.Stage, errors.Join(failure.Cause, unlockErr))
 	}()
 
-	currentRev, err := checkedCurrentRevision(e.Store)
+	currentRev, err := checkedCurrentRevision(ctx, e.Store)
 	if err != nil {
 		return nil, NewApplyFailure(ApplyFailureSetup, err)
 	}
@@ -95,7 +95,7 @@ func (e *Executor) ApplyPlan(ctx context.Context, pf *PlanFile) (result *ExecRes
 		return nil, NewApplyFailure(ApplyFailureSetup, err)
 	}
 	if len(pf.StateMoves) > 0 {
-		if _, err := e.persist(rs); err != nil {
+		if _, err := e.persist(ctx, rs); err != nil {
 			return nil, NewApplyFailure(ApplyFailureSetup, err)
 		}
 	}
@@ -163,7 +163,7 @@ func (e *Executor) ApplyPlan(ctx context.Context, pf *PlanFile) (result *ExecRes
 	}
 	rs.next.Outputs = rs.outputs
 
-	rev, err := e.persist(rs)
+	rev, err := e.persist(ctx, rs)
 	if err != nil {
 		return nil, NewApplyFailure(ApplyFailureFinalize, err)
 	}
@@ -197,7 +197,7 @@ func (e *Executor) applyStep(
 		if step.Kind == NodeResource && !step.Composite {
 			return e.applyDestroy(ctx, rs, step)
 		}
-		return e.removeRecord(rs, step)
+		return e.removeRecord(ctx, rs, step)
 	}
 	if step.Composite {
 		node, ok := e.DAG.Nodes[declarationAddress(step.Address)]
@@ -349,7 +349,7 @@ func (e *Executor) applyAction(ctx context.Context, rs *runState, step *PlanStep
 	if step.Decision == DecisionRerun {
 		ver := rs.markNextDirty()
 		rs.mu.Unlock()
-		_, err := e.persistVersion(rs, ver)
+		_, err := e.persistVersion(ctx, rs, ver)
 		return diagnostic.Context("action completed but state write failed", err)
 	}
 	rs.mu.Unlock()
@@ -560,7 +560,7 @@ func (e *Executor) applyResource(
 		PruneUnusedScopes(rs.next)
 		ver := rs.markNextDirty()
 		rs.mu.Unlock()
-		if _, persistErr := e.persistVersion(rs, ver); persistErr != nil {
+		if _, persistErr := e.persistVersion(ctx, rs, ver); persistErr != nil {
 			return diagnostic.Context(
 				"replace: prior removal completed but state write failed", persistErr,
 			)
@@ -604,7 +604,7 @@ func (e *Executor) applyResource(
 	case DecisionCreate, DecisionUpdate, DecisionReplace:
 		ver := rs.markNextDirty()
 		rs.mu.Unlock()
-		_, err := e.persistVersion(rs, ver)
+		_, err := e.persistVersion(ctx, rs, ver)
 		if err != nil {
 			return diagnostic.Context(string(step.Decision)+" completed but state write failed", err)
 		}
@@ -797,7 +797,7 @@ func (e *Executor) applyDestroy(ctx context.Context, rs *runState, step *PlanSte
 			err)
 	}
 	if step.AlreadyGone {
-		return e.removeRecord(rs, step)
+		return e.removeRecord(ctx, rs, step)
 	}
 	receiver, err := newReceiverGuarded(rt)
 	if err != nil {
@@ -857,7 +857,7 @@ func (e *Executor) applyDestroy(ctx context.Context, rs *runState, step *PlanSte
 	PruneUnusedScopes(rs.next)
 	ver := rs.markNextDirty()
 	rs.mu.Unlock()
-	_, err = e.persistVersion(rs, ver)
+	_, err = e.persistVersion(ctx, rs, ver)
 	return diagnostic.Context("destroy completed but state write failed", err)
 }
 
@@ -865,13 +865,13 @@ func (e *Executor) applyDestroy(ctx context.Context, rs *runState, step *PlanSte
 // action entry, a composite library-call entry, or a resource the
 // plan already found absent - during a destroy. There is nothing to
 // delete; the entry is simply removed and the new snapshot written.
-func (e *Executor) removeRecord(rs *runState, step *PlanStep) error {
+func (e *Executor) removeRecord(ctx context.Context, rs *runState, step *PlanStep) error {
 	rs.mu.Lock()
 	rs.removeNext(step.Address)
 	PruneUnusedScopes(rs.next)
 	ver := rs.markNextDirty()
 	rs.mu.Unlock()
-	_, err := e.persistVersion(rs, ver)
+	_, err := e.persistVersion(ctx, rs, ver)
 	return err
 }
 

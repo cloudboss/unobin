@@ -351,7 +351,7 @@ func TestReplacementUsesSavedConfigurationDefaults(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, new("cluster-a"), h.resourceConfigs[0].Session.Endpoint)
 	require.Contains(t, h.resourceConfigs[0].Token, "secret-")
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, config, snap.Find("resource.item").Configuration)
 
@@ -414,7 +414,7 @@ func TestNonpersistentConsumersExcludeSecretsAndCheckPublicConfigDrift(t *testin
 	require.Len(t, h.actionConfigs, 1)
 	require.Equal(t, h.resourceConfigs[0].Token, h.actionConfigs[0].Token)
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	require.Nil(t, snap.Find("data-source.session"))
 	require.NotNil(t, snap.Find("data-source.persisted"))
@@ -625,7 +625,7 @@ func TestUnsavedRepeatedCompositeConditionalInputsStayOutOfState(t *testing.T) {
 	_, err = applyExec.ApplyPlan(context.Background(), pf)
 	require.NoError(t, err)
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	snapBytes, err := state.EncodeSnapshot(snap)
 	require.NoError(t, err)
@@ -671,7 +671,7 @@ func TestPersistenceCompositeComprehensionUsesCallerScope(t *testing.T) {
 	_, err = applyExec.ApplyPlan(context.Background(), pf)
 	require.NoError(t, err)
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	snapBytes, err := state.EncodeSnapshot(snap)
 	require.NoError(t, err)
@@ -777,7 +777,7 @@ func TestSyntaxPersistMetaKeyControlsNonpersistence(t *testing.T) {
 	_, err = applyExec.ApplyPlan(context.Background(), pf)
 	require.NoError(t, err)
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	require.Nil(t, snap.Find("data-source.session"))
 	require.NotNil(t, snap.Find("data-source.persisted"))

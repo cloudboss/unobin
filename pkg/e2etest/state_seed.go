@@ -1,6 +1,7 @@
 package e2etest
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -42,16 +43,16 @@ func seedState(workspace string, c CompiledCase) error {
 	if err != nil {
 		return err
 	}
-	rev, err := store.Write(snap)
+	rev, err := store.Write(context.Background(), snap)
 	if err != nil {
 		return fmt.Errorf("write state seed %s: %w", c.StateSeed, err)
 	}
-	if err := store.SetCurrent(rev); err != nil {
+	if err := store.SetCurrent(context.Background(), rev); err != nil {
 		return fmt.Errorf("set current state seed %s: %w", c.StateSeed, err)
 	}
 	for range c.ExtraStateSnapshots {
 		extra := sdkstate.NewSnapshot(snap.Factory, snap.Stack)
-		if _, err := store.Write(extra); err != nil {
+		if _, err := store.Write(context.Background(), extra); err != nil {
 			return fmt.Errorf("write extra state seed %s: %w", c.StateSeed, err)
 		}
 	}

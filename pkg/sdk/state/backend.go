@@ -15,23 +15,23 @@ import (
 // for a leaked lock.
 type Backend interface {
 	Stack() string
-	Current() (*Snapshot, error)
-	CurrentRev() (string, error)
-	Get(rev string) (*Snapshot, error)
-	Write(snap *Snapshot) (string, error)
-	SetCurrent(rev string) error
+	Current(ctx context.Context) (*Snapshot, error)
+	CurrentRev(ctx context.Context) (string, error)
+	Get(ctx context.Context, rev string) (*Snapshot, error)
+	Write(ctx context.Context, snap *Snapshot) (string, error)
+	SetCurrent(ctx context.Context, rev string) error
 	// List returns snapshot revisions from oldest to newest.
-	List() ([]string, error)
-	Delete(rev string) error
+	List(ctx context.Context) ([]string, error)
+	Delete(ctx context.Context, rev string) error
 	Lock(ctx context.Context) (Lock, error)
-	ForceUnlock() error
+	ForceUnlock(ctx context.Context) error
 }
 
 // Lock is a held exclusion on one stack. Callers must invoke
 // Unlock; a leaked lock blocks future apply and refresh runs until an
 // operator calls ForceUnlock.
 type Lock interface {
-	Unlock() error
+	Unlock(ctx context.Context) error
 }
 
 // ErrNoCurrent is returned by Backend.Current and Backend.CurrentRev when
@@ -40,8 +40,8 @@ var ErrNoCurrent = errors.New("no current snapshot")
 
 // ReadSnapshot checks the stack before a caller uses a stored revision.
 // Factory versions and content revisions can change between runs.
-func ReadSnapshot(store Backend, rev string) (*Snapshot, error) {
-	snap, err := store.Get(rev)
+func ReadSnapshot(ctx context.Context, store Backend, rev string) (*Snapshot, error) {
+	snap, err := store.Get(ctx, rev)
 	if err != nil {
 		return nil, err
 	}

@@ -69,7 +69,7 @@ func TestLibraryIdentityRejectsReboundAliasAtRoot(t *testing.T) {
 				)
 			}
 			applyOnce(t, makeExec(&original, "example.org/first"))
-			before, err := store.Current()
+			before, err := store.Current(t.Context())
 			require.NoError(t, err)
 			require.Equal(t, "example.org/first", before.Find("resource.one").Binding.LibraryPath)
 
@@ -78,7 +78,7 @@ func TestLibraryIdentityRejectsReboundAliasAtRoot(t *testing.T) {
 			assert.Zero(t, other.reads)
 			assert.Zero(t, other.deletes)
 			assert.Zero(t, other.creates)
-			after, err := store.Current()
+			after, err := store.Current(t.Context())
 			require.NoError(t, err)
 			assert.Equal(t, before.Entries, after.Entries)
 		})
@@ -125,7 +125,7 @@ func TestLibraryIdentityRejectsReboundAliasInComposite(t *testing.T) {
 			first := scopedConfigurationExecutor(t, source, origLibs)
 			first.Inputs = map[string]any{"endpoint": "ROOT"}
 			applyOnce(t, first)
-			before, err := first.Store.Current()
+			before, err := first.Store.Current(t.Context())
 			require.NoError(t, err)
 
 			nextWrapperPath := "example.org/wrapper-a"
@@ -161,7 +161,7 @@ func TestLibraryIdentityRejectsReboundAliasInComposite(t *testing.T) {
 			require.Error(t, err)
 			assert.Empty(t, otherReads)
 			assert.Empty(t, otherDeletes)
-			after, err := first.Store.Current()
+			after, err := first.Store.Current(t.Context())
 			require.NoError(t, err)
 			assert.Equal(t, before.Entries, after.Entries)
 		})
@@ -181,9 +181,9 @@ func TestLibraryIdentityApplyDestroyChecksPathBeforeAlreadyGone(t *testing.T) {
 		)
 	}
 	applyOnce(t, makeExec(&original, "example.org/first"))
-	before, err := store.Current()
+	before, err := store.Current(t.Context())
 	require.NoError(t, err)
-	rev, err := store.CurrentRev()
+	rev, err := store.CurrentRev(t.Context())
 	require.NoError(t, err)
 
 	pf := &PlanFile{
@@ -209,7 +209,7 @@ func TestLibraryIdentityApplyDestroyChecksPathBeforeAlreadyGone(t *testing.T) {
 	require.Error(t, err)
 	assert.Zero(t, other.reads)
 	assert.Zero(t, other.deletes)
-	after, err := store.Current()
+	after, err := store.Current(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, before.Entries, after.Entries)
 }
@@ -224,7 +224,7 @@ func TestLibraryIdentityRefreshChecksBindingBeforePriorConfig(t *testing.T) {
 		t, source, firstLibs, store,
 		state.FactoryInfo{Name: "stack", ContentRevision: "first"},
 	))
-	before, err := store.Current()
+	before, err := store.Current(t.Context())
 	require.NoError(t, err)
 
 	var configReads int
@@ -251,7 +251,7 @@ func TestLibraryIdentityRefreshChecksBindingBeforePriorConfig(t *testing.T) {
 	require.ErrorContains(t, err, "example.org/first")
 	assert.Zero(t, configReads)
 	assert.Zero(t, other.reads)
-	after, err := store.Current()
+	after, err := store.Current(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, before.Entries, after.Entries)
 }

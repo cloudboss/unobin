@@ -55,37 +55,40 @@ func TestGCSBackendConfigKebabNames(t *testing.T) {
 
 func TestNewLocalBackendAcceptsPlainConfig(t *testing.T) {
 	backend, err := Backends()[LocalName].New(
-		&LocalBackendConfig{Path: t.TempDir()}, "factory", "stack", encrypters.Noop{})
+		t.Context(), &LocalBackendConfig{Path: t.TempDir()}, "factory", "stack", encrypters.Noop{},
+	)
 	require.NoError(t, err)
 	assert.NotNil(t, backend)
 }
 
 func TestNewLocalBackendRequiresPath(t *testing.T) {
-	_, err := Backends()[LocalName].New(&LocalBackendConfig{}, "factory", "stack", encrypters.Noop{})
+	_, err := Backends()[LocalName].New(
+		t.Context(), &LocalBackendConfig{}, "factory", "stack", encrypters.Noop{},
+	)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "path is required")
 }
 
 func TestNewS3BackendRequiresBucket(t *testing.T) {
-	_, err := newS3Backend(&S3BackendConfig{}, "factory", "stack", nil)
+	_, err := newS3Backend(t.Context(), &S3BackendConfig{}, "factory", "stack", nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "bucket is required")
 }
 
 func TestNewS3BackendRejectsWrongConfigType(t *testing.T) {
-	_, err := newS3Backend(&LocalBackendConfig{}, "factory", "stack", nil)
+	_, err := newS3Backend(t.Context(), &LocalBackendConfig{}, "factory", "stack", nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "missing or wrong configuration")
 }
 
 func TestNewGCSBackendRequiresBucket(t *testing.T) {
-	_, err := newGCSBackend(&GCSBackendConfig{}, "factory", "stack", nil)
+	_, err := newGCSBackend(t.Context(), &GCSBackendConfig{}, "factory", "stack", nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "bucket is required")
 }
 
 func TestNewGCSBackendRejectsWrongConfigType(t *testing.T) {
-	_, err := newGCSBackend(&LocalBackendConfig{}, "factory", "stack", nil)
+	_, err := newGCSBackend(t.Context(), &LocalBackendConfig{}, "factory", "stack", nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "missing or wrong configuration")
 }

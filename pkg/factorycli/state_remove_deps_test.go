@@ -49,7 +49,7 @@ func (r *deleteOrderResource) Delete(
 
 func TestStateRemovePreservesTransitiveDestroyOrder(t *testing.T) {
 	store, _ := newStateMutationStore(t, "action.bridge")
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	snap.Find("action.bridge").DependsOn = []string{"resource.a"}
 	for _, name := range []string{"a", "z"} {
@@ -67,16 +67,16 @@ func TestStateRemovePreservesTransitiveDestroyOrder(t *testing.T) {
 		})
 	}
 	snap.Find("resource.z").DependsOn = []string{"action.bridge"}
-	rev, err := store.Write(snap)
+	rev, err := store.Write(t.Context(), snap)
 	require.NoError(t, err)
-	require.NoError(t, store.SetCurrent(rev))
+	require.NoError(t, store.SetCurrent(t.Context(), rev))
 
 	_, err = removeStateMetadata(
 		stateMetadata{Store: store, Stack: "dev"},
 		mustStateOperationRef(t, "action.bridge"),
 	)
 	require.NoError(t, err)
-	after, err := store.Current()
+	after, err := store.Current(t.Context())
 	require.NoError(t, err)
 	require.Nil(t, after.Find("action.bridge"))
 	assert.Equal(t, []string{"resource.a"}, after.Find("resource.z").DependsOn)

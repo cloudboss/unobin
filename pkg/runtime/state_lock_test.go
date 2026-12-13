@@ -75,7 +75,7 @@ type goldenStateLock struct {
 	calls int
 }
 
-func (l *goldenStateLock) Unlock() error {
+func (l *goldenStateLock) Unlock(context.Context) error {
 	l.calls++
 	return l.err
 }

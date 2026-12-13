@@ -165,11 +165,11 @@ func gcStateMetadataContext(
 		}
 	}()
 
-	revs, err := metadata.Store.List()
+	revs, err := metadata.Store.List(ctx)
 	if err != nil {
 		return nil, err
 	}
-	current, err := currentStateRevision(metadata.Store)
+	current, err := currentStateRevision(ctx, metadata.Store)
 	if err != nil {
 		return nil, err
 	}
@@ -182,7 +182,7 @@ func gcStateMetadataContext(
 		if *current == "" || !slices.Contains(revs, *current) {
 			return nil, fmt.Errorf("current revision %q is missing from the snapshot list", *current)
 		}
-		if _, err := state.ReadSnapshot(metadata.Store, *current); err != nil {
+		if _, err := state.ReadSnapshot(ctx, metadata.Store, *current); err != nil {
 			return nil, fmt.Errorf("current revision %q is unreadable: %w", *current, err)
 		}
 		keepSet[*current] = true
@@ -211,7 +211,7 @@ func gcStateMetadataContext(
 			}
 			return result, err
 		}
-		if err := metadata.Store.Delete(r); err != nil {
+		if err := metadata.Store.Delete(ctx, r); err != nil {
 			if deleted > 0 {
 				result = &stateGCMutation{
 					Stack: metadata.Stack, Deleted: deleted, Kept: len(revs) - deleted,
@@ -352,13 +352,13 @@ func runLockedStateMutation[T any](
 	if err != nil {
 		return nil, err
 	}
-	startingRevision, err := currentStateRevision(store)
+	startingRevision, err := currentStateRevision(ctx, store)
 	if err != nil {
 		return nil, release(err)
 	}
 	defer func() {
 		if err != nil && result == nil && recoverResult != nil {
-			current, currentErr := currentStateRevision(store)
+			current, currentErr := currentStateRevision(context.WithoutCancel(ctx), store)
 			if currentErr != nil {
 				err = errors.Join(err, currentErr)
 			} else if !sameOptionalString(startingRevision, current) && current != nil {
@@ -370,7 +370,7 @@ func runLockedStateMutation[T any](
 	if startingRevision == nil {
 		return nil, state.ErrNoCurrent
 	}
-	snap, err := state.ReadSnapshot(store, *startingRevision)
+	snap, err := state.ReadSnapshot(ctx, store, *startingRevision)
 	if err != nil {
 		return nil, err
 	}
@@ -399,11 +399,11 @@ func moveStateMetadataContext(
 		}
 		movedCount = len(moved)
 
-		rev, err := metadata.Store.Write(next)
+		rev, err := metadata.Store.Write(ctx, next)
 		if err != nil {
 			return nil, err
 		}
-		if err := metadata.Store.SetCurrent(rev); err != nil {
+		if err := metadata.Store.SetCurrent(ctx, rev); err != nil {
 			return nil, err
 		}
 		return &stateMoveMutation{
@@ -525,11 +525,11 @@ func removeStateMetadataContext(
 			return nil, err
 		}
 
-		rev, err := metadata.Store.Write(snap)
+		rev, err := metadata.Store.Write(ctx, snap)
 		if err != nil {
 			return nil, err
 		}
-		if err := metadata.Store.SetCurrent(rev); err != nil {
+		if err := metadata.Store.SetCurrent(ctx, rev); err != nil {
 			return nil, err
 		}
 		return &stateRemoveMutation{
@@ -612,7 +612,7 @@ func newStateForceUnlockCmd(info Info) *cobra.Command {
 			if err != nil {
 				return commandResultFailure(cmd, format, collector.Diagnostics(), err)
 			}
-			if err := metadata.Store.ForceUnlock(); err != nil {
+			if err := metadata.Store.ForceUnlock(ctx); err != nil {
 				return commandResultFailure(cmd, format, collector.Diagnostics(), err)
 			}
 			if format.Machine() {
@@ -650,13 +650,13 @@ func newStateListCmd(info Info) *cobra.Command {
 			if err != nil {
 				return commandResultFailure(cmd, format, collector.Diagnostics(), err)
 			}
-			revision, err := currentStateRevision(metadata.Store)
+			revision, err := currentStateRevision(ctx, metadata.Store)
 			if err != nil {
 				return commandResultFailure(cmd, format, collector.Diagnostics(), err)
 			}
 			var snapshot *state.Snapshot
 			if revision != nil {
-				snapshot, err = state.ReadSnapshot(metadata.Store, *revision)
+				snapshot, err = state.ReadSnapshot(ctx, metadata.Store, *revision)
 				if err != nil {
 					return commandResultFailure(cmd, format, collector.Diagnostics(), err)
 				}
@@ -707,14 +707,14 @@ func newStateSnapshotsListCmd(info Info) *cobra.Command {
 			if err != nil {
 				return commandResultFailure(cmd, format, collector.Diagnostics(), err)
 			}
-			revs, err := metadata.Store.List()
+			revs, err := metadata.Store.List(ctx)
 			if err != nil {
 				return commandResultFailure(cmd, format, collector.Diagnostics(), err)
 			}
 			if revs == nil {
 				revs = []string{}
 			}
-			current, err := currentStateRevision(metadata.Store)
+			current, err := currentStateRevision(ctx, metadata.Store)
 			if err != nil {
 				return commandResultFailure(cmd, format, collector.Diagnostics(), err)
 			}
@@ -766,7 +766,7 @@ func newStateShowCmd(info Info) *cobra.Command {
 			if err != nil {
 				return commandResultFailure(cmd, format, collector.Diagnostics(), err)
 			}
-			revision, err := currentStateRevision(metadata.Store)
+			revision, err := currentStateRevision(ctx, metadata.Store)
 			if err != nil {
 				return commandResultFailure(cmd, format, collector.Diagnostics(), err)
 			}
@@ -775,7 +775,7 @@ func newStateShowCmd(info Info) *cobra.Command {
 					cmd, format, collector.Diagnostics(), state.ErrNoCurrent,
 				)
 			}
-			snap, err := state.ReadSnapshot(metadata.Store, *revision)
+			snap, err := state.ReadSnapshot(ctx, metadata.Store, *revision)
 			if err != nil {
 				return commandResultFailure(cmd, format, collector.Diagnostics(), err)
 			}
@@ -822,9 +822,9 @@ func newStatePullCmd(info Info) *cobra.Command {
 			}
 			var snap *state.Snapshot
 			if len(args) == 0 {
-				snap, err = store.Current()
+				snap, err = store.Current(ctx)
 			} else {
-				snap, err = state.ReadSnapshot(store, args[0])
+				snap, err = state.ReadSnapshot(ctx, store, args[0])
 			}
 			if err != nil {
 				return err
@@ -868,8 +868,8 @@ func loadStateMetadata(
 	return stateMetadata{Store: stateRT.store, Stack: stateRT.stack}, nil
 }
 
-func currentStateRevision(store state.Backend) (*string, error) {
-	revision, err := store.CurrentRev()
+func currentStateRevision(ctx context.Context, store state.Backend) (*string, error) {
+	revision, err := store.CurrentRev(ctx)
 	if errors.Is(err, state.ErrNoCurrent) {
 		return nil, nil
 	}

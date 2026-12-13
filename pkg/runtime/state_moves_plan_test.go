@@ -22,7 +22,7 @@ func TestScopeOnlyMovePreservesArgumentsOnApplyError(t *testing.T) {
 	store := newStateStore(t)
 	initExec := buildNPExecutor(t, "lifecycle-local-auth", libs, store, nil, "data-source.app")
 	mustPlanAndApply(t, initExec)
-	before, err := store.Current()
+	before, err := store.Current(t.Context())
 	require.NoError(t, err)
 	require.Nil(t, before.Find("data-source.app"))
 	require.NotNil(t, before.FindScope("data-source.app"))
@@ -38,7 +38,7 @@ func TestScopeOnlyMovePreservesArgumentsOnApplyError(t *testing.T) {
 	h.mu.Unlock()
 	_, err = moved.ApplyPlan(t.Context(), pf)
 	require.ErrorContains(t, err, "auth service unavailable")
-	after, err := store.Current()
+	after, err := store.Current(t.Context())
 	require.NoError(t, err)
 	require.NotNil(t, after.Find("data-source.moved/resource.child"))
 	require.NotNil(t, after.FindScope("data-source.moved"))
@@ -370,7 +370,7 @@ func TestApplyPlanExecutesRecordedStateMove(t *testing.T) {
 	_, err := planAndApply(exec)
 	require.NoError(t, err)
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	assert.Nil(t, snap.Find("resource.old"))
 	ent := snap.Find("resource.new")
@@ -398,7 +398,7 @@ func TestApplyPersistsStateMoveBeforeLaterUpdateError(t *testing.T) {
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "intentional update failure")
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	assert.Nil(t, snap.Find("resource.old"))
 	assert.NotNil(t, snap.Find("resource.new"))
@@ -425,7 +425,7 @@ func TestApplyPlanRejectsRecordedStateMoveDestinationConflict(t *testing.T) {
 		stateMovePlanEntry("resource.old"),
 		stateMovePlanEntry("resource.new"),
 	)
-	rev, err := store.CurrentRev()
+	rev, err := store.CurrentRev(t.Context())
 	require.NoError(t, err)
 	exec := planTestExecutor(
 		t, stateMoveRootSource(t), resourceModules(&resourceCounters{}), store, stack,

@@ -482,7 +482,7 @@ func TestExecutorResolvesEveryGoBoundaryAndKeepsLogicalState(t *testing.T) {
 	require.True(t, dataPlan)
 	require.True(t, dataApply)
 
-	snapshot, err := store.Current()
+	snapshot, err := store.Current(t.Context())
 	require.NoError(t, err)
 	for _, entry := range snapshot.Entries {
 		assertLogicalAssetValue(t, entry.Inputs)
@@ -553,7 +553,7 @@ func TestExecutorResolvesAssetReferencesForPriorAndLifecycleCalls(t *testing.T) 
 	_, err = exec.Refresh(context.Background())
 	require.NoError(t, err)
 	assertAssetBoundaryRecordUnder(t, recorder, "resource-read", refreshRoot)
-	snapshot, err := store.Current()
+	snapshot, err := store.Current(t.Context())
 	require.NoError(t, err)
 	for _, entry := range snapshot.Entries {
 		assertLogicalAssetValue(t, entry.Inputs)
@@ -572,7 +572,7 @@ func TestExecutorResolvesAssetReferencesForPriorAndLifecycleCalls(t *testing.T) 
 	applyAssetBoundaryPlan(t, exec, destroyPlan, destroyApplyRoot)
 	assertAssetBoundaryRecordUnder(t, recorder, "resource-delete", destroyApplyRoot)
 
-	snapshot, err = store.Current()
+	snapshot, err = store.Current(t.Context())
 	require.NoError(t, err)
 	for _, entry := range snapshot.Entries {
 		assertLogicalAssetValue(t, entry.Inputs)

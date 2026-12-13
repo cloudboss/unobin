@@ -297,9 +297,9 @@ func TestPersistenceCompiledLifecycles(t *testing.T) {
 				"persist-basic", "dev", encrypters.Noop{},
 			)
 			require.NoError(t, err)
-			rev, err := store.Write(legacySnap)
+			rev, err := store.Write(t.Context(), legacySnap)
 			require.NoError(t, err)
-			require.NoError(t, store.SetCurrent(rev))
+			require.NoError(t, store.SetCurrent(t.Context(), rev))
 
 			mustRunFactoryCLI(t, workDir, basicBin, "refresh", "-c", stackPath)
 			upgraded, upgradedJSON := pullStateSnapshot(t, workDir, basicBin, stackPath)

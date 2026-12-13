@@ -230,7 +230,7 @@ func TestRequiredEvaluatedInputBeforeReplacement(t *testing.T) {
 	require.EqualValues(t, 1, seedRuns)
 	require.EqualValues(t, 1, c.creates)
 	require.Zero(t, c.deletes)
-	snapshot, err := store.Current()
+	snapshot, err := store.Current(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, "old", snapshot.Find("resource.consumer").Inputs["name"])
 }

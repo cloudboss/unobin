@@ -276,7 +276,7 @@ func TestConditionalResourcePlanAppliesOnce(t *testing.T) {
 				wantID = tt.newName + ":" + tt.ref
 			}
 			require.Equal(t, wantID, result.Outputs["id"])
-			snapshot, err := store.Current()
+			snapshot, err := store.Current(t.Context())
 			require.NoError(t, err)
 			require.Equal(t, map[string]any{
 				"name": tt.newName, "ref": tt.ref, "size": tt.size,

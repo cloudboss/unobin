@@ -85,16 +85,22 @@ func NewStore(
 
 // Current returns the snapshot named by the current pointer. Returns
 // sdkstate.ErrNoCurrent when no snapshot has been written yet.
-func (s *Store) Current() (*sdkstate.Snapshot, error) {
+func (s *Store) Current(ctx context.Context) (*sdkstate.Snapshot, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	rev, err := s.currentRev()
 	if err != nil {
 		return nil, err
 	}
-	return sdkstate.ReadSnapshot(s, rev)
+	return sdkstate.ReadSnapshot(ctx, s, rev)
 }
 
 // CurrentRev returns the rev the current pointer names, or sdkstate.ErrNoCurrent.
-func (s *Store) CurrentRev() (string, error) {
+func (s *Store) CurrentRev(ctx context.Context) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	return s.currentRev()
 }
 
@@ -104,12 +110,15 @@ func (s *Store) CurrentRev() (string, error) {
 // (because two writes share the same nanosecond), a numeric suffix
 // is appended until the path is fresh, so uniqueness does not depend
 // on the clock advancing between writes.
-func (s *Store) Write(snap *sdkstate.Snapshot) (string, error) {
+func (s *Store) Write(ctx context.Context, snap *sdkstate.Snapshot) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	body, err := sdkstate.EncodeSnapshot(snap)
 	if err != nil {
 		return "", err
 	}
-	sealed, err := sdkstate.Seal(context.Background(), body, sdkstate.PayloadTypeState, s.enc)
+	sealed, err := sdkstate.Seal(ctx, body, sdkstate.PayloadTypeState, s.enc)
 	if err != nil {
 		return "", err
 	}
@@ -205,7 +214,10 @@ func lockToken() []byte {
 // ForceUnlock removes the lock marker without checking who holds it.
 // Operators run this to recover after a leaked lock and must ensure
 // no concurrent run is in progress.
-func (s *Store) ForceUnlock() error {
+func (s *Store) ForceUnlock(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	err := os.Remove(filepath.Join(s.dir, "lock"))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
@@ -219,7 +231,10 @@ type fileLock struct {
 	token []byte
 }
 
-func (l *fileLock) Unlock() error {
+func (l *fileLock) Unlock(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	curInfo, err := os.Lstat(l.path)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -246,9 +261,12 @@ func (l *fileLock) Unlock() error {
 
 // SetCurrent atomically points "current" at the named rev. The snapshot
 // must already exist.
-func (s *Store) SetCurrent(rev string) error {
+func (s *Store) SetCurrent(ctx context.Context, rev string) error {
 	if err := sdkstate.ValidateRevision(rev); err != nil {
 		return fmt.Errorf("set-current %s: %w", rev, err)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	if _, err := os.Stat(s.snapshotPath(rev)); err != nil {
 		return fmt.Errorf("set-current %s: %w", rev, err)
@@ -257,16 +275,19 @@ func (s *Store) SetCurrent(rev string) error {
 }
 
 // Get returns the snapshot with the given rev.
-func (s *Store) Get(rev string) (*sdkstate.Snapshot, error) {
+func (s *Store) Get(ctx context.Context, rev string) (*sdkstate.Snapshot, error) {
 	if err := sdkstate.ValidateRevision(rev); err != nil {
 		return nil, fmt.Errorf("local store: get %s: %w", rev, err)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	sealed, err := os.ReadFile(s.snapshotPath(rev))
 	if err != nil {
 		return nil, err
 	}
 	body, err := sdkstate.Open(
-		context.Background(),
+		ctx,
 		sealed,
 		sdkstate.PayloadTypeState,
 		func(context.Context, *sdkstate.Ref) (sdkencrypt.Encrypter, error) {
@@ -280,7 +301,10 @@ func (s *Store) Get(rev string) (*sdkstate.Snapshot, error) {
 }
 
 // List returns the revs of every stored snapshot in chronological order.
-func (s *Store) List() ([]string, error) {
+func (s *Store) List(ctx context.Context) ([]string, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	entries, err := os.ReadDir(filepath.Join(s.dir, "snapshots"))
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -301,9 +325,12 @@ func (s *Store) List() ([]string, error) {
 
 // Delete removes the snapshot with the given rev. Removing a rev that
 // does not exist is not an error.
-func (s *Store) Delete(rev string) error {
+func (s *Store) Delete(ctx context.Context, rev string) error {
 	if err := sdkstate.ValidateRevision(rev); err != nil {
 		return fmt.Errorf("local store: delete %s: %w", rev, err)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	err := os.Remove(s.snapshotPath(rev))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {

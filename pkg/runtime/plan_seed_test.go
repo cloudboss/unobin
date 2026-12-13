@@ -228,7 +228,7 @@ func TestReplaceSuppressesPriorOutputs(t *testing.T) {
 	_, err = planAndApplyExisting(second, plan)
 	require.NoError(t, err)
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	ent := snap.Find("resource.it")
 	require.NotNil(t, ent)
@@ -277,7 +277,7 @@ func TestCompositeArgumentsFollowReplacedResources(t *testing.T) {
 		}
 		_, applyErr := planAndApplyExisting(exec, plan)
 		fmt.Fprintln(&got, "apply", applyErr)
-		snap, err := exec.Store.Current()
+		snap, err := exec.Store.Current(t.Context())
 		require.NoError(t, err)
 		next, err := exec.Plan(t.Context())
 		require.NoError(t, err)
@@ -295,7 +295,7 @@ func TestCompositeArgumentsFollowReplacedResources(t *testing.T) {
 		_, err = planAndApply(exec)
 		require.ErrorIs(t, err, updateErr)
 		fmt.Fprintln(&got, err)
-		partial, err := exec.Store.Current()
+		partial, err := exec.Store.Current(t.Context())
 		require.NoError(t, err)
 		fmt.Fprintln(&got, "after failure", partial.Find("resource.a").Outputs)
 		updateErr = nil
@@ -303,7 +303,7 @@ func TestCompositeArgumentsFollowReplacedResources(t *testing.T) {
 		require.NoError(t, err)
 		_, err = planAndApplyExisting(exec, retry)
 		require.NoError(t, err)
-		final, err := exec.Store.Current()
+		final, err := exec.Store.Current(t.Context())
 		require.NoError(t, err)
 		for _, step := range retry.Steps {
 			if !step.Composite {
@@ -409,7 +409,7 @@ func TestCompositeOutputPendingWhenInternalReplaces(t *testing.T) {
 
 	_, err = planAndApplyExisting(second, plan)
 	require.NoError(t, err)
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	ent := snap.Find("resource.it")
 	require.NotNil(t, ent)

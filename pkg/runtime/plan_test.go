@@ -1073,16 +1073,16 @@ func TestResourceObservationTransitions(t *testing.T) {
 		info := state.FactoryInfo{Name: "test-stack"}
 		exec := planTestExecutor(t, src, libs, store, info)
 		applyOnce(t, exec)
-		before, err := store.Current()
+		before, err := store.Current(t.Context())
 		require.NoError(t, err)
 		entry := before.Find("resource.one")
 		require.NotNil(t, entry)
 		var omitted string
 		if tc.name == "omitted" {
 			entry.Outputs = nil
-			omitted, err = store.Write(before)
+			omitted, err = store.Write(t.Context(), before)
 			require.NoError(t, err)
-			require.NoError(t, store.SetCurrent(omitted))
+			require.NoError(t, store.SetCurrent(t.Context(), omitted))
 		}
 
 		plan, err := exec.Plan(t.Context())
@@ -1100,7 +1100,7 @@ func TestResourceObservationTransitions(t *testing.T) {
 		require.Equal(t, step.Gone(), restored.Gone())
 		_, err = exec.ApplyPlan(t.Context(), saved)
 		require.NoError(t, err)
-		after, err := store.Current()
+		after, err := store.Current(t.Context())
 		require.NoError(t, err)
 		fields, err := json.Marshal([]map[string]any{
 			entry.Outputs, step.PriorOutputs, step.ObservedOutputs, after.Find("resource.one").Outputs,
@@ -1109,16 +1109,16 @@ func TestResourceObservationTransitions(t *testing.T) {
 		fmt.Fprintln(&got, tc.name, step.Decision, step.Drift(), step.Gone(),
 			calls.creates, calls.updates, string(fields))
 		if omitted != "" {
-			require.NoError(t, store.SetCurrent(omitted))
+			require.NoError(t, store.SetCurrent(t.Context(), omitted))
 			_, err = exec.Refresh(t.Context())
 			require.NoError(t, err)
-			refreshed, err := store.Current()
+			refreshed, err := store.Current(t.Context())
 			require.NoError(t, err)
 			fmt.Fprintln(&got, "refresh", refreshed.Find("resource.one").Outputs)
-			require.NoError(t, store.SetCurrent(omitted))
+			require.NoError(t, store.SetCurrent(t.Context(), omitted))
 			exec.Destroy = true
 			applyOnce(t, exec)
-			destroyed, err := store.Current()
+			destroyed, err := store.Current(t.Context())
 			require.NoError(t, err)
 			fmt.Fprintln(&got, "deletes", calls.deletes, destroyed.Entries)
 		}
@@ -1193,9 +1193,9 @@ func TestPlanMigratesPriorOutputsOnSchemaBump(t *testing.T) {
 		Inputs:        map[string]any{"name": "alpha", "size": float64(1)},
 		Outputs:       map[string]any{"id": "fake-alpha", "name": "alpha", "size": float64(1)},
 	}}
-	rev, err := store.Write(prior)
+	rev, err := store.Write(t.Context(), prior)
 	require.NoError(t, err)
-	require.NoError(t, store.SetCurrent(rev))
+	require.NoError(t, store.SetCurrent(t.Context(), rev))
 
 	var c resourceCounters
 	libs := map[string]*Library{
@@ -1253,9 +1253,9 @@ func TestPlanErrorsWhenSchemaBumpHasNoMigrate(t *testing.T) {
 		Inputs:        map[string]any{"name": "alpha", "size": float64(1)},
 		Outputs:       map[string]any{"id": "fake-alpha"},
 	}}
-	rev, err := store.Write(prior)
+	rev, err := store.Write(t.Context(), prior)
 	require.NoError(t, err)
-	require.NoError(t, store.SetCurrent(rev))
+	require.NoError(t, store.SetCurrent(t.Context(), rev))
 
 	var c resourceCounters
 	libs := map[string]*Library{
@@ -1300,9 +1300,9 @@ func TestPlanMigratesPriorInputsOnSchemaBump(t *testing.T) {
 		Inputs:        map[string]any{"label": "alpha", "size": float64(1)},
 		Outputs:       map[string]any{"id": "fake-alpha", "name": "alpha", "size": float64(1)},
 	}}
-	rev, err := store.Write(prior)
+	rev, err := store.Write(t.Context(), prior)
 	require.NoError(t, err)
-	require.NoError(t, store.SetCurrent(rev))
+	require.NoError(t, store.SetCurrent(t.Context(), rev))
 
 	var c resourceCounters
 	plan := runPlan(t, src, inputMigratingLibs(&c), store)
@@ -1335,9 +1335,9 @@ func TestApplyUpdateReceivesMigratedPriorInputs(t *testing.T) {
 		Inputs:        map[string]any{"label": "alpha", "size": float64(1)},
 		Outputs:       map[string]any{"id": "fake-alpha", "name": "alpha", "size": float64(1)},
 	}}
-	rev, err := store.Write(prior)
+	rev, err := store.Write(t.Context(), prior)
 	require.NoError(t, err)
-	require.NoError(t, store.SetCurrent(rev))
+	require.NoError(t, store.SetCurrent(t.Context(), rev))
 
 	var c resourceCounters
 	libs := inputMigratingLibs(&c)
@@ -1353,7 +1353,7 @@ func TestApplyUpdateReceivesMigratedPriorInputs(t *testing.T) {
 		"Update should see the migrated prior input name, not the raw v1 entry")
 	require.EqualValues(t, 1, c.gotInputMigratePrior.Inputs.Size)
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	ent := snap.Find("resource.one")
 	require.NotNil(t, ent)
@@ -1371,9 +1371,9 @@ func seedPrior(
 	t.Helper()
 	snap := state.NewSnapshot(stack, store.Stack())
 	snap.Entries = entries
-	rev, err := store.Write(snap)
+	rev, err := store.Write(t.Context(), snap)
 	require.NoError(t, err)
-	require.NoError(t, store.SetCurrent(rev))
+	require.NoError(t, store.SetCurrent(t.Context(), rev))
 }
 
 func TestPlanDefaultsOverlayPreventsSpuriousUpdate(t *testing.T) {
@@ -1456,7 +1456,7 @@ func TestApplyDefaultsOverlayAdditiveFieldMakesNoCloudUpdate(t *testing.T) {
 	require.Equal(t, int64(0), atomic.LoadInt64(&c.updates), "no cloud update")
 	require.Equal(t, int64(0), atomic.LoadInt64(&c.creates))
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	ent := snap.Find("resource.one")
 	require.NotNil(t, ent)
@@ -1494,7 +1494,7 @@ func TestApplyDefaultsOverlayUpdateSeesFilledPriorDefault(t *testing.T) {
 	require.EqualValues(t, 7, c.gotUpdatePrior.Inputs.Size,
 		"Update should see the overlaid default as the prior, not zero")
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	ent := snap.Find("resource.one")
 	require.NotNil(t, ent)
@@ -2185,27 +2185,31 @@ type noOpPlanStore struct {
 
 func (s noOpPlanStore) Stack() string { return s.stack }
 
-func (noOpPlanStore) Current() (*state.Snapshot, error) { return nil, state.ErrNoCurrent }
+func (noOpPlanStore) Current(context.Context) (*state.Snapshot, error) {
+	return nil, state.ErrNoCurrent
+}
 
-func (noOpPlanStore) CurrentRev() (string, error) { return "", state.ErrNoCurrent }
+func (noOpPlanStore) CurrentRev(context.Context) (string, error) { return "", state.ErrNoCurrent }
 
-func (noOpPlanStore) Get(string) (*state.Snapshot, error) { return nil, state.ErrNoCurrent }
+func (noOpPlanStore) Get(context.Context, string) (*state.Snapshot, error) {
+	return nil, state.ErrNoCurrent
+}
 
-func (noOpPlanStore) Write(*state.Snapshot) (string, error) { return "", nil }
+func (noOpPlanStore) Write(context.Context, *state.Snapshot) (string, error) { return "", nil }
 
-func (noOpPlanStore) SetCurrent(string) error { return nil }
+func (noOpPlanStore) SetCurrent(context.Context, string) error { return nil }
 
-func (noOpPlanStore) List() ([]string, error) { return nil, nil }
+func (noOpPlanStore) List(context.Context) ([]string, error) { return nil, nil }
 
-func (noOpPlanStore) Delete(string) error { return nil }
+func (noOpPlanStore) Delete(context.Context, string) error { return nil }
 
 func (noOpPlanStore) Lock(context.Context) (state.Lock, error) { return noOpPlanLock{}, nil }
 
-func (noOpPlanStore) ForceUnlock() error { return nil }
+func (noOpPlanStore) ForceUnlock(context.Context) error { return nil }
 
 type noOpPlanLock struct{}
 
-func (noOpPlanLock) Unlock() error { return nil }
+func (noOpPlanLock) Unlock(context.Context) error { return nil }
 
 func BenchmarkPlanLargeAlreadyCheckedFactory(b *testing.B) {
 	const nodeCount = 300

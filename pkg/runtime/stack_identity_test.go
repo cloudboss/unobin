@@ -44,7 +44,7 @@ func TestApplyPlanStackIdentity(t *testing.T) {
 				require.NoError(t, err)
 				assert.Equal(t, 1, store.lockCalls)
 				require.NotNil(t, result)
-				snapshot, err := store.Current()
+				snapshot, err := store.Current(t.Context())
 				require.NoError(t, err)
 				assert.Equal(t, "prod", snapshot.Stack)
 				return
@@ -55,7 +55,7 @@ func TestApplyPlanStackIdentity(t *testing.T) {
 			failure, ok := AsApplyFailure(err)
 			require.True(t, ok)
 			assert.Equal(t, ApplyFailureSetup, failure.Stage)
-			_, err = store.CurrentRev()
+			_, err = store.CurrentRev(t.Context())
 			assert.ErrorIs(t, err, state.ErrNoCurrent)
 		})
 	}
@@ -79,15 +79,15 @@ func TestCurrentStateBeforeProviderCalls(t *testing.T) {
 			dir := filepath.Join(store.Root, store.Factory, store.Stack())
 			require.NoError(t, os.WriteFile(filepath.Join(dir, "current"), nil, 0o600))
 		} else {
-			snap, err := store.Current()
+			snap, err := store.Current(t.Context())
 			require.NoError(t, err)
 			snap.Stack = ""
 			if problem == "foreign" {
 				snap.Stack = "staging"
 			}
-			rev, err := store.Write(snap)
+			rev, err := store.Write(t.Context(), snap)
 			require.NoError(t, err)
-			require.NoError(t, store.SetCurrent(rev))
+			require.NoError(t, store.SetCurrent(t.Context(), rev))
 			plan.StateRev = rev
 		}
 		calls = resourceCounters{}

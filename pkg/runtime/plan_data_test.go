@@ -355,7 +355,7 @@ func TestApplySavedPlanPreservesNegativeZeroInData(t *testing.T) {
 	_, err := planAndApply(exec)
 	require.NoError(t, err)
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	entry := snap.Find("data-source.cfg")
 	require.NotNil(t, entry)
@@ -379,7 +379,7 @@ func TestDataStoredInStateAndPruned(t *testing.T) {
 		DAG: g, SyntaxSource: syntaxSource, Libraries: libs, Store: store, Factory: stack,
 	})
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	ent := snap.Find("data-source.cfg")
 	require.NotNil(t, ent, "the data read belongs in state")
@@ -407,7 +407,7 @@ func TestDataStoredInStateAndPruned(t *testing.T) {
 	}
 	_, err = planAndApplyExisting(second, plan)
 	require.NoError(t, err)
-	snap, err = store.Current()
+	snap, err = store.Current(t.Context())
 	require.NoError(t, err)
 	require.Nil(t, snap.Find("data-source.cfg"))
 }
@@ -879,7 +879,7 @@ func TestDestroyRemovesDataEntry(t *testing.T) {
 	_, err := planAndApply(destroy)
 	require.NoError(t, err)
 	require.Equal(t, readsBefore, reads, "destroy reads no data sources")
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	require.Nil(t, snap.Find("data-source.cfg"))
 	require.Nil(t, snap.Find("resource.one"))

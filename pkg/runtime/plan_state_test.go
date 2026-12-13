@@ -16,14 +16,14 @@ type advancingStateBackend struct {
 	afterRead func()
 }
 
-func (b *advancingStateBackend) Current() (*state.Snapshot, error) {
-	snapshot, err := b.Backend.Current()
+func (b *advancingStateBackend) Current(ctx context.Context) (*state.Snapshot, error) {
+	snapshot, err := b.Backend.Current(ctx)
 	b.advance()
 	return snapshot, err
 }
 
-func (b *advancingStateBackend) Get(revision string) (*state.Snapshot, error) {
-	snapshot, err := b.Backend.Get(revision)
+func (b *advancingStateBackend) Get(ctx context.Context, revision string) (*state.Snapshot, error) {
+	snapshot, err := b.Backend.Get(ctx, revision)
 	b.advance()
 	return snapshot, err
 }
@@ -38,7 +38,7 @@ func (b *advancingStateBackend) advance() {
 func TestPlanUsesSnapshotRevision(t *testing.T) {
 	store := newStateStore(t)
 	seedIncrementalState(t, store)
-	revision, err := store.CurrentRev()
+	revision, err := store.CurrentRev(t.Context())
 	require.NoError(t, err)
 	entry := &state.Entry{
 		Address: "resource.concurrent", Category: "resource",
@@ -60,7 +60,7 @@ func TestPlanUsesSnapshotRevision(t *testing.T) {
 	require.NoError(t, err)
 	_, err = executor.ApplyPlan(t.Context(), saved)
 	require.ErrorContains(t, err, "state-rev drift")
-	current, err := store.Current()
+	current, err := store.Current(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, []*state.Entry{entry}, current.Entries)
 }
@@ -71,11 +71,11 @@ type planReadErrorBackend struct {
 	snapshotErr error
 }
 
-func (b *planReadErrorBackend) CurrentRev() (string, error) {
+func (b *planReadErrorBackend) CurrentRev(context.Context) (string, error) {
 	return "revision", b.revisionErr
 }
 
-func (b *planReadErrorBackend) Get(string) (*state.Snapshot, error) {
+func (b *planReadErrorBackend) Get(context.Context, string) (*state.Snapshot, error) {
 	return nil, b.snapshotErr
 }
 

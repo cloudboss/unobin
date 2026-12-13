@@ -126,7 +126,7 @@ func TestStateScopesKeepCompositeInputsPrivate(t *testing.T) {
 	exec := scopedConfigurationExecutor(t, source, libs)
 	exec.Inputs = map[string]any{"endpoint": "ROOT"}
 	applyOnce(t, exec)
-	snapshot, err := exec.Store.Current()
+	snapshot, err := exec.Store.Current(t.Context())
 	require.NoError(t, err)
 	for _, entry := range snapshot.Entries {
 		if entry.Composite {

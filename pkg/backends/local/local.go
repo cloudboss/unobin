@@ -1,6 +1,7 @@
 package local
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -34,13 +35,18 @@ func Type() state.BackendType {
 	}
 }
 
-func newBackend(config any, factory, stack string, enc encrypt.Encrypter) (state.Backend, error) {
+func newBackend(
+	ctx context.Context, config any, factory, stack string, enc encrypt.Encrypter,
+) (state.Backend, error) {
 	c, ok := config.(*Config)
 	if !ok {
 		return nil, fmt.Errorf("local backend: missing or wrong configuration (got %T)", config)
 	}
 	if c.Path == "" {
 		return nil, errors.New("local backend: path is required")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	return localstate.NewStore(c.Path, factory, stack, enc)
 }

@@ -250,7 +250,7 @@ func TestApplyReconcilesMutatedDependency(t *testing.T) {
 	}
 	applyOnce(t, exec)
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	a := findEntry(t, snap, "resource.a")
 	b := findEntry(t, snap, "resource.b")
@@ -314,7 +314,7 @@ func TestApplyReconcilesNestedForEachOutputs(t *testing.T) {
 	executor := applyPlanTestExecutor(t, fixture("for-each"), libraries, store, factory)
 	result := applyOnce(t, executor)
 	assert.Equal(t, map[string]any{"first": int64(99), "second": int64(99)}, result.Outputs)
-	snapshot, err := store.Current()
+	snapshot, err := store.Current(t.Context())
 	require.NoError(t, err)
 	for _, address := range []string{
 		"resource.group['one']", "resource.group['one']/resource.child",
@@ -376,7 +376,7 @@ func TestApplyReconcilesPreExistingDependency(t *testing.T) {
 
 	require.EqualValues(t, 0, c.updates,
 		"the pre-existing dependency stays a no-op, so no update runs")
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	a := findEntry(t, snap, "resource.a")
 	require.EqualValues(t, 99, a.Outputs["size"],
@@ -417,7 +417,7 @@ func TestApplyReconcileFailureKeepsAppliedOutputs(t *testing.T) {
 			_, err := planAndApply(exec)
 			require.NoError(t, err, "a reconcile read failure does not fail the apply")
 
-			snap, err := store.Current()
+			snap, err := store.Current(t.Context())
 			require.NoError(t, err)
 			a := findEntry(t, snap, "resource.a")
 			require.EqualValues(t, 1, a.Outputs["size"],

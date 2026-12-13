@@ -103,7 +103,7 @@ func TestNormalizedOutputStaysPendingWhileInputOnlyResolves(t *testing.T) {
 
 	_, err = planAndApplyExisting(exec, plan)
 	require.NoError(t, err)
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, int64(4), snap.Find("resource.b").Inputs["size"])
 
@@ -116,7 +116,7 @@ func TestNormalizedOutputStaysPendingWhileInputOnlyResolves(t *testing.T) {
 	assert.Contains(t, findStep(t, updatePlan, "resource.b").UnresolvedInputs, "size")
 	_, err = planAndApplyExisting(updateExec, updatePlan)
 	require.NoError(t, err)
-	snap, err = store.Current()
+	snap, err = store.Current(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, int64(8), snap.Find("resource.b").Inputs["size"])
 
@@ -129,7 +129,7 @@ func TestNormalizedOutputStaysPendingWhileInputOnlyResolves(t *testing.T) {
 	assert.Contains(t, findStep(t, replacePlan, "resource.b").UnresolvedInputs, "size")
 	_, err = planAndApplyExisting(replaceExec, replacePlan)
 	require.NoError(t, err)
-	snap, err = store.Current()
+	snap, err = store.Current(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, int64(16), snap.Find("resource.b").Inputs["size"])
 }
@@ -146,7 +146,7 @@ func TestNormalizedOutputForDeferredDataActionAndComposite(t *testing.T) {
 		assert.Contains(t, findStep(t, plan, "resource.b").UnresolvedInputs, "size")
 		_, err = planAndApplyExisting(exec, plan)
 		require.NoError(t, err)
-		snap, err := store.Current()
+		snap, err := store.Current(t.Context())
 		require.NoError(t, err)
 		assert.Equal(t, int64(4), snap.Find("resource.b").Inputs["size"])
 	})
@@ -163,7 +163,7 @@ func TestNormalizedOutputForDeferredDataActionAndComposite(t *testing.T) {
 		res, err := planAndApplyExisting(exec, plan)
 		require.NoError(t, err)
 		assert.Equal(t, int64(4), res.Outputs["act-size"])
-		snap, err := store.Current()
+		snap, err := store.Current(t.Context())
 		require.NoError(t, err)
 		assert.Equal(t, int64(4), snap.Find("resource.b").Inputs["size"])
 	})

@@ -33,7 +33,7 @@ func TestStorePathLayout(t *testing.T) {
 	require.Equal(t, "cluster-deploy", s.Factory)
 	require.Equal(t, "prod", s.Stack())
 
-	rev, err := s.Write(sampleSnapshot())
+	rev, err := s.Write(t.Context(), sampleSnapshot())
 	require.NoError(t, err)
 	wantPath := filepath.Join(root, "cluster-deploy", "prod", "snapshots", rev+".json.enc")
 	_, err = os.Stat(wantPath)
@@ -63,17 +63,17 @@ func TestStoreSiblingDeploymentsIsolated(t *testing.T) {
 
 	prodSnap := sampleSnapshot()
 	prodSnap.Stack = "prod"
-	rev, err := a.Write(prodSnap)
+	rev, err := a.Write(t.Context(), prodSnap)
 	require.NoError(t, err)
-	require.NoError(t, a.SetCurrent(rev))
+	require.NoError(t, a.SetCurrent(t.Context(), rev))
 
-	_, err = b.Current()
+	_, err = b.Current(t.Context())
 	require.True(t, errors.Is(err, sdkstate.ErrNoCurrent))
 }
 
 func TestStoreCurrentEmpty(t *testing.T) {
 	s := newStore(t)
-	_, err := s.Current()
+	_, err := s.Current(t.Context())
 	require.True(t, errors.Is(err, sdkstate.ErrNoCurrent))
 }
 
@@ -84,7 +84,7 @@ func TestStoreRejectsCorruptCurrentRevision(t *testing.T) {
 	for _, body := range []string{"", " \t\n", "../other", "first\nsecond"} {
 		err := os.WriteFile(filepath.Join(store.dir, "current"), []byte(body), 0o600)
 		require.NoError(t, err)
-		rev, err := store.CurrentRev()
+		rev, err := store.CurrentRev(t.Context())
 		require.Empty(t, rev)
 		require.Error(t, err)
 		assert.NotErrorIs(t, err, sdkstate.ErrNoCurrent)
@@ -94,9 +94,9 @@ func TestStoreRejectsCorruptCurrentRevision(t *testing.T) {
 
 func TestStoreReportsUnsyncedSnapshot(t *testing.T) {
 	store := newStore(t)
-	first, err := store.Write(sampleSnapshot())
+	first, err := store.Write(t.Context(), sampleSnapshot())
 	require.NoError(t, err)
-	require.NoError(t, store.SetCurrent(first))
+	require.NoError(t, store.SetCurrent(t.Context(), first))
 	dir := filepath.Join(store.dir, "snapshots")
 	require.NoError(t, os.Chmod(dir, 0o300))
 	t.Cleanup(func() { require.NoError(t, os.Chmod(dir, 0o700)) })
@@ -105,12 +105,12 @@ func TestStoreReportsUnsyncedSnapshot(t *testing.T) {
 	}
 	snap := sampleSnapshot()
 	snap.Factory.Version = "next"
-	rev, err := store.Write(snap)
+	rev, err := store.Write(t.Context(), snap)
 	require.ErrorIs(t, err, os.ErrPermission)
-	got, err := store.Get(rev)
+	got, err := store.Get(t.Context(), rev)
 	require.NoError(t, err)
 	require.Equal(t, snap, got)
-	current, err := store.Current()
+	current, err := store.Current(t.Context())
 	require.NoError(t, err)
 	want, err := os.ReadFile("testdata/unsynced.txt")
 	require.NoError(t, err)
@@ -121,11 +121,11 @@ func TestStoreWriteAndRead(t *testing.T) {
 	s := newStore(t)
 	snap := sampleSnapshot()
 
-	rev, err := s.Write(snap)
+	rev, err := s.Write(t.Context(), snap)
 	require.NoError(t, err)
 	require.NotEmpty(t, rev)
 
-	got, err := s.Get(rev)
+	got, err := s.Get(t.Context(), rev)
 	require.NoError(t, err)
 	require.Equal(t, snap, got)
 }
@@ -134,44 +134,44 @@ func TestStoreSetCurrent(t *testing.T) {
 	s := newStore(t)
 	snap := sampleSnapshot()
 
-	rev, err := s.Write(snap)
+	rev, err := s.Write(t.Context(), snap)
 	require.NoError(t, err)
-	require.NoError(t, s.SetCurrent(rev))
+	require.NoError(t, s.SetCurrent(t.Context(), rev))
 
-	gotRev, err := s.CurrentRev()
+	gotRev, err := s.CurrentRev(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, rev, gotRev)
 
-	got, err := s.Current()
+	got, err := s.Current(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, snap, got)
 }
 
 func TestStoreSetCurrentRejectsUnknownRev(t *testing.T) {
 	s := newStore(t)
-	err := s.SetCurrent("2026-05-01T00:00:00Z")
+	err := s.SetCurrent(t.Context(), "2026-05-01T00:00:00Z")
 	require.Error(t, err)
 }
 
 func TestStoreDelete(t *testing.T) {
 	s := newStore(t)
-	rev, err := s.Write(sampleSnapshot())
+	rev, err := s.Write(t.Context(), sampleSnapshot())
 	require.NoError(t, err)
 
-	require.NoError(t, s.Delete(rev))
-	_, err = s.Get(rev)
+	require.NoError(t, s.Delete(t.Context(), rev))
+	_, err = s.Get(t.Context(), rev)
 	require.Error(t, err)
 
-	require.NoError(t, s.Delete(rev), "deleting an absent rev should be a no-op")
+	require.NoError(t, s.Delete(t.Context(), rev), "deleting an absent rev should be a no-op")
 }
 
 func TestStoreSameContentDistinctRevs(t *testing.T) {
 	s := newStore(t)
 	snap := sampleSnapshot()
 
-	a, err := s.Write(snap)
+	a, err := s.Write(t.Context(), snap)
 	require.NoError(t, err)
-	b, err := s.Write(snap)
+	b, err := s.Write(t.Context(), snap)
 	require.NoError(t, err)
 	require.NotEqual(t, a, b, "two writes should yield two distinct revs")
 }
@@ -184,7 +184,7 @@ func TestStoreDistinctRevsWhenClockStandsStill(t *testing.T) {
 	s := newStore(t)
 	seen := map[string]bool{}
 	for range 5 {
-		rev, err := s.Write(sampleSnapshot())
+		rev, err := s.Write(t.Context(), sampleSnapshot())
 		require.NoError(t, err)
 		require.False(t, seen[rev], "rev %q reused while clock was frozen", rev)
 		seen[rev] = true
@@ -205,12 +205,12 @@ func TestStoreListChronological(t *testing.T) {
 
 	first := sampleSnapshot()
 	first.Stack = "first"
-	a, err := s.Write(first)
+	a, err := s.Write(t.Context(), first)
 	require.NoError(t, err)
 
 	second := sampleSnapshot()
 	second.Stack = "second"
-	b, err := s.Write(second)
+	b, err := s.Write(t.Context(), second)
 	require.NoError(t, err)
 
 	got := mustList(t, s)
@@ -222,23 +222,23 @@ func TestStoreCurrentSurvivesNewWrites(t *testing.T) {
 
 	first := sampleSnapshot()
 	first.Factory.Version = "first"
-	rev, err := s.Write(first)
+	rev, err := s.Write(t.Context(), first)
 	require.NoError(t, err)
-	require.NoError(t, s.SetCurrent(rev))
+	require.NoError(t, s.SetCurrent(t.Context(), rev))
 
 	second := sampleSnapshot()
 	second.Factory.Version = "second"
-	_, err = s.Write(second)
+	_, err = s.Write(t.Context(), second)
 	require.NoError(t, err)
 
-	got, err := s.Current()
+	got, err := s.Current(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, first, got)
 }
 
 func mustList(t *testing.T, s *Store) []string {
 	t.Helper()
-	got, err := s.List()
+	got, err := s.List(t.Context())
 	require.NoError(t, err)
 	return got
 }
@@ -252,7 +252,7 @@ func TestStoreWithEnvKeyEncrypter(t *testing.T) {
 	require.NoError(t, err)
 
 	snap := sampleSnapshot()
-	rev, err := s.Write(snap)
+	rev, err := s.Write(t.Context(), snap)
 	require.NoError(t, err)
 
 	onDisk, err := os.ReadFile(filepath.Join(s.dir, "snapshots", rev+".json.enc"))
@@ -267,7 +267,7 @@ func TestStoreWithEnvKeyEncrypter(t *testing.T) {
 	require.Equal(t, "env-key", env.Encrypter.Name)
 	require.Equal(t, "UB_TEST_KEY", env.Encrypter.Body["env-var"])
 
-	got, err := s.Get(rev)
+	got, err := s.Get(t.Context(), rev)
 	require.NoError(t, err)
 	require.Equal(t, snap, got)
 }
@@ -276,7 +276,7 @@ func TestStoreLockExcludesSecondHolder(t *testing.T) {
 	s := newStore(t)
 	first, err := s.Lock(context.Background())
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = first.Unlock() })
+	t.Cleanup(func() { _ = first.Unlock(t.Context()) })
 
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
@@ -289,11 +289,11 @@ func TestStoreLockReacquiresAfterUnlock(t *testing.T) {
 	s := newStore(t)
 	first, err := s.Lock(context.Background())
 	require.NoError(t, err)
-	require.NoError(t, first.Unlock())
+	require.NoError(t, first.Unlock(t.Context()))
 
 	second, err := s.Lock(context.Background())
 	require.NoError(t, err)
-	require.NoError(t, second.Unlock())
+	require.NoError(t, second.Unlock(t.Context()))
 }
 
 func TestStoreLockBlocksUntilReleased(t *testing.T) {
@@ -307,13 +307,13 @@ func TestStoreLockBlocksUntilReleased(t *testing.T) {
 		defer cancel()
 		l, err := s.Lock(ctx)
 		if err == nil {
-			_ = l.Unlock()
+			_ = l.Unlock(t.Context())
 		}
 		got <- err
 	}()
 
 	time.Sleep(100 * time.Millisecond)
-	require.NoError(t, first.Unlock())
+	require.NoError(t, first.Unlock(t.Context()))
 
 	select {
 	case err := <-got:
@@ -328,11 +328,11 @@ func TestStoreForceUnlockClearsLock(t *testing.T) {
 	_, err := s.Lock(context.Background())
 	require.NoError(t, err)
 
-	require.NoError(t, s.ForceUnlock())
+	require.NoError(t, s.ForceUnlock(t.Context()))
 
 	again, err := s.Lock(context.Background())
 	require.NoError(t, err)
-	require.NoError(t, again.Unlock())
+	require.NoError(t, again.Unlock(t.Context()))
 }
 
 func TestStoreUnlockDoesNotDeleteNewHoldersLock(t *testing.T) {
@@ -340,16 +340,16 @@ func TestStoreUnlockDoesNotDeleteNewHoldersLock(t *testing.T) {
 	first, err := s.Lock(context.Background())
 	require.NoError(t, err)
 
-	require.NoError(t, s.ForceUnlock())
+	require.NoError(t, s.ForceUnlock(t.Context()))
 	second, err := s.Lock(context.Background())
 	require.NoError(t, err)
 
-	err = first.Unlock()
+	err = first.Unlock(t.Context())
 	require.Error(t, err)
 
 	_, statErr := os.Stat(filepath.Join(s.dir, "lock"))
 	assert.NoError(t, statErr, "stale Unlock must not remove the new holder's lock")
-	require.NoError(t, second.Unlock())
+	require.NoError(t, second.Unlock(t.Context()))
 }
 
 func TestStoreLockHonorsPreCanceledContext(t *testing.T) {
@@ -377,7 +377,7 @@ func TestStoreWriteConcurrentSameTimestampDoesNotOverwrite(t *testing.T) {
 		wg.Go(func() {
 			snap := sampleSnapshot()
 			snap.Stack = fmt.Sprintf("stack-%d", i)
-			revs[i], errs[i] = s.Write(snap)
+			revs[i], errs[i] = s.Write(t.Context(), snap)
 		})
 	}
 	wg.Wait()
@@ -387,7 +387,7 @@ func TestStoreWriteConcurrentSameTimestampDoesNotOverwrite(t *testing.T) {
 		require.NoError(t, errs[i])
 		assert.NotContains(t, seen, revs[i], "concurrent writes collided on revision %s", revs[i])
 		seen[revs[i]] = i
-		got, err := s.Get(revs[i])
+		got, err := s.Get(t.Context(), revs[i])
 		require.NoError(t, err)
 		assert.Equal(t, fmt.Sprintf("stack-%d", i), got.Stack)
 	}
@@ -395,7 +395,7 @@ func TestStoreWriteConcurrentSameTimestampDoesNotOverwrite(t *testing.T) {
 
 func TestStoreForceUnlockNoLockIsOK(t *testing.T) {
 	s := newStore(t)
-	require.NoError(t, s.ForceUnlock())
+	require.NoError(t, s.ForceUnlock(t.Context()))
 }
 
 func TestStoreWrongKeyCantDecrypt(t *testing.T) {
@@ -406,7 +406,7 @@ func TestStoreWrongKeyCantDecrypt(t *testing.T) {
 	require.NoError(t, err)
 	a, err := NewStore(root, "stack", "prod", encA)
 	require.NoError(t, err)
-	rev, err := a.Write(sampleSnapshot())
+	rev, err := a.Write(t.Context(), sampleSnapshot())
 	require.NoError(t, err)
 
 	setKey(t, "UB_TEST_KEY_B")
@@ -415,7 +415,7 @@ func TestStoreWrongKeyCantDecrypt(t *testing.T) {
 	b, err := NewStore(root, "stack", "prod", encB)
 	require.NoError(t, err)
 
-	_, err = b.Get(rev)
+	_, err = b.Get(t.Context(), rev)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "decrypt")
 	require.Contains(t, err.Error(), "sealed with env-key env-var UB_TEST_KEY_A",
@@ -426,7 +426,7 @@ func TestStoreRejectsPathTraversal(t *testing.T) {
 	root := t.TempDir()
 	prod, err := NewStore(root, "stack", "prod", encrypters.Noop{})
 	require.NoError(t, err)
-	prodRev, err := prod.Write(sampleSnapshot())
+	prodRev, err := prod.Write(t.Context(), sampleSnapshot())
 	require.NoError(t, err)
 
 	staging, err := NewStore(root, "stack", "staging", encrypters.Noop{})
@@ -435,14 +435,14 @@ func TestStoreRejectsPathTraversal(t *testing.T) {
 	traversal := "../../prod/snapshots/" + prodRev
 	for _, rev := range []string{"", ".", "..", "a/b", `a\b`, traversal} {
 		t.Run("rev/"+rev, func(t *testing.T) {
-			_, err := staging.Get(rev)
+			_, err := staging.Get(t.Context(), rev)
 			require.Error(t, err)
-			require.Error(t, staging.SetCurrent(rev))
-			require.Error(t, staging.Delete(rev))
+			require.Error(t, staging.SetCurrent(t.Context(), rev))
+			require.Error(t, staging.Delete(t.Context(), rev))
 		})
 	}
 
-	got, err := prod.Get(prodRev)
+	got, err := prod.Get(t.Context(), prodRev)
 	require.NoError(t, err)
 	require.NotNil(t, got)
 
@@ -452,4 +452,38 @@ func TestStoreRejectsPathTraversal(t *testing.T) {
 		_, err = NewStore(root, "stack", bad, encrypters.Noop{})
 		require.Error(t, err, "bad stack %q", bad)
 	}
+}
+
+func TestStoreOperationsHonorCanceledContext(t *testing.T) {
+	store := newStore(t)
+	rev, err := store.Write(t.Context(), sampleSnapshot())
+	require.NoError(t, err)
+	require.NoError(t, store.SetCurrent(t.Context(), rev))
+	lock, err := store.Lock(t.Context())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = lock.Unlock(context.Background()) })
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	_, err = store.Current(ctx)
+	require.ErrorIs(t, err, context.Canceled)
+	_, err = store.CurrentRev(ctx)
+	require.ErrorIs(t, err, context.Canceled)
+	_, err = store.Get(ctx, rev)
+	require.ErrorIs(t, err, context.Canceled)
+	_, err = store.Write(ctx, sampleSnapshot())
+	require.ErrorIs(t, err, context.Canceled)
+	require.ErrorIs(t, store.SetCurrent(ctx, rev), context.Canceled)
+	_, err = store.List(ctx)
+	require.ErrorIs(t, err, context.Canceled)
+	require.ErrorIs(t, store.Delete(ctx, rev), context.Canceled)
+	require.ErrorIs(t, store.ForceUnlock(ctx), context.Canceled)
+	require.ErrorIs(t, lock.Unlock(ctx), context.Canceled)
+
+	// Canceled operations leave the snapshot and lock intact.
+	got, err := store.Get(t.Context(), rev)
+	require.NoError(t, err)
+	require.NotNil(t, got)
+	require.NoError(t, lock.Unlock(t.Context()))
 }

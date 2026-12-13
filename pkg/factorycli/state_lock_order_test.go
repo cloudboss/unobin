@@ -21,31 +21,33 @@ type lockOrderLock struct {
 	store *lockOrderStore
 }
 
-func (l *lockOrderLock) Unlock() error {
+func (l *lockOrderLock) Unlock(context.Context) error {
 	l.store.unlocked = true
 	l.store.events = append(l.store.events, "unlock")
 	return nil
 }
 
-func (s *lockOrderStore) Stack() string                     { return "dev" }
-func (s *lockOrderStore) Current() (*state.Snapshot, error) { return nil, state.ErrNoCurrent }
-func (s *lockOrderStore) Get(rev string) (*state.Snapshot, error) {
+func (s *lockOrderStore) Stack() string { return "dev" }
+func (s *lockOrderStore) Current(context.Context) (*state.Snapshot, error) {
+	return nil, state.ErrNoCurrent
+}
+func (s *lockOrderStore) Get(_ context.Context, rev string) (*state.Snapshot, error) {
 	s.events = append(s.events, "get "+rev)
 	return &state.Snapshot{Stack: s.Stack()}, nil
 }
-func (s *lockOrderStore) Write(*state.Snapshot) (string, error) {
+func (s *lockOrderStore) Write(context.Context, *state.Snapshot) (string, error) {
 	return "", errors.New("unused")
 }
-func (s *lockOrderStore) SetCurrent(string) error { return nil }
-func (s *lockOrderStore) List() ([]string, error) { return nil, nil }
-func (s *lockOrderStore) Delete(string) error     { return nil }
-func (s *lockOrderStore) ForceUnlock() error      { return nil }
+func (s *lockOrderStore) SetCurrent(context.Context, string) error { return nil }
+func (s *lockOrderStore) List(context.Context) ([]string, error)   { return nil, nil }
+func (s *lockOrderStore) Delete(context.Context, string) error     { return nil }
+func (s *lockOrderStore) ForceUnlock(context.Context) error        { return nil }
 func (s *lockOrderStore) Lock(context.Context) (state.Lock, error) {
 	s.events = append(s.events, "lock")
 	return &lockOrderLock{store: s}, nil
 }
 
-func (s *lockOrderStore) CurrentRev() (string, error) {
+func (s *lockOrderStore) CurrentRev(context.Context) (string, error) {
 	if s.unlocked {
 		s.events = append(s.events, "current-after-unlock")
 	} else {

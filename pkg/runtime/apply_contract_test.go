@@ -125,7 +125,7 @@ func TestApplyResolvesInputAfterGoneDependencyRecreated(t *testing.T) {
 	_, err = planAndApplyExisting(third, plan)
 	require.NoError(t, err)
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	ent := snap.Find("resource.two")
 	require.NotNil(t, ent)

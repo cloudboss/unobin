@@ -86,7 +86,7 @@ func lifecycleArtifacts(t *testing.T, workspace string) (string, string) {
 	store, err := local.NewStore(filepath.Join(workspace, ".unobin", "state"),
 		"lifecycle", "dev", encrypters.Noop{})
 	require.NoError(t, err)
-	current, err := store.Current()
+	current, err := store.Current(t.Context())
 	require.NoError(t, err)
 	revision := current.Factory.ContentRevision
 	artifacts := make(map[string]json.RawMessage)
@@ -101,10 +101,10 @@ func lifecycleArtifacts(t *testing.T, workspace string) (string, string) {
 		require.NoError(t, err)
 		artifacts[name] = json.RawMessage(normalized)
 	}
-	revs, err := store.List()
+	revs, err := store.List(t.Context())
 	require.NoError(t, err)
 	for i, rev := range revs {
-		snapshot, err := store.Get(rev)
+		snapshot, err := store.Get(t.Context(), rev)
 		require.NoError(t, err)
 		require.Equal(t, revision, snapshot.Factory.ContentRevision, rev)
 		body, err := sdkstate.EncodeSnapshot(snapshot)

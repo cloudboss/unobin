@@ -9,8 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/signal"
-	"syscall"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
@@ -92,6 +90,7 @@ func (c *S3BackendConfig) Validate() error {
 }
 
 func newS3Backend(
+	ctx context.Context,
 	config any,
 	factory, stack string,
 	enc sdkencrypt.Encrypter,
@@ -103,8 +102,6 @@ func newS3Backend(
 	if err := c.Validate(); err != nil {
 		return nil, err
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
 	awsCfg, err := awscfg.Load(ctx, c.AWS)
 	if err != nil {
 		return nil, fmt.Errorf("s3 backend: %w", err)
@@ -154,6 +151,7 @@ func (c *GCSBackendConfig) Validate() error {
 }
 
 func newGCSBackend(
+	ctx context.Context,
 	config any,
 	factory, stack string,
 	enc sdkencrypt.Encrypter,
@@ -165,8 +163,6 @@ func newGCSBackend(
 	if err := c.Validate(); err != nil {
 		return nil, err
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
 	resolved, err := gcpcfg.Load(ctx, c.GCP)
 	if err != nil {
 		return nil, fmt.Errorf("gcs backend: %w", err)

@@ -1,6 +1,7 @@
 package factorycli
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -16,7 +17,9 @@ func TestRegistryDefaultsAndExplicitEmpty(t *testing.T) {
 	defaults, err := (*Registries)(nil).build()
 	require.NoError(t, err)
 	backend, err := defaults.backends["local"].New(
-		&localbackend.Config{Path: t.TempDir()}, "factory", "stack", localencrypt.Noop{})
+		t.Context(), &localbackend.Config{Path: t.TempDir()}, "factory", "stack",
+		localencrypt.Noop{},
+	)
 	require.NoError(t, err)
 	require.Equal(t, "stack", backend.Stack())
 	for _, typ := range localencrypt.Types() {
@@ -66,7 +69,9 @@ func TestRegistryPreservesCustomConstructors(t *testing.T) {
 	want := errors.New("custom backend failure")
 	var calls int
 	registries := &Registries{Backends: []sdkstate.BackendType{{
-		Name: "custom", New: func(_ any, factory, stack string, _ sdkencrypt.Encrypter) (
+		Name: "custom", New: func(
+			_ context.Context, _ any, factory, stack string, _ sdkencrypt.Encrypter,
+		) (
 			sdkstate.Backend, error,
 		) {
 			require.Equal(t, "factory", factory)
@@ -78,7 +83,7 @@ func TestRegistryPreservesCustomConstructors(t *testing.T) {
 	registered, err := registries.build()
 	require.NoError(t, err)
 	registries.Backends[0].Name = "changed"
-	_, err = registered.backends["custom"].New(nil, "factory", "stack", nil)
+	_, err = registered.backends["custom"].New(t.Context(), nil, "factory", "stack", nil)
 	require.ErrorIs(t, err, want)
 	require.Equal(t, 1, calls)
 	require.NotContains(t, registered.backends, "changed")

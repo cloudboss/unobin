@@ -93,7 +93,7 @@ func TestStateScopeRestoresOmittedDefaultsAcrossOperations(t *testing.T) {
 				assert.Equal(t, wantDeletes, deletes)
 			}
 			if tt.operation == "refresh" && !tt.nested && !tt.forEach {
-				after, err := exec.Store.Current()
+				after, err := exec.Store.Current(t.Context())
 				require.NoError(t, err)
 				sc := after.FindScope("resource.app")
 				require.NotNil(t, sc)
@@ -180,7 +180,7 @@ func TestStateScopePreservesExplicitNullAndRemovedTemporaryInput(t *testing.T) {
 			t, scopeDefaultsFixture(t, "factory-omitted"), libs,
 		)
 		applyOnce(t, first)
-		snap, err := first.Store.Current()
+		snap, err := first.Store.Current(t.Context())
 		require.NoError(t, err)
 		sc := snap.FindScope("resource.app")
 		require.NotNil(t, sc)
@@ -190,9 +190,9 @@ func TestStateScopePreservesExplicitNullAndRemovedTemporaryInput(t *testing.T) {
 				"endpoint": {Kind: state.ProjectionTemporary},
 			},
 		}
-		rev, err := first.Store.Write(snap)
+		rev, err := first.Store.Write(t.Context(), snap)
 		require.NoError(t, err)
-		require.NoError(t, first.Store.SetCurrent(rev))
+		require.NoError(t, first.Store.SetCurrent(t.Context(), rev))
 		reads = nil
 
 		next := configurationTestExecutor(

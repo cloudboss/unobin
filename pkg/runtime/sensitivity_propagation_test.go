@@ -89,7 +89,7 @@ func TestApplyPersistsRootSensitiveOutputsOnSnapshot(t *testing.T) {
 	_, err = exec.ApplyPlan(context.Background(), pf)
 	require.NoError(t, err)
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, []string{"secret-copy"}, snap.SensitiveOutputs)
 	assert.Equal(t, "top-secret", snap.Outputs["secret-copy"])
@@ -104,7 +104,7 @@ func TestApplyPersistsRootSensitiveOutputsOnSnapshot(t *testing.T) {
 	require.NoError(t, err)
 	_, err = exec.ApplyPlan(context.Background(), dpf)
 	require.NoError(t, err)
-	snap, err = store.Current()
+	snap, err = store.Current(t.Context())
 	require.NoError(t, err)
 	assert.Empty(t, snap.SensitiveOutputs)
 }

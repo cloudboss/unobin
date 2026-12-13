@@ -59,11 +59,11 @@ func (r *RejectStack) Run(ctx context.Context, _ ubruntime.NoConfig) (*StackResu
 	if err.Error() != expected {
 		return nil, fmt.Errorf("unexpected apply error: %w", err)
 	}
-	_, err = target.CurrentRev()
+	_, err = target.CurrentRev(ctx)
 	if !errors.Is(err, state.ErrNoCurrent) {
 		return nil, errors.New("rejected plan changed the target stack")
 	}
-	revisions, err := target.List()
+	revisions, err := target.List(ctx)
 	if err != nil {
 		return nil, err
 	}

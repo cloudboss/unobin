@@ -95,9 +95,9 @@ type revisionCountingBackend struct {
 	reads int
 }
 
-func (b *revisionCountingBackend) CurrentRev() (string, error) {
+func (b *revisionCountingBackend) CurrentRev(ctx context.Context) (string, error) {
 	b.reads++
-	return b.Backend.CurrentRev()
+	return b.Backend.CurrentRev(ctx)
 }
 
 type currentFailureBackend struct {
@@ -105,7 +105,7 @@ type currentFailureBackend struct {
 	unlocked bool
 }
 
-func (b *currentFailureBackend) CurrentRev() (string, error) {
+func (b *currentFailureBackend) CurrentRev(context.Context) (string, error) {
 	return "", errors.New("current failed")
 }
 
@@ -122,8 +122,8 @@ type trackingStateLock struct {
 	unlocked *bool
 }
 
-func (l *trackingStateLock) Unlock() error {
-	if err := l.Lock.Unlock(); err != nil {
+func (l *trackingStateLock) Unlock(ctx context.Context) error {
+	if err := l.Lock.Unlock(ctx); err != nil {
 		return err
 	}
 	*l.unlocked = true

@@ -25,12 +25,14 @@ func TestCommandsUseSelectedRegistries(t *testing.T) {
 	backend := localbackend.Type()
 	constructor := backend.New
 	backend.Name = "custom"
-	backend.New = func(config any, factory, stack string, enc sdkencrypt.Encrypter) (
+	backend.New = func(
+		ctx context.Context, config any, factory, stack string, enc sdkencrypt.Encrypter,
+	) (
 		sdkstate.Backend, error,
 	) {
 		calls++
 		require.Equal(t, "/tmp/state", config.(*localbackend.Config).Path)
-		return constructor(&localbackend.Config{Path: directory}, factory, stack, enc)
+		return constructor(ctx, &localbackend.Config{Path: directory}, factory, stack, enc)
 	}
 	info := testInfo(t, factory)
 	info.Registries = &Registries{
@@ -38,10 +40,10 @@ func TestCommandsUseSelectedRegistries(t *testing.T) {
 	}
 	require.NoError(t, validateStack(info, stack, "dev.ub"))
 	require.Zero(t, calls)
-	store, err := loadStore(info, stack, "dev.ub", "dev", localencrypt.Noop{})
+	store, err := loadStore(t.Context(), info, stack, "dev.ub", "dev", localencrypt.Noop{})
 	require.NoError(t, err)
 	require.Equal(t, 1, calls)
-	_, err = store.Current()
+	_, err = store.Current(t.Context())
 	require.ErrorIs(t, err, sdkstate.ErrNoCurrent)
 }
 

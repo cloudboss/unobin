@@ -33,7 +33,7 @@ func (e *Executor) Refresh(ctx context.Context) (result *RefreshResult, err erro
 		return nil, err
 	}
 	defer func() { err = release(err) }()
-	startingRevision, err := checkedCurrentRevision(e.Store)
+	startingRevision, err := checkedCurrentRevision(ctx, e.Store)
 	if err != nil {
 		return nil, err
 	}
@@ -113,10 +113,10 @@ func (e *Executor) Refresh(ctx context.Context) (result *RefreshResult, err erro
 	rs.next.Outputs = maps.Clone(rs.prior.Outputs)
 	rs.next.SensitiveOutputs = slices.Clone(rs.prior.SensitiveOutputs)
 
-	rev, err := e.persist(rs)
+	rev, err := e.persist(ctx, rs)
 	if err != nil {
 		// SetCurrent can publish a revision before it reports a sync error.
-		current, readErr := checkedCurrentRevision(e.Store)
+		current, readErr := checkedCurrentRevision(context.WithoutCancel(ctx), e.Store)
 		if readErr != nil {
 			return nil, errors.Join(err, readErr)
 		}

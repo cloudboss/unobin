@@ -113,28 +113,31 @@ func NewStore(
 
 func (s *Store) Stack() string { return s.stack }
 
-func (s *Store) Current() (*sdkstate.Snapshot, error) {
-	rev, err := s.currentRev()
+func (s *Store) Current(ctx context.Context) (*sdkstate.Snapshot, error) {
+	rev, err := s.currentRev(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return sdkstate.ReadSnapshot(s, rev)
+	return sdkstate.ReadSnapshot(ctx, s, rev)
 }
 
-func (s *Store) CurrentRev() (string, error) {
-	return s.currentRev()
+func (s *Store) CurrentRev(ctx context.Context) (string, error) {
+	return s.currentRev(ctx)
 }
 
-func (s *Store) Get(rev string) (*sdkstate.Snapshot, error) {
+func (s *Store) Get(ctx context.Context, rev string) (*sdkstate.Snapshot, error) {
 	if err := sdkstate.ValidateRevision(rev); err != nil {
 		return nil, fmt.Errorf("gcs store: get %s: %w", rev, err)
 	}
-	sealed, err := s.client.getObject(context.Background(), s.snapshotKey(rev))
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	sealed, err := s.client.getObject(ctx, s.snapshotKey(rev))
 	if err != nil {
 		return nil, fmt.Errorf("gcs store: get %s: %w", rev, err)
 	}
 	body, err := sdkstate.Open(
-		context.Background(),
+		ctx,
 		sealed,
 		sdkstate.PayloadTypeState,
 		func(context.Context, *sdkstate.Ref) (sdkencrypt.Encrypter, error) {
@@ -147,22 +150,28 @@ func (s *Store) Get(rev string) (*sdkstate.Snapshot, error) {
 	return sdkstate.DecodeSnapshot(body)
 }
 
-func (s *Store) Write(snap *sdkstate.Snapshot) (string, error) {
+func (s *Store) Write(ctx context.Context, snap *sdkstate.Snapshot) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	body, err := sdkstate.EncodeSnapshot(snap)
 	if err != nil {
 		return "", err
 	}
-	sealed, err := sdkstate.Seal(context.Background(), body, sdkstate.PayloadTypeState, s.enc)
+	sealed, err := sdkstate.Seal(ctx, body, sdkstate.PayloadTypeState, s.enc)
 	if err != nil {
 		return "", err
 	}
 	base := now().UTC().Format(time.RFC3339Nano)
 	rev := base
 	for attempt := range maxRevAttempts {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
 		if attempt > 0 {
 			rev = fmt.Sprintf("%s_%d", base, attempt)
 		}
-		_, err := s.client.putObject(context.Background(), s.snapshotKey(rev), sealed, putOptions{
+		_, err := s.client.putObject(ctx, s.snapshotKey(rev), sealed, putOptions{
 			createOnly: true,
 			kmsKeyName: s.KMSKeyName,
 		})
@@ -178,24 +187,30 @@ func (s *Store) Write(snap *sdkstate.Snapshot) (string, error) {
 		maxRevAttempts)
 }
 
-func (s *Store) SetCurrent(rev string) error {
+func (s *Store) SetCurrent(ctx context.Context, rev string) error {
 	if err := sdkstate.ValidateRevision(rev); err != nil {
 		return fmt.Errorf("set-current %s: %w", rev, err)
 	}
-	if _, err := s.client.headObject(context.Background(), s.snapshotKey(rev)); err != nil {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if _, err := s.client.headObject(ctx, s.snapshotKey(rev)); err != nil {
 		return fmt.Errorf("set-current %s: %w", rev, err)
 	}
 	_, err := s.client.putObject(
-		context.Background(), s.key("current"), []byte(rev+"\n"), s.putOptions(false))
+		ctx, s.key("current"), []byte(rev+"\n"), s.putOptions(false))
 	if err != nil {
 		return fmt.Errorf("set-current %s: %w", rev, err)
 	}
 	return nil
 }
 
-func (s *Store) List() ([]string, error) {
+func (s *Store) List(ctx context.Context) ([]string, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	prefix := s.key("snapshots") + "/"
-	infos, err := s.client.listObjects(context.Background(), prefix)
+	infos, err := s.client.listObjects(ctx, prefix)
 	if err != nil {
 		return nil, fmt.Errorf("gcs store: list: %w", err)
 	}
@@ -209,11 +224,14 @@ func (s *Store) List() ([]string, error) {
 	return sdkstate.SortRevisions(out), nil
 }
 
-func (s *Store) Delete(rev string) error {
+func (s *Store) Delete(ctx context.Context, rev string) error {
 	if err := sdkstate.ValidateRevision(rev); err != nil {
 		return fmt.Errorf("gcs store: delete %s: %w", rev, err)
 	}
-	err := s.client.deleteObject(context.Background(), s.snapshotKey(rev), deleteOptions{})
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	err := s.client.deleteObject(ctx, s.snapshotKey(rev), deleteOptions{})
 	if err != nil && !errors.Is(err, errNotFound) {
 		return fmt.Errorf("gcs store: delete %s: %w", rev, err)
 	}
@@ -255,8 +273,11 @@ func (s *Store) Lock(ctx context.Context) (sdkstate.Lock, error) {
 	}
 }
 
-func (s *Store) ForceUnlock() error {
-	err := s.client.deleteObject(context.Background(), s.key("lock"), deleteOptions{})
+func (s *Store) ForceUnlock(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	err := s.client.deleteObject(ctx, s.key("lock"), deleteOptions{})
 	if err != nil && !errors.Is(err, errNotFound) {
 		return err
 	}
@@ -269,12 +290,15 @@ type gcsLock struct {
 	generation int64
 }
 
-func (l *gcsLock) Unlock() error {
+func (l *gcsLock) Unlock(ctx context.Context) error {
 	if l.generation == 0 {
 		return errors.New("gcs store: unlock: missing lock generation")
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	return l.store.client.deleteObject(
-		context.Background(), l.key, deleteOptions{generation: l.generation})
+		ctx, l.key, deleteOptions{generation: l.generation})
 }
 
 func (s *Store) key(parts ...string) string {
@@ -289,8 +313,11 @@ func (s *Store) putOptions(createOnly bool) putOptions {
 	return putOptions{createOnly: createOnly, kmsKeyName: s.KMSKeyName}
 }
 
-func (s *Store) currentRev() (string, error) {
-	body, err := s.client.getObject(context.Background(), s.key("current"))
+func (s *Store) currentRev(ctx context.Context) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	body, err := s.client.getObject(ctx, s.key("current"))
 	if err != nil {
 		if errors.Is(err, errNotFound) {
 			return "", sdkstate.ErrNoCurrent

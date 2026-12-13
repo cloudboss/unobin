@@ -62,7 +62,7 @@ func TestSavedPlanInputsAndResources(t *testing.T) {
 	for _, steps := range [][]*PlanStep{nil, {&wrong}, {step, step}} {
 		plan.Steps = steps
 		_, applyErr := planAndApplyExisting(exec, plan)
-		snap, err := exec.Store.Current()
+		snap, err := exec.Store.Current(t.Context())
 		require.NoError(t, err)
 		fmt.Fprintln(&got, applyErr, snap.Find("resource.one") != nil, c.deletes)
 	}
@@ -250,7 +250,7 @@ func TestResourceBindingChangeReplacesResource(t *testing.T) {
 	require.EqualValues(t, 1, newC.creates)
 	require.EqualValues(t, 0, oldC.updates)
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	ent := snap.Find("resource.one")
 	require.NotNil(t, ent)
@@ -304,7 +304,7 @@ func TestResourceAliasChangeCurrentReadNoOps(t *testing.T) {
 	require.EqualValues(t, 0, newC.creates)
 	require.EqualValues(t, 0, newC.deletes)
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	ent := snap.Find("resource.one")
 	require.NotNil(t, ent)
@@ -391,7 +391,7 @@ func TestAliasChangeResolvesBothBindings(t *testing.T) {
 			if err == nil {
 				_, err = planAndApplyExisting(exec, plan)
 			}
-			snap, readErr := store.Current()
+			snap, readErr := store.Current(t.Context())
 			require.NoError(t, readErr)
 			entry := snap.Find("resource.one")
 			require.NotNil(t, entry)
@@ -496,7 +496,7 @@ func TestDeleteWaitsForSuccessfulDetach(t *testing.T) {
 			store := newStateStore(t)
 			info := state.FactoryInfo{Name: "test-stack"}
 			applyOnce(t, planTestExecutor(t, start, libs, store, info))
-			before, err := store.Current()
+			before, err := store.Current(t.Context())
 			require.NoError(t, err)
 			require.Equal(t, []string{"resource.a"}, before.Find("resource.b").DependsOn)
 			exec := planTestExecutor(t, string(src), libs, store, info)
@@ -532,7 +532,7 @@ func TestDeleteWaitsForSuccessfulDetach(t *testing.T) {
 				}
 				slices.Reverse(plan.Steps)
 				_, applyErr := planAndApplyExisting(exec, plan)
-				after, err := store.Current()
+				after, err := store.Current(t.Context())
 				require.NoError(t, err)
 				b := after.Find("resource.b")
 				require.NotNil(t, b)
@@ -774,7 +774,7 @@ func TestDestroyUsesCurrentAliasConfig(t *testing.T) {
 	_, err := planAndApply(exec)
 	require.NoError(t, err)
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	require.Len(t, snap.Entries, 1)
 
@@ -787,7 +787,7 @@ library-configs: { aws: { endpoint: 'https://delete.example' } }
 	require.True(t, capture.deleted)
 	require.Equal(t, "https://delete.example", endpointOf(capture.deleteCfg))
 
-	snap, err = store.Current()
+	snap, err = store.Current(t.Context())
 	require.NoError(t, err)
 	require.Empty(t, snap.Entries)
 }
@@ -821,7 +821,7 @@ func TestCredentialOnlyConfigurationChangePersistsWithoutMutation(t *testing.T) 
 	require.Equal(t, int64(0), atomic.LoadInt64(&capture.updates))
 	require.False(t, capture.deleted)
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	savedCfg, err := snap.Find("resource.x").Configuration.PublicMap()
 	require.NoError(t, err)
@@ -976,9 +976,9 @@ func seedIncrementalState(t *testing.T, store *local.Store, entries ...*state.En
 	factory := state.FactoryInfo{Name: "test-stack", Version: "v0", ContentRevision: "c0"}
 	snap := state.NewSnapshot(factory, store.Stack())
 	snap.Entries = entries
-	rev, err := store.Write(snap)
+	rev, err := store.Write(t.Context(), snap)
 	require.NoError(t, err)
-	require.NoError(t, store.SetCurrent(rev))
+	require.NoError(t, store.SetCurrent(t.Context(), rev))
 }
 
 func applyIncrementalPlan(
@@ -1017,7 +1017,7 @@ func TestPlanDestroyTearsDownEverything(t *testing.T) {
 	require.Equal(t, []string{"b", "a"}, rec.order)
 	require.Empty(t, res.Outputs)
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	require.Empty(t, snap.Entries)
 }
@@ -1047,7 +1047,7 @@ func destroyStack(
 
 func requireEmptyState(t *testing.T, store *local.Store) {
 	t.Helper()
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	require.Empty(t, snap.Entries)
 }
@@ -1127,7 +1127,7 @@ func TestDestroyComposite(t *testing.T) {
 	applyStack(t, store, libs, src, nil)
 
 	// Before destroy there is the library-call record plus its internal leaf.
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	require.Len(t, snap.Entries, 2)
 
@@ -1188,7 +1188,7 @@ func TestDestroyClearsActionAndLibraryCallRecords(t *testing.T) {
 	_, err := planAndApply(exec)
 	require.NoError(t, err)
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	require.NotEmpty(t, snap.Entries)
 
@@ -1257,7 +1257,7 @@ func TestApplyPersistsDependsOn(t *testing.T) {
 	_, err := planAndApply(exec)
 	require.NoError(t, err)
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	byAddr := map[string]*state.Entry{}
 	for _, ent := range snap.Entries {
@@ -1292,7 +1292,7 @@ func TestApplyPlanForEachResource(t *testing.T) {
 	require.Equal(t, "fake-alpha", res.Outputs["alpha-id"])
 	require.Equal(t, "fake-beta", res.Outputs["beta-id"])
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	addrs := map[string]bool{}
 	for _, ent := range snap.Entries {
@@ -1316,7 +1316,7 @@ func TestApplyPlanForEachAction(t *testing.T) {
 	require.Equal(t, "hello-alpha", res.Outputs["alpha-said"])
 	require.Equal(t, "hello-beta", res.Outputs["beta-said"])
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	addrs := map[string]bool{}
 	for _, ent := range snap.Entries {
@@ -1404,13 +1404,13 @@ func TestResourceCheckpointFailures(t *testing.T) {
 			applyOnce(t, planTestExecutor(t, start, libs, store, info))
 			calls = resourceCounters{}
 		}
-		before, err := checkedCurrentRevision(store)
+		before, err := checkedCurrentRevision(t.Context(), store)
 		require.NoError(t, err)
 		failure := errors.New("cannot save snapshot")
 		backend := &failingWriteBackend{Backend: store, failWrite: failure}
 		_, applyErr := planAndApply(planTestExecutor(t, tc.src, libs, backend, info))
 		require.ErrorIs(t, applyErr, failure)
-		after, err := checkedCurrentRevision(store)
+		after, err := checkedCurrentRevision(t.Context(), store)
 		require.NoError(t, err)
 		require.Equal(t, before, after)
 		fmt.Fprintln(&got, tc.name, calls.creates, calls.updates, calls.deletes, applyErr)
@@ -1426,7 +1426,7 @@ func TestApplyPlanPersistsCreateBeforeLaterFailure(t *testing.T) {
 	err := applyIncrementalPlan(t, store, &c, src)
 	require.ErrorIs(t, err, errIncrementalResource)
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	first := snap.Find("resource.first")
 	requireIncrementalOutputs(t, first, "first", 1)
@@ -1443,7 +1443,7 @@ func TestApplyPlanPersistsUpdateBeforeLaterFailure(t *testing.T) {
 	err := applyIncrementalPlan(t, store, &c, src)
 	require.ErrorIs(t, err, errIncrementalResource)
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	first := snap.Find("resource.first")
 	requireIncrementalOutputs(t, first, "first", 2)
@@ -1462,7 +1462,7 @@ func TestApplyPlanPersistsReplaceBeforeLaterFailure(t *testing.T) {
 	err := applyIncrementalPlan(t, store, &c, src)
 	require.ErrorIs(t, err, errIncrementalResource)
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	first := snap.Find("resource.first")
 	requireIncrementalOutputs(t, first, "new", 1)
@@ -1482,7 +1482,7 @@ func TestApplyPlanPersistsDestroyBeforeLaterFailure(t *testing.T) {
 	err := applyIncrementalPlan(t, store, &c, src)
 	require.ErrorIs(t, err, errIncrementalResource)
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	require.Nil(t, snap.Find("resource.orphan"))
 	require.NotNil(t, snap.Find("resource.later"))
@@ -1548,17 +1548,17 @@ func TestCheckpointKeepsDependencyChanges(t *testing.T) {
 	entry := incrementalEntry("resource.kept", "kept", 1)
 	entry.DependsOn = []string{"resource.removed"}
 	rs.upsertNext(entry)
-	rev, err := exec.persistVersion(rs, rs.markNextDirty())
+	rev, err := exec.persistVersion(t.Context(), rs, rs.markNextDirty())
 	require.NoError(t, err)
 	require.True(t, rs.canReuseCheckpoint())
 
 	rs.pruneNext([]PlanStep{{Kind: NodeResource, Address: entry.Address, Decision: DecisionNoOp}})
-	final, err := exec.persist(rs)
+	final, err := exec.persist(t.Context(), rs)
 	require.NoError(t, err)
 	require.NotEqual(t, rev, final)
 	var got strings.Builder
 	for _, id := range []string{rev, final} {
-		snap, err := store.Get(id)
+		snap, err := store.Get(t.Context(), id)
 		require.NoError(t, err)
 		for _, item := range snap.Entries {
 			fmt.Fprintln(&got, item.Address, item.DependsOn)
@@ -1580,14 +1580,14 @@ func TestApplyCheckpointHistory(t *testing.T) {
 			exec.Destroy = op == "destroy"
 			res, err := planAndApply(exec)
 			require.NoError(t, err)
-			current, err := store.CurrentRev()
+			current, err := store.CurrentRev(t.Context())
 			require.NoError(t, err)
 			require.Equal(t, current, res.WrittenRev)
-			revs, err := store.List()
+			revs, err := store.List(t.Context())
 			require.NoError(t, err)
 			require.Equal(t, current, revs[len(revs)-1])
 			for i, rev := range revs[first:] {
-				snap, err := store.Get(rev)
+				snap, err := store.Get(t.Context(), rev)
 				require.NoError(t, err)
 				fmt.Fprintln(&got, op, i+1, snap.Outputs)
 				for _, entry := range snap.Entries {
@@ -1613,7 +1613,7 @@ func TestApplyPlanSkipsIncrementalPersistForNoOpResources(t *testing.T) {
 	_, err = planAndApplyExisting(exec, plan)
 	require.NoError(t, err)
 
-	beforeRevs, err := store.List()
+	beforeRevs, err := store.List(t.Context())
 	require.NoError(t, err)
 
 	noopExec := applyPlanTestExecutor(t, src, libs, store, info)
@@ -1625,7 +1625,7 @@ func TestApplyPlanSkipsIncrementalPersistForNoOpResources(t *testing.T) {
 	_, err = planAndApplyExisting(noopExec, noopPlan)
 	require.NoError(t, err)
 
-	afterRevs, err := store.List()
+	afterRevs, err := store.List(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, len(beforeRevs)+1, len(afterRevs))
 	require.NotNil(t, currentEntry(t, store, "resource.base"))
@@ -1634,7 +1634,7 @@ func TestApplyPlanSkipsIncrementalPersistForNoOpResources(t *testing.T) {
 
 func currentEntry(t *testing.T, store *local.Store, address string) *state.Entry {
 	t.Helper()
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	return snap.Find(address)
 }
@@ -1665,7 +1665,7 @@ func TestApplyPlanForEachComposite(t *testing.T) {
 	require.Equal(t, "fake-alpha", res.Outputs["alpha-id"])
 	require.Equal(t, "fake-beta", res.Outputs["beta-id"])
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	addrs := map[string]bool{}
 	for _, ent := range snap.Entries {
@@ -1705,7 +1705,7 @@ func TestApplyPlanForEachCompositeOrphan(t *testing.T) {
 	require.Equal(t, int64(1), atomic.LoadInt64(&c.deletes),
 		"the beta instance's internal leaf is destroyed when the key is removed")
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	addrs := map[string]bool{}
 	for _, ent := range snap.Entries {
@@ -1750,7 +1750,7 @@ func TestApplyPlanCompositeUsesSyntaxBody(t *testing.T) {
 	require.Equal(t, "fake-alpha-ok", res.Outputs["out"])
 	require.Equal(t, int64(1), c.creates)
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	addresses := make([]string, len(snap.Entries))
 	composites := make([]bool, len(snap.Entries))
@@ -1789,7 +1789,7 @@ func TestApplyPlanComposite(t *testing.T) {
 	require.Equal(t, "fake-alpha", res.Outputs["out"])
 	require.Equal(t, int64(1), c.creates)
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	addresses := make([]string, len(snap.Entries))
 	composites := make([]bool, len(snap.Entries))
@@ -1847,7 +1847,7 @@ func TestApplyPlanNestedComposite(t *testing.T) {
 	require.Equal(t, "alpha", res.Outputs["out"])
 	require.Equal(t, int64(1), c.creates)
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	addresses := []string{}
 	for _, e := range snap.Entries {
@@ -1916,7 +1916,7 @@ func TestApplyPlanCompositeOrphan(t *testing.T) {
 		destroyed,
 		"the plan reports both internals as destroys")
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	addresses := []string{}
 	for _, e := range snap.Entries {
@@ -1962,7 +1962,7 @@ func TestApplyPlanCompositeWithRootVarArgs(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, int64(1), c.creates)
 
-	snap, err := store.Current()
+	snap, err := store.Current(t.Context())
 	require.NoError(t, err)
 	leaf := findEntryByAddr(snap, "resource.x/resource.greet")
 	require.NotNil(t, leaf)
@@ -2055,7 +2055,7 @@ func TestApplyPlanWaitsForLock(t *testing.T) {
 
 	held, err := store.Lock(context.Background())
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = held.Unlock() })
+	t.Cleanup(func() { _ = held.Unlock(t.Context()) })
 
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()

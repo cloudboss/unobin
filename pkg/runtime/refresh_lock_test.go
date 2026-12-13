@@ -53,7 +53,7 @@ func refreshAfterWriteUnlockFailure(t *testing.T) refreshLockCaseGolden {
 	wrapped := &unlockFailureBackend{Backend: store}
 	result, err := refreshTestExecutor(t, source, libraries, wrapped, factory).
 		Refresh(context.Background())
-	current, currentErr := store.CurrentRev()
+	current, currentErr := store.CurrentRev(t.Context())
 	require.NoError(t, currentErr)
 	_, hasUnlockErr := errors.AsType[*StateUnlockError](err)
 	return refreshLockCaseGolden{
@@ -102,12 +102,12 @@ func TestRefreshReportsOnlyItsOwnWrites(t *testing.T) {
 			afterUnlock: func() {
 				lock, err := store.Lock(t.Context())
 				require.NoError(t, err)
-				atUnlock, err = store.CurrentRev()
+				atUnlock, err = store.CurrentRev(t.Context())
 				require.NoError(t, err)
-				rev, err := store.Write(state.NewSnapshot(factory, store.Stack()))
+				rev, err := store.Write(t.Context(), state.NewSnapshot(factory, store.Stack()))
 				require.NoError(t, err)
-				require.NoError(t, store.SetCurrent(rev))
-				require.NoError(t, lock.Unlock())
+				require.NoError(t, store.SetCurrent(t.Context(), rev))
+				require.NoError(t, lock.Unlock(t.Context()))
 			},
 		}
 		result, err := exec.Refresh(t.Context())
@@ -145,8 +145,8 @@ type unlockFailureLock struct {
 	backend *unlockFailureBackend
 }
 
-func (l *unlockFailureLock) Unlock() error {
-	if err := l.Lock.Unlock(); err != nil {
+func (l *unlockFailureLock) Unlock(ctx context.Context) error {
+	if err := l.Lock.Unlock(ctx); err != nil {
 		return err
 	}
 	l.backend.unlocked = true

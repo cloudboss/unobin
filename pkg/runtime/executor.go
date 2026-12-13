@@ -340,7 +340,7 @@ func (e *Executor) initRun(
 		next:              state.NewSnapshot(e.Factory, e.Store.Stack()),
 	}
 	if revision != "" {
-		prior, err := state.ReadSnapshot(e.Store, revision)
+		prior, err := state.ReadSnapshot(ctx, e.Store, revision)
 		if err != nil {
 			return nil, diagnostic.Context("snapshot "+revision, err)
 		}
@@ -652,18 +652,19 @@ func (rs *runState) canReuseCheckpoint() bool {
 		slices.Equal(prev.Entries, next.Entries) && slices.Equal(prev.Scopes, next.Scopes)
 }
 
-func (e *Executor) persist(rs *runState) (string, error) {
+func (e *Executor) persist(ctx context.Context, rs *runState) (string, error) {
 	rs.persistMu.Lock()
 	defer rs.persistMu.Unlock()
 	if rs.canReuseCheckpoint() {
 		return rs.lastPersistedRev, nil
 	}
+	persistCtx := context.WithoutCancel(ctx)
 	rs.next.GeneratedAt = time.Now().UTC()
-	rev, err := e.Store.Write(rs.next)
+	rev, err := e.Store.Write(persistCtx, rs.next)
 	if err != nil {
 		return "", err
 	}
-	if err := e.Store.SetCurrent(rev); err != nil {
+	if err := e.Store.SetCurrent(persistCtx, rev); err != nil {
 		return "", err
 	}
 	rs.persistedVersion = rs.nextVersion
@@ -672,7 +673,9 @@ func (e *Executor) persist(rs *runState) (string, error) {
 	return rev, nil
 }
 
-func (e *Executor) persistVersion(rs *runState, targetVersion uint64) (string, error) {
+func (e *Executor) persistVersion(
+	ctx context.Context, rs *runState, targetVersion uint64,
+) (string, error) {
 	rs.persistMu.Lock()
 	defer rs.persistMu.Unlock()
 	rs.mu.Lock()
@@ -689,12 +692,13 @@ func (e *Executor) persistVersion(rs *runState, targetVersion uint64) (string, e
 	version := rs.nextVersion
 	rs.mu.Unlock()
 
+	persistCtx := context.WithoutCancel(ctx)
 	snap.GeneratedAt = time.Now().UTC()
-	rev, err := e.Store.Write(&snap)
+	rev, err := e.Store.Write(persistCtx, &snap)
 	if err != nil {
 		return "", err
 	}
-	if err := e.Store.SetCurrent(rev); err != nil {
+	if err := e.Store.SetCurrent(persistCtx, rev); err != nil {
 		return "", err
 	}
 	rs.mu.Lock()

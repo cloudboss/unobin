@@ -463,7 +463,7 @@ func loadStateRuntime(
 	if err := state.ValidatePathSegment("stack", stack); err != nil {
 		return resolvedState{}, err
 	}
-	store, err := registered.resolveBackend(sc.Backend, info.FactoryName, stack, enc)
+	store, err := registered.resolveBackend(ctx, sc.Backend, info.FactoryName, stack, enc)
 	if err != nil {
 		return resolvedState{}, err
 	}
@@ -482,6 +482,7 @@ func loadStateRuntime(
 // plan file's embedded value for apply). configPath is preserved only
 // for error messages.
 func loadStore(
+	ctx context.Context,
 	info Info,
 	config *parsedStack,
 	configPath, stack string,
@@ -498,7 +499,7 @@ func loadStore(
 	if err != nil {
 		return nil, err
 	}
-	return registered.resolveBackend(sc.Backend, info.FactoryName, stack, enc)
+	return registered.resolveBackend(ctx, sc.Backend, info.FactoryName, stack, enc)
 }
 
 // stackName derives a stack name from the stack file path. The

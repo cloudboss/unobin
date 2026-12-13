@@ -1,6 +1,7 @@
 package factorycli
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -15,24 +16,24 @@ import (
 func TestStateGCProtectsReadableHistory(t *testing.T) {
 	t.Run("corrupt current snapshot prevents deletion", func(t *testing.T) {
 		store, good := newStateMutationStore(t, "action.example")
-		snap, err := store.Current()
+		snap, err := store.Current(t.Context())
 		require.NoError(t, err)
-		current, err := store.Write(snap)
+		current, err := store.Write(t.Context(), snap)
 		require.NoError(t, err)
-		require.NoError(t, store.SetCurrent(current))
+		require.NoError(t, store.SetCurrent(t.Context(), current))
 
 		file := filepath.Join(
 			store.Root, store.Factory, store.Stack(), "snapshots", current+".json.enc",
 		)
 		require.NoError(t, os.Truncate(file, 0))
-		_, err = store.Current()
+		_, err = store.Current(t.Context())
 		require.Error(t, err)
-		_, err = store.Get(good)
+		_, err = store.Get(t.Context(), good)
 		require.NoError(t, err)
 
 		_, err = gcStateMetadata(stateMetadata{Store: store, Stack: "dev"}, 0)
 		require.Error(t, err)
-		_, err = store.Get(good)
+		_, err = store.Get(t.Context(), good)
 		assert.NoError(t, err)
 	})
 
@@ -54,19 +55,19 @@ func TestStateGCProtectsReadableHistory(t *testing.T) {
 
 	t.Run("valid current snapshot allows deletion", func(t *testing.T) {
 		store, older := newStateMutationStore(t, "action.example")
-		snap, err := store.Current()
+		snap, err := store.Current(t.Context())
 		require.NoError(t, err)
-		current, err := store.Write(snap)
+		current, err := store.Write(t.Context(), snap)
 		require.NoError(t, err)
-		require.NoError(t, store.SetCurrent(current))
+		require.NoError(t, store.SetCurrent(t.Context(), current))
 
 		res, err := gcStateMetadata(stateMetadata{Store: store, Stack: "dev"}, 0)
 		require.NoError(t, err)
 		assert.Equal(t, 1, res.Deleted)
 		assert.Equal(t, 1, res.Kept)
-		_, err = store.Get(older)
+		_, err = store.Get(t.Context(), older)
 		assert.Error(t, err)
-		_, err = store.Get(current)
+		_, err = store.Get(t.Context(), current)
 		assert.NoError(t, err)
 	})
 }
@@ -80,6 +81,6 @@ func (b *gcReadFailBackend) Stack() string {
 	return "dev"
 }
 
-func (b *gcReadFailBackend) Get(string) (*state.Snapshot, error) {
+func (b *gcReadFailBackend) Get(context.Context, string) (*state.Snapshot, error) {
 	return nil, b.getErr
 }

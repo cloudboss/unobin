@@ -19,7 +19,7 @@ func TestStateOperationsCancelOnContext(t *testing.T) {
 
 	lock, err := store.Lock(context.Background())
 	require.NoError(t, err)
-	defer func() { _ = lock.Unlock() }()
+	defer func() { _ = lock.Unlock(t.Context()) }()
 
 	canceledCtx, cancel := context.WithCancel(context.Background())
 	cancel()

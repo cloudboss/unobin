@@ -105,7 +105,7 @@ func TestParseStateConfigEncryptionOnly(t *testing.T) {
 }
 
 func TestResolveBackendNilRefIsError(t *testing.T) {
-	_, err := fullTestRegistry(t).resolveBackend(
+	_, err := fullTestRegistry(t).resolveBackend(t.Context(),
 		nil, "test-stack", "default", encrypters.Noop{})
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "must be configured")
@@ -114,7 +114,9 @@ func TestResolveBackendNilRefIsError(t *testing.T) {
 func TestResolveBackendLocal(t *testing.T) {
 	dir := t.TempDir()
 	ref := &resolverRef{Name: "local", Body: map[string]any{"path": dir}}
-	b, err := fullTestRegistry(t).resolveBackend(ref, "test-stack", "default", encrypters.Noop{})
+	b, err := fullTestRegistry(t).resolveBackend(
+		t.Context(), ref, "test-stack", "default", encrypters.Noop{},
+	)
 	require.NoError(t, err)
 	require.NotNil(t, b)
 }
@@ -127,7 +129,9 @@ func TestResolveBackendS3(t *testing.T) {
 		"prefix": "unobin",
 		"aws":    map[string]any{"region": "us-east-1"},
 	}}
-	b, err := fullTestRegistry(t).resolveBackend(ref, "test-factory", "default", encrypters.Noop{})
+	b, err := fullTestRegistry(t).resolveBackend(
+		t.Context(), ref, "test-factory", "default", encrypters.Noop{},
+	)
 	require.NoError(t, err)
 	require.IsType(t, &s3store.Store{}, b)
 }
@@ -137,7 +141,9 @@ func TestResolveBackendS3RejectsUnknownKey(t *testing.T) {
 		"bucket": "acme-state",
 		"region": "us-east-1",
 	}}
-	_, err := fullTestRegistry(t).resolveBackend(ref, "test-factory", "default", encrypters.Noop{})
+	_, err := fullTestRegistry(t).resolveBackend(
+		t.Context(), ref, "test-factory", "default", encrypters.Noop{},
+	)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "invalid keys: region")
 }

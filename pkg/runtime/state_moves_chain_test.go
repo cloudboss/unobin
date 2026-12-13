@@ -59,9 +59,9 @@ func TestCompositeStateMovesAfterAliasRename(t *testing.T) {
 			Outputs:       map[string]any{"id": "1"},
 		}},
 	}
-	rev, err := store.Write(snap)
+	rev, err := store.Write(t.Context(), snap)
 	require.NoError(t, err)
-	require.NoError(t, store.SetCurrent(rev))
+	require.NoError(t, store.SetCurrent(t.Context(), rev))
 
 	exec := applyPlanTestExecutor(t, factorySrc, libs, store, stack)
 	plan, err := exec.Plan(context.Background())

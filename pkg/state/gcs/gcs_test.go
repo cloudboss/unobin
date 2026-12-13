@@ -111,7 +111,7 @@ func TestStoreRequiredArguments(t *testing.T) {
 
 func TestStorePathLayout(t *testing.T) {
 	store, fake := testStore(t)
-	rev, err := store.Write(sampleSnapshot())
+	rev, err := store.Write(t.Context(), sampleSnapshot())
 	require.NoError(t, err)
 	assert.Equal(t, testBucket, store.Bucket)
 	assert.Contains(t, fake.objectKeys(), stackDir+"/snapshots/"+rev+".json.enc")
@@ -122,16 +122,16 @@ func TestStoreEmptyPrefix(t *testing.T) {
 	store, err := NewStore(
 		fake, testBucket, "", "", testFactory, testStack, encrypters.Noop{})
 	require.NoError(t, err)
-	rev, err := store.Write(sampleSnapshot())
+	rev, err := store.Write(t.Context(), sampleSnapshot())
 	require.NoError(t, err)
 	assert.Contains(t, fake.objectKeys(), testFactory+"/"+testStack+"/snapshots/"+rev+".json.enc")
 }
 
 func TestStoreCurrentEmpty(t *testing.T) {
 	store, _ := testStore(t)
-	_, err := store.Current()
+	_, err := store.Current(t.Context())
 	require.ErrorIs(t, err, sdkstate.ErrNoCurrent)
-	_, err = store.CurrentRev()
+	_, err = store.CurrentRev(t.Context())
 	require.ErrorIs(t, err, sdkstate.ErrNoCurrent)
 }
 
@@ -144,7 +144,7 @@ func TestStoreRejectsCorruptCurrentRevision(t *testing.T) {
 			t.Context(), store.key("current"), []byte(body), store.putOptions(false),
 		)
 		require.NoError(t, err)
-		rev, err := store.CurrentRev()
+		rev, err := store.CurrentRev(t.Context())
 		require.Empty(t, rev)
 		require.Error(t, err)
 		assert.NotErrorIs(t, err, sdkstate.ErrNoCurrent)
@@ -155,11 +155,11 @@ func TestStoreRejectsCorruptCurrentRevision(t *testing.T) {
 func TestStoreWriteAndRead(t *testing.T) {
 	store, _ := testStore(t)
 	snap := sampleSnapshot()
-	rev, err := store.Write(snap)
+	rev, err := store.Write(t.Context(), snap)
 	require.NoError(t, err)
 	require.NotEmpty(t, rev)
 
-	got, err := store.Get(rev)
+	got, err := store.Get(t.Context(), rev)
 	require.NoError(t, err)
 	assert.Equal(t, snap, got)
 }
@@ -167,45 +167,45 @@ func TestStoreWriteAndRead(t *testing.T) {
 func TestStoreSetCurrent(t *testing.T) {
 	store, _ := testStore(t)
 	snap := sampleSnapshot()
-	rev, err := store.Write(snap)
+	rev, err := store.Write(t.Context(), snap)
 	require.NoError(t, err)
-	require.NoError(t, store.SetCurrent(rev))
+	require.NoError(t, store.SetCurrent(t.Context(), rev))
 
-	gotRev, err := store.CurrentRev()
+	gotRev, err := store.CurrentRev(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, rev, gotRev)
 
-	got, err := store.Current()
+	got, err := store.Current(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, snap, got)
 }
 
 func TestStoreSetCurrentRejectsUnknownRev(t *testing.T) {
 	store, _ := testStore(t)
-	err := store.SetCurrent("2026-01-01T00:00:00Z")
+	err := store.SetCurrent(t.Context(), "2026-01-01T00:00:00Z")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "set-current")
 }
 
 func TestStoreDelete(t *testing.T) {
 	store, _ := testStore(t)
-	rev, err := store.Write(sampleSnapshot())
+	rev, err := store.Write(t.Context(), sampleSnapshot())
 	require.NoError(t, err)
-	require.NoError(t, store.Delete(rev))
-	_, err = store.Get(rev)
+	require.NoError(t, store.Delete(t.Context(), rev))
+	_, err = store.Get(t.Context(), rev)
 	require.Error(t, err)
-	require.NoError(t, store.Delete(rev))
+	require.NoError(t, store.Delete(t.Context(), rev))
 }
 
 func TestStoreDistinctRevsWhenClockStandsStill(t *testing.T) {
 	store, _ := testStore(t)
 	frozen := time.Date(2026, 5, 1, 10, 0, 0, 123456789, time.UTC)
 	freezeClock(t, frozen)
-	first, err := store.Write(sampleSnapshot())
+	first, err := store.Write(t.Context(), sampleSnapshot())
 	require.NoError(t, err)
-	second, err := store.Write(sampleSnapshot())
+	second, err := store.Write(t.Context(), sampleSnapshot())
 	require.NoError(t, err)
-	third, err := store.Write(sampleSnapshot())
+	third, err := store.Write(t.Context(), sampleSnapshot())
 	require.NoError(t, err)
 	assert.Equal(t, first+"_1", second)
 	assert.Equal(t, first+"_2", third)
@@ -217,24 +217,24 @@ func TestStoreListChronological(t *testing.T) {
 	var want []string
 	for i := range 3 {
 		freezeClock(t, base.Add(time.Duration(i)*time.Second))
-		rev, err := store.Write(sampleSnapshot())
+		rev, err := store.Write(t.Context(), sampleSnapshot())
 		require.NoError(t, err)
 		want = append(want, rev)
 	}
-	got, err := store.List()
+	got, err := store.List(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, want, got)
 }
 
 func TestStoreCurrentSurvivesNewWrites(t *testing.T) {
 	store, _ := testStore(t)
-	first, err := store.Write(sampleSnapshot())
+	first, err := store.Write(t.Context(), sampleSnapshot())
 	require.NoError(t, err)
-	require.NoError(t, store.SetCurrent(first))
-	_, err = store.Write(sampleSnapshot())
+	require.NoError(t, store.SetCurrent(t.Context(), first))
+	_, err = store.Write(t.Context(), sampleSnapshot())
 	require.NoError(t, err)
 
-	rev, err := store.CurrentRev()
+	rev, err := store.CurrentRev(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, first, rev)
 }
@@ -259,17 +259,17 @@ func TestStoreLockBlocksUntilUnlock(t *testing.T) {
 
 	select {
 	case lock := <-got:
-		_ = lock.Unlock()
+		_ = lock.Unlock(t.Context())
 		t.Fatal("second lock acquired before first unlock")
 	case err := <-errs:
 		t.Fatalf("second lock failed before first unlock: %v", err)
 	case <-time.After(100 * time.Millisecond):
 	}
 
-	require.NoError(t, first.Unlock())
+	require.NoError(t, first.Unlock(t.Context()))
 	select {
 	case lock := <-got:
-		require.NoError(t, lock.Unlock())
+		require.NoError(t, lock.Unlock(t.Context()))
 	case err := <-errs:
 		require.NoError(t, err)
 	case <-time.After(2 * time.Second):
@@ -281,7 +281,7 @@ func TestStoreLockContextErrorNamesHolder(t *testing.T) {
 	store, _ := testStore(t)
 	lock, err := store.Lock(context.Background())
 	require.NoError(t, err)
-	defer func() { _ = lock.Unlock() }()
+	defer func() { _ = lock.Unlock(t.Context()) }()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
 	defer cancel()
@@ -295,10 +295,10 @@ func TestStoreForceUnlock(t *testing.T) {
 	store, _ := testStore(t)
 	_, err := store.Lock(context.Background())
 	require.NoError(t, err)
-	require.NoError(t, store.ForceUnlock())
+	require.NoError(t, store.ForceUnlock(t.Context()))
 	lock, err := store.Lock(context.Background())
 	require.NoError(t, err)
-	require.NoError(t, lock.Unlock())
+	require.NoError(t, lock.Unlock(t.Context()))
 }
 
 func TestUnlockUsesRecordedGeneration(t *testing.T) {
@@ -307,7 +307,7 @@ func TestUnlockUsesRecordedGeneration(t *testing.T) {
 	require.NoError(t, err)
 	fake.bumpGeneration(stackDir + "/lock")
 
-	err = lock.Unlock()
+	err = lock.Unlock(t.Context())
 	require.ErrorIs(t, err, errPrecondition)
 }
 
@@ -341,7 +341,7 @@ func TestStoreLockHolderDescriptionUsesTimeout(t *testing.T) {
 
 	lock, err := store.Lock(context.Background())
 	require.NoError(t, err)
-	defer func() { _ = lock.Unlock() }()
+	defer func() { _ = lock.Unlock(t.Context()) }()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
 	defer cancel()
@@ -353,12 +353,12 @@ func TestStoreLockHolderDescriptionUsesTimeout(t *testing.T) {
 func TestKMSKeyNameOnEveryPut(t *testing.T) {
 	keyName := "projects/p/locations/us/keyRings/r/cryptoKeys/k"
 	store, fake := testStoreKMS(t, keyName)
-	rev, err := store.Write(sampleSnapshot())
+	rev, err := store.Write(t.Context(), sampleSnapshot())
 	require.NoError(t, err)
-	require.NoError(t, store.SetCurrent(rev))
+	require.NoError(t, store.SetCurrent(t.Context(), rev))
 	lock, err := store.Lock(context.Background())
 	require.NoError(t, err)
-	require.NoError(t, lock.Unlock())
+	require.NoError(t, lock.Unlock(t.Context()))
 
 	puts := fake.recordedPuts()
 	require.Len(t, puts, 3)
@@ -377,9 +377,9 @@ func TestStoreWithEnvKeyEncrypter(t *testing.T) {
 	require.NoError(t, err)
 
 	snap := sampleSnapshot()
-	rev, err := store.Write(snap)
+	rev, err := store.Write(t.Context(), snap)
 	require.NoError(t, err)
-	got, err := store.Get(rev)
+	got, err := store.Get(t.Context(), rev)
 	require.NoError(t, err)
 	assert.Equal(t, snap, got)
 
@@ -401,7 +401,7 @@ func TestStoreRejectsPathTraversal(t *testing.T) {
 		fake, testBucket, testPrefix, "", testFactory, "prod", encrypters.Noop{},
 	)
 	require.NoError(t, err)
-	prodRev, err := prod.Write(sampleSnapshot())
+	prodRev, err := prod.Write(t.Context(), sampleSnapshot())
 	require.NoError(t, err)
 
 	staging, err := NewStore(
@@ -412,14 +412,14 @@ func TestStoreRejectsPathTraversal(t *testing.T) {
 	traversal := "../../prod/snapshots/" + prodRev
 	for _, rev := range []string{"", ".", "..", "a/b", `a\b`, traversal} {
 		t.Run("rev/"+rev, func(t *testing.T) {
-			_, err := staging.Get(rev)
+			_, err := staging.Get(t.Context(), rev)
 			require.Error(t, err)
-			require.Error(t, staging.SetCurrent(rev))
-			require.Error(t, staging.Delete(rev))
+			require.Error(t, staging.SetCurrent(t.Context(), rev))
+			require.Error(t, staging.Delete(t.Context(), rev))
 		})
 	}
 
-	got, err := prod.Get(prodRev)
+	got, err := prod.Get(t.Context(), prodRev)
 	require.NoError(t, err)
 	require.NotNil(t, got)
 
@@ -433,14 +433,14 @@ func TestStoreRejectsPathTraversal(t *testing.T) {
 
 func TestSetCurrentUsesHeadObject(t *testing.T) {
 	store, fake := testStore(t)
-	rev, err := store.Write(sampleSnapshot())
+	rev, err := store.Write(t.Context(), sampleSnapshot())
 	require.NoError(t, err)
 
-	require.NoError(t, store.SetCurrent(rev))
+	require.NoError(t, store.SetCurrent(t.Context(), rev))
 	assert.Equal(t, 0, fake.gets)
 	assert.Equal(t, 1, fake.heads)
 
-	err = store.SetCurrent("2026-01-01T00:00:00Z")
+	err = store.SetCurrent(t.Context(), "2026-01-01T00:00:00Z")
 	require.ErrorIs(t, err, errNotFound)
 	assert.Equal(t, 0, fake.gets)
 	assert.Equal(t, 2, fake.heads)

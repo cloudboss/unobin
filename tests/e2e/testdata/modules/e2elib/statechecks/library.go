@@ -30,7 +30,7 @@ type LockResult struct {
 func (*CancelLock) Run(ctx context.Context, _ ubruntime.NoConfig) (*LockResult, error) {
 	region, pathStyle := "us-east-1", true
 	backend := backends.Backends()[backends.S3Name]
-	store, err := backend.New(&backends.S3BackendConfig{
+	store, err := backend.New(ctx, &backends.S3BackendConfig{
 		Bucket: "test-bucket", UsePathStyle: &pathStyle,
 		AWS: &awscfg.Configuration{Region: &region},
 	}, "lock-cancellation", "test", encrypters.Noop{})
@@ -41,7 +41,7 @@ func (*CancelLock) Run(ctx context.Context, _ ubruntime.NoConfig) (*LockResult, 
 	cancel()
 	lock, err := store.Lock(canceled)
 	if lock != nil {
-		if unlockErr := lock.Unlock(); unlockErr != nil {
+		if unlockErr := lock.Unlock(ctx); unlockErr != nil {
 			return nil, unlockErr
 		}
 	}
