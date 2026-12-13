@@ -73,19 +73,35 @@ func readBuildInputs(goBin, dir string) (buildInputs, error) {
 	if err != nil {
 		return buildInputs{}, err
 	}
-	for i, flag := range flags {
-		name, value, _ := strings.Cut(strings.TrimLeft(flag, "-"), "=")
+	var keptFlags []string
+	for i := 0; i < len(flags); i++ {
+		flag := flags[i]
+		name, value, hasValue := strings.Cut(strings.TrimLeft(flag, "-"), "=")
 		switch name {
+		case "p":
+			if !hasValue && i+1 < len(flags) {
+				i++
+			}
+			continue
 		case "overlay":
+			if !hasValue && i+1 < len(flags) {
+				i++
+				value = flags[i]
+			}
 			if err := inventory.readOverlay(dir, value); err != nil {
 				return buildInputs{}, err
 			}
-			flags[i] = "-overlay=<overlay>"
+			keptFlags = append(keptFlags, "-overlay=<overlay>")
 		case "modfile":
-			flags[i] = "-modfile=<modfile>"
+			if !hasValue && i+1 < len(flags) {
+				i++
+			}
+			keptFlags = append(keptFlags, "-modfile=<modfile>")
+		default:
+			keptFlags = append(keptFlags, flag)
 		}
 	}
-	flagBytes, err := json.Marshal(flags)
+	flagBytes, err := json.Marshal(keptFlags)
 	if err != nil {
 		return buildInputs{}, err
 	}
