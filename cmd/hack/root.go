@@ -19,6 +19,7 @@ var rootCmd = &cobra.Command{
 
 func init() {
 	rootCmd.AddCommand(root.DocsCmd)
+	rootCmd.AddCommand(root.FuzzCmd)
 	rootCmd.AddCommand(root.ModZipCmd)
 }
 

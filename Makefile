@@ -75,7 +75,7 @@ $(DIR_OUT)/.command-%: | $(DIR_OUT)
 	}
 
 .PHONY: check-archive check-cli-version check-platform check-release \
-	check-release-assets check-version lint \
+	check-release-assets check-version fuzz lint \
 	release release-darwin-amd64 release-darwin-arm64 \
 	release-linux-amd64 release-linux-arm64 release-one test test-examples
 
@@ -86,6 +86,17 @@ $(HAS_IMAGE_LOCAL): Containerfile.build | $(DIR_OUT) $(HAS_COMMAND_DOCKER)
 		--build-arg GROUP_ID=$(GROUP_ID) \
 		-f Containerfile.build -t $(CTR_IMAGE_LOCAL) .
 	@touch ${@}
+
+FUZZ_TIME ?= 15s
+FUZZ_PKG ?= ./...
+FUZZ_PATTERN ?= ^Fuzz
+
+fuzz: | $(HAS_IMAGE_LOCAL)
+	@$(CTR_RUN) $(CTR_IMAGE_LOCAL) \
+		go run ./cmd/hack fuzz \
+		--pkg "$(FUZZ_PKG)" \
+		--pattern "$(FUZZ_PATTERN)" \
+		--time "$(FUZZ_TIME)"
 
 test: | $(HAS_IMAGE_LOCAL)
 	@$(CTR_RUN) $(CTR_IMAGE_LOCAL) sh -c \
