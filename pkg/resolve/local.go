@@ -12,10 +12,28 @@ import (
 	"github.com/cloudboss/unobin/pkg/projectmarker"
 )
 
+// ProjectClassifier inspects a directory for a project marker (project.ub or go.mod).
+type ProjectClassifier func(dir string) (projectmarker.Marker, error)
+
+type projectClassifierFS interface {
+	ClassifyProject(dir string) (projectmarker.Marker, error)
+}
+
+func resolveClassifier(explicit ProjectClassifier, fsys fs.FS) ProjectClassifier {
+	if files, ok := fsys.(projectClassifierFS); ok {
+		return files.ClassifyProject
+	}
+	if explicit != nil {
+		return explicit
+	}
+	return projectmarker.ClassifyDir
+}
+
 // LocalResolver resolves *LocalImport refs against a working directory
 // root. Relative paths in the import are joined to Root.
 type LocalResolver struct {
-	Root string
+	Root            string
+	ClassifyProject ProjectClassifier
 }
 
 // NewLocalResolver returns a LocalResolver rooted at root. Pass the
@@ -41,7 +59,8 @@ func (r *LocalResolver) Resolve(ref ImportRef) (*Source, error) {
 	if err := checkLocalPathSymlinks(r.Root, li.Path); err != nil {
 		return nil, err
 	}
-	if err := checkLocalProjectBoundary(r.Root, abs, li.Path); err != nil {
+	classify := resolveClassifier(r.ClassifyProject, nil)
+	if err := checkLocalProjectBoundaryWith(r.Root, abs, li.Path, classify); err != nil {
 		return nil, err
 	}
 	source, err := localSourceFromPath(li.Path, abs)
@@ -49,7 +68,7 @@ func (r *LocalResolver) Resolve(ref ImportRef) (*Source, error) {
 		return nil, err
 	}
 	source.LocalPath = filepath.Clean(abs)
-	if err := addLocalProjectMetadata(source, r.Root); err != nil {
+	if err := addLocalProjectMetadataWith(source, r.Root, classify); err != nil {
 		return nil, err
 	}
 	return source, nil
@@ -66,13 +85,19 @@ func (r *LocalResolver) ResolveFrom(ref ImportRef, parent *Source) (*Source, err
 	if parent == nil {
 		return r.Resolve(ref)
 	}
-	return ResolveLocalSource(li, parent)
+	return resolveLocalSourceWith(li, parent, r.ClassifyProject)
 }
 
 // ResolveLocalSource resolves a local import from the package source that
 // declared it. On-disk sources resolve through their Path; virtual sources
 // resolve paths that stay within their fs.FS root.
 func ResolveLocalSource(li *LocalImport, parent *Source) (*Source, error) {
+	return resolveLocalSourceWith(li, parent, nil)
+}
+
+func resolveLocalSourceWith(
+	li *LocalImport, parent *Source, explicitClassify ProjectClassifier,
+) (*Source, error) {
 	if parent == nil {
 		return nil, fmt.Errorf("local import %q: missing declaring source", li.Path)
 	}
@@ -92,7 +117,8 @@ func ResolveLocalSource(li *LocalImport, parent *Source) (*Source, error) {
 		if err := checkLocalPathSymlinks(parent.Path, li.Path); err != nil {
 			return nil, err
 		}
-		if err := checkLocalProjectBoundary(parent.Path, abs, li.Path); err != nil {
+		classify := resolveClassifier(explicitClassify, parent.FS)
+		if err := checkLocalProjectBoundaryWith(parent.Path, abs, li.Path, classify); err != nil {
 			return nil, err
 		}
 		child, err := localSourceFromPath(li.Path, abs)
@@ -179,8 +205,10 @@ func checkLocalPathSymlinks(importerDir, importPath string) error {
 	return nil
 }
 
-func checkLocalProjectBoundary(importerDir, targetDir, importPath string) error {
-	importerProject, importerOK, err := nearestProjectDir(importerDir)
+func checkLocalProjectBoundaryWith(
+	importerDir, targetDir, importPath string, classify ProjectClassifier,
+) error {
+	importerProject, importerOK, err := nearestProjectDirWith(importerDir, classify)
 	if err != nil {
 		return err
 	}
@@ -210,14 +238,14 @@ func checkLocalProjectBoundary(importerDir, targetDir, importPath string) error 
 	if HasHiddenPathSegment(rel) {
 		return hiddenLocalImportError(importPath)
 	}
-	targetProject, targetOK, err := nearestProjectDir(targetDir)
+	targetProject, targetOK, err := nearestProjectDirWith(targetDir, classify)
 	if err != nil {
 		return err
 	}
 	if !targetOK || sameDir(importerProject, targetProject) {
 		return nil
 	}
-	directGoModule, err := directGoModuleRoot(targetProject, targetDir)
+	directGoModule, err := directGoModuleRootWith(targetProject, targetDir, classify)
 	if err != nil {
 		return err
 	}
@@ -236,11 +264,13 @@ func localImportNestedProjectError(importPath, targetProject string) error {
 	)
 }
 
-func directGoModuleRoot(projectDir, targetDir string) (bool, error) {
+func directGoModuleRootWith(
+	projectDir, targetDir string, classify ProjectClassifier,
+) (bool, error) {
 	if !sameDir(projectDir, targetDir) {
 		return false, nil
 	}
-	marker, err := projectmarker.ClassifyDir(projectDir)
+	marker, err := classify(projectDir)
 	if err != nil {
 		return false, err
 	}
@@ -263,7 +293,10 @@ func pathWithinDir(root, target string) (bool, error) {
 	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))), nil
 }
 
-func nearestProjectDir(start string) (string, bool, error) {
+func nearestProjectDirWith(start string, classify ProjectClassifier) (string, bool, error) {
+	if classify == nil {
+		classify = projectmarker.ClassifyDir
+	}
 	dir, err := filepath.Abs(start)
 	if err != nil {
 		return "", false, err
@@ -272,7 +305,7 @@ func nearestProjectDir(start string) (string, bool, error) {
 		dir = filepath.Dir(dir)
 	}
 	for {
-		hasProject, err := dirHasProject(dir)
+		hasProject, err := dirHasProjectWith(dir, classify)
 		if err != nil {
 			if unreadableDirectory(dir, err) {
 				return "", false, nil
@@ -290,8 +323,8 @@ func nearestProjectDir(start string) (string, bool, error) {
 	}
 }
 
-func dirHasProject(dir string) (bool, error) {
-	marker, err := projectmarker.ClassifyDir(dir)
+func dirHasProjectWith(dir string, classify ProjectClassifier) (bool, error) {
+	marker, err := classify(dir)
 	if err != nil {
 		return false, err
 	}
@@ -326,8 +359,10 @@ func localSourceFromPath(importPath, abs string) (*Source, error) {
 	return &Source{FS: os.DirFS(abs), Path: abs}, nil
 }
 
-func addLocalProjectMetadata(source *Source, importerRoot string) error {
-	projectPath, ok, err := nearestProjectDir(importerRoot)
+func addLocalProjectMetadataWith(
+	source *Source, importerRoot string, classify ProjectClassifier,
+) error {
+	projectPath, ok, err := nearestProjectDirWith(importerRoot, classify)
 	if err != nil {
 		return err
 	}

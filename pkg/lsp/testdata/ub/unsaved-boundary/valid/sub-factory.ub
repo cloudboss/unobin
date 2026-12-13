@@ -1,0 +1,8 @@
+factory: {
+  imports: {
+    sub: './bundle/sub'
+  }
+  resources: {
+    item: sub.thing {}
+  }
+}

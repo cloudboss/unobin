@@ -52,13 +52,25 @@ func (r *ImportResolver) Resolve(ref resolve.ImportRef) (*resolve.Source, error)
 	return src, nil
 }
 
+func (r *ImportResolver) localResolver() *resolve.LocalResolver {
+	if r.projects == nil {
+		return r.local
+	}
+	local := *r.local
+	local.ClassifyProject = r.projects.classifyProject
+	return &local
+}
+
 // ResolveNoFetch resolves ref from local files or cached remote data only.
 func (r *ImportResolver) ResolveNoFetch(
 	ref resolve.ImportRef,
 ) (*resolve.Source, bool, error) {
 	switch v := ref.(type) {
 	case *resolve.LocalImport:
-		src, err := r.local.Resolve(v)
+		if r.projects != nil && r.importer != "" && !filepath.IsAbs(v.Path) {
+			r.projects.recordImportDir(r.importer, filepath.Join(r.local.Root, v.Path))
+		}
+		src, err := r.localResolver().Resolve(v)
 		if err != nil {
 			return nil, false, err
 		}
@@ -82,7 +94,7 @@ func (r *ImportResolver) ResolveNoFetchFrom(
 	if _, ok := ref.(*resolve.LocalImport); !ok {
 		return r.ResolveNoFetch(ref)
 	}
-	src, err := r.local.ResolveFrom(ref, parent)
+	src, err := r.localResolver().ResolveFrom(ref, parent)
 	if err != nil {
 		return nil, false, err
 	}
@@ -107,7 +119,11 @@ func (r *ImportResolver) resolveReplacement(
 	if replacement.Suffix != "" {
 		path = filepath.Join(path, replacement.Suffix)
 	}
-	src, err := resolve.NewLocalResolver(path).Resolve(&resolve.LocalImport{Path: "."})
+	local := resolve.NewLocalResolver(path)
+	if r.projects != nil {
+		local.ClassifyProject = r.projects.classifyProject
+	}
+	src, err := local.Resolve(&resolve.LocalImport{Path: "."})
 	if err != nil {
 		return nil, false, err
 	}

@@ -831,7 +831,8 @@ func libraryProjectRelPath(source *Source, filename string) string {
 		}
 	}
 	if source.Path != "" {
-		if projectDir, ok, err := nearestProjectDir(source.Path); err == nil && ok {
+		classify := resolveClassifier(nil, source.FS)
+		if projectDir, ok, err := nearestProjectDirWith(source.Path, classify); err == nil && ok {
 			fullPath := filepath.Join(source.Path, filepath.FromSlash(filename))
 			if rel, err := filepath.Rel(projectDir, fullPath); err == nil {
 				return filepath.ToSlash(rel)

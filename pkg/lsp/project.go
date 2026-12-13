@@ -159,13 +159,31 @@ func (c *ProjectCache) SetWorkspaceRoots(roots []string) {
 	}
 }
 
+func (c *ProjectCache) classifyProjectWithFiles(
+	dir string,
+) (*editorFiles, projectmarker.Marker, error) {
+	files := c.projectFiles(dir)
+	_, open := files.files[deps.ProjectFileName]
+	marker, err := projectmarker.ClassifyWithOpenProject(files, ".", open)
+	return files, marker, err
+}
+
+func (c *ProjectCache) classifyProject(dir string) (projectmarker.Marker, error) {
+	if c == nil {
+		return projectmarker.ClassifyDir(dir)
+	}
+	_, marker, err := c.classifyProjectWithFiles(dir)
+	return marker, err
+}
+
 // ProjectForPath returns cached project data for path's nearest marker root.
 func (c *ProjectCache) ProjectForPath(path string) (*Project, error) {
 	var files *editorFiles
 	classify := func(dir string) (projectmarker.Marker, error) {
-		files = c.projectFiles(dir)
-		_, open := files.files[deps.ProjectFileName]
-		return projectmarker.ClassifyWithOpenProject(files, ".", open)
+		var marker projectmarker.Marker
+		var err error
+		files, marker, err = c.classifyProjectWithFiles(dir)
+		return marker, err
 	}
 	root, marker, err := deps.FindProjectMarkerDirWith(path, classify)
 	if err != nil {

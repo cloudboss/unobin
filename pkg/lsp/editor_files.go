@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/cloudboss/unobin/pkg/deps"
+	"github.com/cloudboss/unobin/pkg/projectmarker"
 	"github.com/cloudboss/unobin/pkg/resolve"
 )
 
@@ -24,28 +25,66 @@ func (c *ProjectCache) updateDocument(doc *Document, closed bool) []*Document {
 	path := filepath.Clean(doc.Path)
 	delete(c.imports, path)
 	var affected []*Document
+	seen := map[*Document]bool{}
+	addAffected := func(d *Document) {
+		if d != nil && !seen[d] {
+			seen[d] = true
+			affected = append(affected, d)
+		}
+	}
 	if closed {
 		delete(c.documents, path)
 	} else {
 		c.documents[path] = doc
-		affected = append(affected, doc)
+		addAffected(doc)
 	}
 	if name := filepath.Base(path); name == deps.ProjectFileName || name == deps.ProjectLockFileName {
 		dir := filepath.Dir(path)
 		for file, other := range c.documents {
 			if !isProjectConfigPath(file) && pathInDir(file, dir) {
-				affected = append(affected, other)
+				addAffected(other)
+			}
+		}
+		for importer, dirs := range c.imports {
+			if importsSubtree(dirs, dir) {
+				addAffected(c.documents[importer])
 			}
 		}
 	} else if resolve.IsUBSourceName(filepath.Base(path)) {
 		dir := filepath.Dir(path)
 		for importer, dirs := range c.imports {
 			if dirs[dir] {
-				affected = append(affected, c.documents[importer])
+				addAffected(c.documents[importer])
 			}
 		}
 	}
 	return affected
+}
+
+func importsSubtree(dirs map[string]bool, dir string) bool {
+	for imported := range dirs {
+		if pathInDir(imported, dir) {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *ProjectCache) recordImportDir(importer, dir string) {
+	if c == nil || importer == "" || dir == "" {
+		return
+	}
+	c.editMu.Lock()
+	defer c.editMu.Unlock()
+	importer = filepath.Clean(importer)
+	dir = filepath.Clean(dir)
+	if c.documents[importer] == nil || filepath.Dir(importer) == dir {
+		return
+	}
+	if c.imports[importer] == nil {
+		c.imports[importer] = make(map[string]bool)
+	}
+	c.imports[importer][dir] = true
 }
 
 func (c *ProjectCache) projectUsesPath(file, path string) bool {
@@ -77,8 +116,10 @@ func (c *ProjectCache) affectedDocuments(paths []string) []*Document {
 	var affected []*Document
 	for file, doc := range c.documents {
 		for _, path := range paths {
-			if file == path || c.imports[file][filepath.Dir(path)] || c.imports[file][path] ||
-				filepath.Dir(file) == filepath.Dir(path) || c.projectUsesPath(file, path) {
+			dir := filepath.Dir(path)
+			if file == path || c.imports[file][dir] || c.imports[file][path] ||
+				(isProjectConfigPath(path) && importsSubtree(c.imports[file], dir)) ||
+				filepath.Dir(file) == dir || c.projectUsesPath(file, path) {
 				affected = append(affected, doc)
 				break
 			}
@@ -131,6 +172,13 @@ func (c *ProjectCache) editorFiles(dir, importer string, base fs.FS) *editorFile
 
 func (f *editorFiles) LocalSourceFS(dir string) fs.FS {
 	return f.projects.editorFiles(dir, f.importer, os.DirFS(dir))
+}
+
+func (f *editorFiles) ClassifyProject(dir string) (projectmarker.Marker, error) {
+	if f.projects == nil {
+		return projectmarker.ClassifyDir(dir)
+	}
+	return f.projects.classifyProject(dir)
 }
 
 func (f *editorFiles) ReadFile(name string) ([]byte, error) {
