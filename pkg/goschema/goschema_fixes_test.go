@@ -210,3 +210,51 @@ func TestSourceIntAndNumberHandleMinInt64AndUnaryPlus(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, 1.5, gotNum)
 }
+
+func TestReadRecognizesSharedTagOptions(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(
+		filepath.Join(dir, "go.mod"),
+		[]byte("module example.com/tags\n\ngo 1.26\n"),
+		0o644,
+	))
+	require.NoError(t, os.WriteFile(
+		filepath.Join(dir, "library.go"),
+		[]byte(`package tags
+
+import "github.com/cloudboss/unobin/pkg/runtime"
+
+type Common struct {
+	Region string `+"`ub:\"region,omitempty\"`"+`
+}
+
+type Input struct {
+	Common `+"`ub:\",squash\"`"+`
+	Token  string `+"`ub:\"api-token,omitempty,sensitive\"`"+`
+}
+
+type Output struct {
+	ID string
+}
+
+func Library() *runtime.Library {
+	return &runtime.Library{
+		Resources: map[string]runtime.ResourceType{
+			"item": runtime.MakeResource[Input, Output, any](
+				runtime.ResourceDefinition[Input, Output, any]{},
+			),
+		},
+	}
+}
+`),
+		0o644,
+	))
+
+	schema, warnings, err := Read(dir)
+	require.NoError(t, err)
+	require.Empty(t, warnings)
+	res := schema.Resources["item"]
+	require.Contains(t, res.Inputs, "api-token")
+	require.Contains(t, res.SensitiveInputs, "api-token")
+	require.Contains(t, res.Inputs, "common")
+}

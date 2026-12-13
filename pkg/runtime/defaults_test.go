@@ -3,12 +3,14 @@ package runtime
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/cloudboss/unobin/internal/ubtest"
+	"github.com/cloudboss/unobin/pkg/encoding/ub"
 	"github.com/cloudboss/unobin/pkg/lang"
 	"github.com/cloudboss/unobin/pkg/sdk/state"
 	"github.com/cloudboss/unobin/pkg/state/local"
@@ -660,4 +662,57 @@ func TestCompositeInputDefaultError(t *testing.T) {
 	_, err := exec.Plan(t.Context())
 	require.ErrorContains(t, err, `composite resource.example: input "size": default`)
 	require.ErrorContains(t, err, "division by zero")
+}
+
+func TestSquashTagConsistencyAcrossParseDecodeAndDefaults(t *testing.T) {
+	type ExportedBase struct {
+		Region  string  `ub:"region,omitempty"`
+		Profile *string `ub:"profile"`
+	}
+	type hiddenBase struct {
+		Token *string `ub:"api-token,sensitive"`
+	}
+	type input struct {
+		ExportedBase `ub:",squash"`
+		hiddenBase   `ub:",squash"`
+		Name         string `ub:"name,omitempty"`
+		Ignored      string `ub:"-"`
+	}
+
+	inputType := reflect.TypeFor[input]()
+	for i := range inputType.NumField() {
+		field := inputType.Field(i)
+		wantSquash := field.Name == "ExportedBase" || field.Name == "hiddenBase"
+		tag := ub.ParseTag(field.Tag.Get("ub"))
+		require.Equal(t, wantSquash, tag.Squash, "field %s", field.Name)
+		require.Equal(t, wantSquash, defaultFieldSquashed(field), "field %s", field.Name)
+	}
+
+	regionType, ok := defaultFieldType(inputType, []string{"region"})
+	require.True(t, ok)
+	require.Equal(t, reflect.TypeFor[string](), regionType)
+
+	profileType, ok := defaultFieldType(inputType, []string{"profile"})
+	require.True(t, ok)
+	require.Equal(t, reflect.TypeFor[*string](), profileType)
+	require.True(t, nullableDefaultFieldType(profileType))
+
+	tokenType, ok := defaultFieldType(inputType, []string{"api-token"})
+	require.True(t, ok)
+	require.Equal(t, reflect.TypeFor[*string](), tokenType)
+	require.True(t, nullableDefaultFieldType(tokenType))
+
+	var decoded input
+	require.NoError(t, Decode(&decoded, map[string]any{
+		"region":    "us-west-2",
+		"profile":   "dev",
+		"api-token": "secret",
+		"name":      "app",
+	}))
+	require.Equal(t, "us-west-2", decoded.Region)
+	require.NotNil(t, decoded.Profile)
+	require.Equal(t, "dev", *decoded.Profile)
+	require.NotNil(t, decoded.Token)
+	require.Equal(t, "secret", *decoded.Token)
+	require.Equal(t, "app", decoded.Name)
 }

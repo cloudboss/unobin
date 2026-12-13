@@ -23,11 +23,12 @@ func TestParseTag(t *testing.T) {
 		{name: "option without a name", value: ",omitempty", want: Tag{Omitempty: true}},
 		{name: "omitempty", value: "x,omitempty", want: Tag{Name: "x", Omitempty: true}},
 		{name: "sensitive", value: "x,sensitive", want: Tag{Name: "x", Sensitive: true}},
-		{name: "squash is recognized and kept quiet", value: "x,squash", want: Tag{Name: "x"}},
+		{name: "squash", value: "x,squash", want: Tag{Name: "x", Squash: true}},
+		{name: "squash without a name", value: ",squash", want: Tag{Squash: true}},
 		{
 			name:  "every recognized option together",
 			value: "x,omitempty,sensitive,squash",
-			want:  Tag{Name: "x", Omitempty: true, Sensitive: true},
+			want:  Tag{Name: "x", Omitempty: true, Sensitive: true, Squash: true},
 		},
 		{
 			name:  "unknown option is collected",

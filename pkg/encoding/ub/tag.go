@@ -20,6 +20,7 @@ type Tag struct {
 	Skip               bool
 	Omitempty          bool
 	Sensitive          bool
+	Squash             bool
 	AllowNonpersistent bool
 	Unknown            []string
 }
@@ -52,7 +53,9 @@ func ParseTag(value string) Tag {
 			t.AllowNonpersistent = true
 		case "sensitive":
 			t.Sensitive = true
-		case "squash", "":
+		case "squash":
+			t.Squash = true
+		case "":
 		default:
 			t.Unknown = append(t.Unknown, strings.TrimSpace(opt))
 		}

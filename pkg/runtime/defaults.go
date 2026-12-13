@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/cloudboss/unobin/pkg/encoding/ub"
 	"github.com/cloudboss/unobin/pkg/lang"
 )
 
@@ -167,10 +168,11 @@ func defaultFieldType(t reflect.Type, segments []string) (reflect.Type, bool) {
 		}
 		var found bool
 		for field := range structType.Fields() {
-			if field.PkgPath != "" {
+			squashed := defaultFieldSquashed(field)
+			if !field.IsExported() && (!field.Anonymous || !squashed) {
 				continue
 			}
-			if defaultFieldSquashed(field) {
+			if squashed {
 				if fieldType, ok := defaultFieldType(field.Type, segments[i:]); ok {
 					return fieldType, true
 				}
@@ -205,12 +207,7 @@ func defaultStructType(t reflect.Type) reflect.Type {
 }
 
 func defaultFieldSquashed(field reflect.StructField) bool {
-	for _, part := range strings.Split(field.Tag.Get("ub"), ",")[1:] {
-		if strings.TrimSpace(part) == "squash" {
-			return true
-		}
-	}
-	return false
+	return ub.ParseTag(field.Tag.Get("ub")).Squash
 }
 
 func nullableDefaultFieldType(t reflect.Type) bool {
