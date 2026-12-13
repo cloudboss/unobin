@@ -182,6 +182,9 @@ func gcStateMetadataContext(
 		if *current == "" || !slices.Contains(revs, *current) {
 			return nil, fmt.Errorf("current revision %q is missing from the snapshot list", *current)
 		}
+		if _, err := state.ReadSnapshot(metadata.Store, *current); err != nil {
+			return nil, fmt.Errorf("current revision %q is unreadable: %w", *current, err)
+		}
 		keepSet[*current] = true
 	}
 	for _, rev := range slices.Backward(revs) {

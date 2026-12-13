@@ -322,6 +322,14 @@ func (b *stateGCBackend) CurrentRev() (string, error) {
 	return b.current, nil
 }
 
+func (b *stateGCBackend) Stack() string {
+	return "dev"
+}
+
+func (b *stateGCBackend) Get(string) (*state.Snapshot, error) {
+	return &state.Snapshot{Stack: b.Stack()}, nil
+}
+
 func (b *stateGCBackend) Delete(revision string) error {
 	b.deletes = append(b.deletes, revision)
 	return b.deleteErr[revision]
