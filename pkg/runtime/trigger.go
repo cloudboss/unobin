@@ -30,6 +30,12 @@ type TriggerDecision struct {
 // change to the body causes a rerun. With `@trigger: 'always'`,
 // AlwaysRerun is true and the hash is empty.
 func ComputeTrigger(n *Node, inputs map[string]any, ec *EvalContext) (TriggerDecision, error) {
+	return computeTrigger(n, inputs, ec, true)
+}
+
+func computeTrigger(
+	n *Node, inputs map[string]any, ec *EvalContext, deferUnresolved bool,
+) (TriggerDecision, error) {
 	obj, ok := n.Body.(*lang.ObjectLit)
 	if !ok {
 		return TriggerDecision{}, fmt.Errorf("body must be an object literal")
@@ -51,7 +57,7 @@ func ComputeTrigger(n *Node, inputs map[string]any, ec *EvalContext) (TriggerDec
 		}
 		val, err := evalVal.ordinary()
 		if err != nil {
-			if errors.Is(err, ErrEvalNotFound) {
+			if deferUnresolved && errors.Is(err, ErrEvalNotFound) {
 				// Trigger references something the EvalContext can't yet
 				// resolve (e.g., a fresh resource's outputs at plan time).
 				// Return an empty hash so the action reruns; apply

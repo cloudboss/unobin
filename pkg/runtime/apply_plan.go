@@ -291,6 +291,16 @@ func (e *Executor) applyAction(ctx context.Context, rs *runState, step *PlanStep
 	if err != nil {
 		return err
 	}
+	rs.mu.Lock()
+	trigger, err := computeTrigger(prep.node, prep.inputs, prep.scope, false)
+	rs.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	hash := trigger.Hash
+	if trigger.AlwaysRerun {
+		hash = ""
+	}
 	var outputs map[string]any
 	switch step.Decision {
 	case DecisionSkip:
@@ -322,13 +332,6 @@ func (e *Executor) applyAction(ctx context.Context, rs *runState, step *PlanStep
 	); err != nil {
 		rs.mu.Unlock()
 		return err
-	}
-
-	// Recompute the trigger hash with the fresh upstream state so the
-	// next plan compares against an accurate hash.
-	hash := step.TriggerHash
-	if t, err := ComputeTrigger(prep.node, prep.inputs, prep.scope); err == nil && !t.AlwaysRerun {
-		hash = t.Hash
 	}
 
 	if err := e.ensureNextScopes(rs, step.Address); err != nil {

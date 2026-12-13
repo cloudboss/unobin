@@ -1,0 +1,9 @@
+resources: {
+  a: core.thing { name: 'a', size: 1 }
+}
+actions: {
+  hi: core.echo {
+    @trigger: resource.a.missing
+    echo: 'hello'
+  }
+}
