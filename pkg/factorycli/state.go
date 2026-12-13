@@ -342,6 +342,8 @@ func moveStateMetadata(
 	return moveStateMetadataContext(context.Background(), metadata, dag, libraries, from, to)
 }
 
+const stateRecoveryTimeout = 30 * time.Second
+
 func runLockedStateMutation[T any](
 	ctx context.Context,
 	store state.Backend,
@@ -358,7 +360,11 @@ func runLockedStateMutation[T any](
 	}
 	defer func() {
 		if err != nil && result == nil && recoverResult != nil {
-			current, currentErr := currentStateRevision(context.WithoutCancel(ctx), store)
+			checkCtx, cancel := context.WithTimeout(
+				context.WithoutCancel(ctx), stateRecoveryTimeout,
+			)
+			current, currentErr := currentStateRevision(checkCtx, store)
+			cancel()
 			if currentErr != nil {
 				err = errors.Join(err, currentErr)
 			} else if !sameOptionalString(startingRevision, current) && current != nil {

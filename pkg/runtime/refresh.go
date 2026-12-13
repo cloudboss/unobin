@@ -28,7 +28,7 @@ func (e *Executor) Refresh(ctx context.Context) (result *RefreshResult, err erro
 	if e.Store == nil {
 		return nil, errors.New("executor: Store is required")
 	}
-	release, err := AcquireStateLock(ctx, e.Store)
+	release, err := acquireStateLock(ctx, e.Store, e.effectiveUnlockTimeout())
 	if err != nil {
 		return nil, err
 	}
@@ -116,7 +116,9 @@ func (e *Executor) Refresh(ctx context.Context) (result *RefreshResult, err erro
 	rev, err := e.persist(ctx, rs)
 	if err != nil {
 		// SetCurrent can publish a revision before it reports a sync error.
-		current, readErr := checkedCurrentRevision(context.WithoutCancel(ctx), e.Store)
+		checkCtx, cancel := detachedTimeoutContext(ctx, e.effectivePersistTimeout())
+		current, readErr := checkedCurrentRevision(checkCtx, e.Store)
+		cancel()
 		if readErr != nil {
 			return nil, errors.Join(err, readErr)
 		}

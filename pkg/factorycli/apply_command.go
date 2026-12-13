@@ -717,7 +717,9 @@ func enrichApplyFailure(
 	if failure == nil || store == nil {
 		return failure
 	}
-	revision, err := currentStateRevision(context.Background(), store)
+	checkCtx, cancel := context.WithTimeout(context.Background(), stateRecoveryTimeout)
+	defer cancel()
+	revision, err := currentStateRevision(checkCtx, store)
 	if err != nil {
 		failure = runtime.NewApplyFailure(
 			failure.Stage, errors.Join(failure.Cause, err),

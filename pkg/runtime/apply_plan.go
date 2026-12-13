@@ -40,7 +40,7 @@ func (e *Executor) ApplyPlan(ctx context.Context, pf *PlanFile) (result *ExecRes
 		))
 	}
 
-	release, err := AcquireStateLock(ctx, e.Store)
+	release, err := acquireStateLock(ctx, e.Store, e.effectiveUnlockTimeout())
 	if err != nil {
 		return nil, NewApplyFailure(ApplyFailureSetup, err)
 	}

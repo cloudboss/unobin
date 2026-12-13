@@ -78,6 +78,9 @@ type Executor struct {
 	// closing it after ApplyPlan returns. A nil channel disables
 	// event emission.
 	Events chan<- ApplyEvent
+
+	persistTimeout time.Duration
+	unlockTimeout  time.Duration
 }
 
 func (e *Executor) effectiveParallelism() int {
@@ -85,6 +88,20 @@ func (e *Executor) effectiveParallelism() int {
 		return e.Parallelism
 	}
 	return DefaultParallelism
+}
+
+func (e *Executor) effectivePersistTimeout() time.Duration {
+	if e.persistTimeout > 0 {
+		return e.persistTimeout
+	}
+	return defaultStatePersistTimeout
+}
+
+func (e *Executor) effectiveUnlockTimeout() time.Duration {
+	if e.unlockTimeout > 0 {
+		return e.unlockTimeout
+	}
+	return defaultStateUnlockTimeout
 }
 
 func (e *Executor) configurationAddress(address, alias string) (string, bool) {
@@ -658,7 +675,8 @@ func (e *Executor) persist(ctx context.Context, rs *runState) (string, error) {
 	if rs.canReuseCheckpoint() {
 		return rs.lastPersistedRev, nil
 	}
-	persistCtx := context.WithoutCancel(ctx)
+	persistCtx, cancel := detachedTimeoutContext(ctx, e.effectivePersistTimeout())
+	defer cancel()
 	rs.next.GeneratedAt = time.Now().UTC()
 	rev, err := e.Store.Write(persistCtx, rs.next)
 	if err != nil {
@@ -692,7 +710,8 @@ func (e *Executor) persistVersion(
 	version := rs.nextVersion
 	rs.mu.Unlock()
 
-	persistCtx := context.WithoutCancel(ctx)
+	persistCtx, cancel := detachedTimeoutContext(ctx, e.effectivePersistTimeout())
+	defer cancel()
 	snap.GeneratedAt = time.Now().UTC()
 	rev, err := e.Store.Write(persistCtx, &snap)
 	if err != nil {
