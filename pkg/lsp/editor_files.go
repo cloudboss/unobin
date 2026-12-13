@@ -37,7 +37,7 @@ func (c *ProjectCache) updateDocument(doc *Document, closed bool) []*Document {
 				affected = append(affected, other)
 			}
 		}
-	} else if filepath.Ext(path) == ".ub" {
+	} else if resolve.IsUBSourceName(filepath.Base(path)) {
 		dir := filepath.Dir(path)
 		for importer, dirs := range c.imports {
 			if dirs[dir] {
@@ -117,7 +117,8 @@ func (c *ProjectCache) editorFiles(dir, importer string, base fs.FS) *editorFile
 		c.imports[importer][dir] = true
 	}
 	for path, doc := range c.documents {
-		if filepath.Dir(path) != dir || filepath.Ext(path) != ".ub" || isProjectConfigPath(path) {
+		if filepath.Dir(path) != dir || !resolve.IsUBSourceName(filepath.Base(path)) ||
+			isProjectConfigPath(path) {
 			continue
 		}
 		if view.files == nil {

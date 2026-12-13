@@ -122,7 +122,7 @@ func sourceDigest(files map[string][]byte) [32]byte {
 }
 
 func readUBSourceFiles(source *Source) (map[string][]byte, error) {
-	names, err := fs.Glob(source.FS, "*.ub")
+	names, err := ListUBSourceFiles(source.FS)
 	if err != nil {
 		return nil, err
 	}

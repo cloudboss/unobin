@@ -34,6 +34,9 @@ func (r *LocalResolver) Resolve(ref ImportRef) (*Source, error) {
 	if filepath.IsAbs(li.Path) {
 		return nil, absoluteLocalImportError(li.Path)
 	}
+	if HasHiddenPathSegment(li.Path) {
+		return nil, hiddenLocalImportError(li.Path)
+	}
 	abs := filepath.Join(r.Root, li.Path)
 	if err := checkLocalPathSymlinks(r.Root, li.Path); err != nil {
 		return nil, err
@@ -77,6 +80,9 @@ func ResolveLocalSource(li *LocalImport, parent *Source) (*Source, error) {
 		if filepath.IsAbs(li.Path) {
 			return nil, absoluteLocalImportError(li.Path)
 		}
+		if HasHiddenPathSegment(li.Path) {
+			return nil, hiddenLocalImportError(li.Path)
+		}
 		abs := filepath.Join(parent.Path, li.Path)
 		// Record missing imports so the editor can check them when the directory appears.
 		var view fs.FS
@@ -105,6 +111,9 @@ func ResolveLocalSource(li *LocalImport, parent *Source) (*Source, error) {
 	}
 	if filepath.IsAbs(li.Path) {
 		return nil, fmt.Errorf("local import %q: absolute path has no filesystem root", li.Path)
+	}
+	if HasHiddenPathSegment(li.Path) {
+		return nil, hiddenLocalImportError(li.Path)
 	}
 	clean := pathpkg.Clean(filepath.ToSlash(li.Path))
 	if clean == ".." || strings.HasPrefix(clean, "../") {
@@ -139,6 +148,10 @@ func childLocalPath(parent *Source, importPath string) string {
 
 func absoluteLocalImportError(path string) error {
 	return fmt.Errorf("local import %q: absolute paths are not supported", path)
+}
+
+func hiddenLocalImportError(path string) error {
+	return fmt.Errorf("local import %q: hidden path segment is not supported", path)
 }
 
 func checkLocalPathSymlinks(importerDir, importPath string) error {
@@ -181,6 +194,21 @@ func checkLocalProjectBoundary(importerDir, targetDir, importPath string) error 
 	if !inside {
 		return fmt.Errorf("local import %q resolves outside project root %s",
 			importPath, importerProject)
+	}
+	absProject, err := filepath.Abs(importerProject)
+	if err != nil {
+		return err
+	}
+	absTarget, err := filepath.Abs(targetDir)
+	if err != nil {
+		return err
+	}
+	rel, err := filepath.Rel(absProject, absTarget)
+	if err != nil {
+		return err
+	}
+	if HasHiddenPathSegment(rel) {
+		return hiddenLocalImportError(importPath)
 	}
 	targetProject, targetOK, err := nearestProjectDir(targetDir)
 	if err != nil {

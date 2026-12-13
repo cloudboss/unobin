@@ -2,12 +2,48 @@ package resolve
 
 import (
 	"io/fs"
+	pathpkg "path"
+	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/cloudboss/unobin/pkg/lang"
 	"github.com/cloudboss/unobin/pkg/lang/syntax"
 )
+
+// IsUBSourceName reports whether name is a non-hidden .ub file name.
+func IsUBSourceName(name string) bool {
+	base := pathpkg.Base(cleanSourceName(name))
+	return strings.HasSuffix(base, ".ub") && !strings.HasPrefix(base, ".")
+}
+
+// HasHiddenPathSegment reports whether any slash-separated segment of p
+// starts with a dot other than "." or "..".
+func HasHiddenPathSegment(p string) bool {
+	for seg := range strings.SplitSeq(filepath.ToSlash(p), "/") {
+		if len(seg) > 1 && seg[0] == '.' && seg != ".." {
+			return true
+		}
+	}
+	return false
+}
+
+// ListUBSourceFiles returns sorted non-hidden .ub file names in fsys.
+func ListUBSourceFiles(fsys fs.FS) ([]string, error) {
+	matches, err := fs.Glob(fsys, "*.ub")
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(matches))
+	for _, name := range matches {
+		if !IsUBSourceName(name) {
+			continue
+		}
+		out = append(out, name)
+	}
+	slices.Sort(out)
+	return out, nil
+}
 
 // Source is the file tree of a resolved import, rooted at the imported
 // package directory. For remote imports, Commit records the resolved git
@@ -77,14 +113,13 @@ func classifySourceWithFiles(source *Source) (SourceClassification, []parsedSour
 	if source == nil || source.FS == nil {
 		return SourceClassification{Kind: SourceInvalid}, nil
 	}
-	matches, err := fs.Glob(source.FS, "*.ub")
+	matches, err := ListUBSourceFiles(source.FS)
 	if err != nil {
 		if IsGoLibrary(source) {
 			return SourceClassification{Kind: SourceGoLibrary}, nil
 		}
 		return SourceClassification{Kind: SourceInvalid}, nil
 	}
-	slices.Sort(matches)
 	parsed := make([]parsedSourceUBFile, 0, len(matches))
 	hasFactory := false
 	hasExports := false
@@ -158,7 +193,7 @@ func HasCompositeExports(s *Source) bool {
 	if s == nil || s.FS == nil {
 		return false
 	}
-	matches, err := fs.Glob(s.FS, "*.ub")
+	matches, err := ListUBSourceFiles(s.FS)
 	if err != nil {
 		return false
 	}

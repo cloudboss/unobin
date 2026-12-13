@@ -170,6 +170,9 @@ func validateRemoteURLPath(url string) error {
 		if seg == "" || seg == "." || seg == ".." {
 			return fmt.Errorf("remote import %q: invalid path segment %q in repo URL", url, seg)
 		}
+		if strings.HasPrefix(seg, ".") {
+			return fmt.Errorf("remote import %q: hidden path segment %q in repo URL", url, seg)
+		}
 	}
 	return nil
 }

@@ -37,7 +37,7 @@ func ImportedPackages(root string) (map[RemotePackage]bool, error) {
 			}
 			return nil
 		}
-		if !strings.HasSuffix(path, ".ub") {
+		if !resolve.IsUBSourceName(d.Name()) {
 			return nil
 		}
 		return scanImports(path, packages)

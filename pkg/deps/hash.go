@@ -9,11 +9,11 @@ import (
 	"maps"
 	pathpkg "path"
 	"slices"
-	"strings"
 
 	"github.com/cloudboss/unobin/pkg/asset"
 	"github.com/cloudboss/unobin/pkg/lang/syntax"
 	"github.com/cloudboss/unobin/pkg/projectmarker"
+	"github.com/cloudboss/unobin/pkg/resolve"
 )
 
 func HashUBProject(fsys fs.FS) (string, error) {
@@ -53,7 +53,7 @@ func ubProjectHashPaths(fsys fs.FS) (map[string]string, error) {
 		if p == "." {
 			return nil
 		}
-		if hiddenPath(p) {
+		if resolve.HasHiddenPathSegment(p) {
 			if d.IsDir() {
 				return fs.SkipDir
 			}
@@ -72,7 +72,7 @@ func ubProjectHashPaths(fsys fs.FS) (map[string]string, error) {
 			}
 			return nil
 		}
-		if pathpkg.Base(p) == ProjectLockFileName || !strings.HasSuffix(p, ".ub") {
+		if pathpkg.Base(p) == ProjectLockFileName || !resolve.IsUBSourceName(p) {
 			return nil
 		}
 		include, assets, err := inspectUBHashFile(fsys, p)
@@ -98,15 +98,6 @@ func ubProjectHashPaths(fsys fs.FS) (map[string]string, error) {
 		}
 	}
 	return seen, nil
-}
-
-func hiddenPath(p string) bool {
-	for part := range strings.SplitSeq(p, "/") {
-		if strings.HasPrefix(part, ".") {
-			return true
-		}
-	}
-	return false
 }
 
 func inspectUBHashFile(fsys fs.FS, p string) (bool, []string, error) {

@@ -49,6 +49,9 @@ func ParseImportRef(raw string) (ImportRef, error) {
 		return nil, ErrEmptyImportRef
 	}
 	if isLocalPath(raw) {
+		if HasHiddenPathSegment(raw) {
+			return nil, fmt.Errorf("import %q: hidden path segment is not supported", raw)
+		}
 		return &LocalImport{Path: raw}, nil
 	}
 	return parseRemote(raw)
@@ -134,6 +137,9 @@ func validateRemoteSegments(raw, path, label string) error {
 			return fmt.Errorf("import %q: empty path segment in %s", raw, label)
 		case ".", "..":
 			return fmt.Errorf("import %q: invalid path segment %q in %s", raw, seg, label)
+		}
+		if strings.HasPrefix(seg, ".") {
+			return fmt.Errorf("import %q: hidden path segment %q in %s", raw, seg, label)
 		}
 	}
 	return nil

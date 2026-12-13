@@ -1,0 +1,5 @@
+extra: resource {
+  imports: {
+    hidden: 'github.com/example/hidden-dep'
+  }
+}

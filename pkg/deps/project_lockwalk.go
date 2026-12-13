@@ -261,7 +261,7 @@ func PrepareProjectLock(
 			}
 			return nil
 		}
-		if !strings.HasSuffix(path, ".ub") {
+		if !resolve.IsUBSourceName(d.Name()) {
 			return nil
 		}
 		if err := w.projectLockFileImports(rootFS, path); err != nil {
@@ -782,11 +782,10 @@ func (w *projectLockWalker) walkReplaced(
 }
 
 func (w *projectLockWalker) walkBodies(src *resolve.Source) error {
-	matches, err := fs.Glob(src.FS, "*.ub")
+	matches, err := resolve.ListUBSourceFiles(src.FS)
 	if err != nil {
 		return err
 	}
-	slices.Sort(matches)
 	var failures []error
 	for _, name := range matches {
 		b, err := fs.ReadFile(src.FS, name)

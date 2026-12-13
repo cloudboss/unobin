@@ -250,7 +250,7 @@ func (c *ProjectCache) compositeFiles(dir string) ([]parsedCompositeFile, error)
 			}
 		}
 	}
-	matches, err := fs.Glob(filesys, "*.ub")
+	matches, err := resolve.ListUBSourceFiles(filesys)
 	if err != nil {
 		return nil, err
 	}

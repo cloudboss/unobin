@@ -386,6 +386,11 @@ func sameSource(a, b *Source) bool {
 
 // ResolveImportFrom resolves ref using parent source context when available.
 func ResolveImportFrom(resolver Resolver, ref ImportRef, parent *Source) (*Source, error) {
+	if ri, ok := ref.(*RemoteImport); ok {
+		if err := validateRemoteImportPaths(ri); err != nil {
+			return nil, err
+		}
+	}
 	if li, ok := ref.(*LocalImport); ok && parent != nil {
 		return ResolveLocalSource(li, parent)
 	}
@@ -706,11 +711,10 @@ func (w *ubWalker) parseLibrary(
 	if preParsed != nil {
 		return w.buildLibraryFromParsed(source, preParsed)
 	}
-	matches, err := fs.Glob(source.FS, "*.ub")
+	matches, err := ListUBSourceFiles(source.FS)
 	if err != nil {
 		return nil, err
 	}
-	slices.Sort(matches)
 	var files map[string][]byte
 	if w.sourceRevisions != nil {
 		files = make(map[string][]byte, len(matches))
