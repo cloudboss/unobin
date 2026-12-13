@@ -61,8 +61,21 @@ type Info struct {
 func Run(info Info) {
 	root := newRootCmd(info)
 	if err := root.Execute(); err != nil {
-		cmdout.PrintUnreportedError(root, err)
+		printCommandError(root, err)
 		os.Exit(1)
+	}
+}
+
+func printCommandError(cmd *cobra.Command, err error) {
+	if err == nil || cmdout.IsReported(err) {
+		return
+	}
+	cmdout.PrintUnreportedError(cmd, err)
+	if _, ok := errors.AsType[*runtime.ApplyError](err); ok {
+		return
+	}
+	if pe, ok := errors.AsType[*runtime.PanicError](err); ok && len(pe.Stack) > 0 {
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "\n%s\n", strings.TrimRight(string(pe.Stack), "\n"))
 	}
 }
 

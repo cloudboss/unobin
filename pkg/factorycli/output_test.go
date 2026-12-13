@@ -6,9 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cloudboss/unobin/pkg/runtime"
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/cloudboss/unobin/internal/cmdout"
+	"github.com/cloudboss/unobin/pkg/runtime"
 )
 
 func TestParseFormat(t *testing.T) {
@@ -158,4 +161,88 @@ func TestApplyErrorEnvelope(t *testing.T) {
 	assert.Contains(t, out, `"err":"InvalidVpcID.NotFound"`)
 	assert.Contains(t, out, `"skipped":3`)
 	assert.Contains(t, out, `"succeeded":12`)
+}
+
+func TestRenderApplyErrorPrintsPanicStack(t *testing.T) {
+	ae := &runtime.ApplyError{
+		Address:  "resource.aws.vpc.main",
+		Decision: runtime.DecisionCreate,
+		Alias:    "aws",
+		Elapsed:  100 * time.Millisecond,
+		Err: &runtime.PanicError{
+			Op:      "creating this resource",
+			Library: "aws",
+			Value:   "nil deref",
+			Stack:   []byte("goroutine 1 [running]:\nexample.com/aws.Create()\n"),
+		},
+	}
+	var buf bytes.Buffer
+	renderApplyError(&buf, ae, FormatText)
+	out := buf.String()
+	assert.Contains(t, out, "panic in the aws library while creating this resource: nil deref")
+	assert.Contains(t, out, "example.com/aws.Create()")
+}
+
+func TestPrintCommandErrorPrintsPanicStack(t *testing.T) {
+	tests := []struct {
+		name      string
+		err       error
+		wantStack bool
+		wantText  string
+	}{
+		{
+			name: "core panic prints stack",
+			err: &runtime.PanicError{
+				Op:    "evaluating expression",
+				Value: "index out of range",
+				Stack: []byte("goroutine 1 [running]:\npkg/runtime.eval()\n"),
+				Core:  true,
+			},
+			wantStack: true,
+			wantText:  "panic in unobin while evaluating expression: index out of range",
+		},
+		{
+			name: "apply error does not duplicate stack already rendered",
+			err: &runtime.ApplyError{
+				Address:  "resource.x",
+				Decision: runtime.DecisionCreate,
+				Err: &runtime.PanicError{
+					Op:    "creating this resource",
+					Value: "boom",
+					Stack: []byte("goroutine 1 [running]:\nexample.com/lib.Create()\n"),
+				},
+			},
+			wantStack: false,
+			wantText:  "resource.x",
+		},
+		{
+			name: "reported machine error prints nothing",
+			err: cmdout.Reported(&runtime.PanicError{
+				Op:    "evaluating expression",
+				Value: "boom",
+				Stack: []byte("goroutine 1 [running]:\npkg/runtime.eval()\n"),
+				Core:  true,
+			}),
+			wantStack: false,
+			wantText:  "",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var stderr bytes.Buffer
+			cmd := &cobra.Command{}
+			cmd.SetErr(&stderr)
+			printCommandError(cmd, tt.err)
+			if tt.wantText == "" {
+				assert.Empty(t, stderr.String())
+				return
+			}
+			assert.Contains(t, stderr.String(), tt.wantText)
+			if tt.wantStack {
+				assert.Contains(t, stderr.String(), "goroutine 1 [running]:")
+			} else {
+				assert.NotContains(t, stderr.String(), "goroutine 1 [running]:")
+			}
+		})
+	}
 }

@@ -3,6 +3,7 @@ package runtime
 import (
 	"cmp"
 	"context"
+	"errors"
 	"maps"
 	"slices"
 
@@ -24,7 +25,9 @@ import (
 // right after creating it, leaves the applied outputs in place for the
 // next plan to read again, and never fails an apply whose own work has
 // already succeeded.
-func (e *Executor) reconcileChangedOutputs(ctx context.Context, rs *runState, pf *PlanFile) {
+func (e *Executor) reconcileChangedOutputs(
+	ctx context.Context, rs *runState, pf *PlanFile,
+) error {
 	applied := *pf
 	applied.Steps = slices.Clone(pf.Steps)
 	for i := range applied.Steps {
@@ -41,7 +44,7 @@ func (e *Executor) reconcileChangedOutputs(ctx context.Context, rs *runState, pf
 		}
 	}
 	if len(entries) == 0 {
-		return
+		return nil
 	}
 	type reread struct {
 		ent  *state.Entry
@@ -73,8 +76,17 @@ func (e *Executor) reconcileChangedOutputs(ctx context.Context, rs *runState, pf
 	)
 	changed := map[string]bool{}
 	outputsChanged := false
+	var panicErr error
 	for _, r := range results {
-		if r.err != nil || r.gone {
+		if r.err != nil {
+			if panicErr == nil {
+				if _, ok := errors.AsType[*PanicError](r.err); ok {
+					panicErr = r.err
+				}
+			}
+			continue
+		}
+		if r.gone {
 			continue
 		}
 		previous := rs.nextEntry(r.ent.Address)
@@ -93,15 +105,19 @@ func (e *Executor) reconcileChangedOutputs(ctx context.Context, rs *runState, pf
 	if outputsChanged {
 		rs.eval.generation++
 		rs.eval.locals = e.rootLocalScope()
-		e.reconcileCompositeOutputs(rs, &applied, changed)
+		if err := e.reconcileCompositeOutputs(rs, &applied, changed); err != nil &&
+			panicErr == nil {
+			panicErr = err
+		}
 		rs.eval.generation++
 		rs.eval.locals = e.rootLocalScope()
 	}
+	return panicErr
 }
 
 func (e *Executor) reconcileCompositeOutputs(
 	rs *runState, pf *PlanFile, changed map[string]bool,
-) {
+) error {
 	affected := maps.Clone(changed)
 	if affected == nil {
 		affected = map[string]bool{}
@@ -187,12 +203,13 @@ func (e *Executor) reconcileCompositeOutputs(
 		scope.locals = compositeLocalScope(node)
 		return nil
 	}
+	var panicErr error
 	for _, step := range steps {
 		node := e.DAG.Nodes[declarationAddress(step.Address)]
 		if node == nil {
 			continue
 		}
-		_ = guardErr("reconciling composite outputs", true, func() error {
+		err := guardErr("reconciling composite outputs", true, func() error {
 			if err := refreshScopeInputs(step.Address); err != nil {
 				return err
 			}
@@ -205,7 +222,13 @@ func (e *Executor) reconcileCompositeOutputs(
 			return e.finalizeComposite(rs, node, step.Address,
 				step.SensitiveInputs, step.SensitiveOutputs)
 		})
+		if err != nil && panicErr == nil {
+			if _, ok := errors.AsType[*PanicError](err); ok {
+				panicErr = err
+			}
+		}
 	}
+	return panicErr
 }
 
 func (e *Executor) refreshCompositeScopeInputs(

@@ -4,7 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"runtime/debug"
+	"sync/atomic"
 )
+
+var rethrowCorePanics atomic.Bool
 
 // PanicError reports that code the runtime called panicked. Every call
 // into a library - a resource, action, data source, or function - is
@@ -44,6 +47,9 @@ func (e *PanicError) Error() string {
 func guard[R any](op string, core bool, fn func() (R, error)) (r R, err error) {
 	defer func() {
 		if v := recover(); v != nil {
+			if core && rethrowCorePanics.Load() {
+				panic(v)
+			}
 			err = &PanicError{Op: op, Value: v, Stack: debug.Stack(), Core: core}
 		}
 	}()
@@ -54,6 +60,9 @@ func guard[R any](op string, core bool, fn func() (R, error)) (r R, err error) {
 func guardErr(op string, core bool, fn func() error) (err error) {
 	defer func() {
 		if v := recover(); v != nil {
+			if core && rethrowCorePanics.Load() {
+				panic(v)
+			}
 			err = &PanicError{Op: op, Value: v, Stack: debug.Stack(), Core: core}
 		}
 	}()

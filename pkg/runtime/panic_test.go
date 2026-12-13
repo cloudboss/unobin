@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/cloudboss/unobin/internal/ubtest"
+	"github.com/cloudboss/unobin/pkg/lang/syntax"
 	"github.com/cloudboss/unobin/pkg/sdk/state"
 )
 
@@ -293,4 +294,48 @@ func TestApplyResourcePanicBecomesApplyError(t *testing.T) {
 	assert.Contains(t, pe.Error(), "boom in create")
 	assert.Contains(t, pe.Error(),
 		"panic in the boom library while creating this resource")
+}
+
+func TestReconcileCompositeOutputsReturnsPanicError(t *testing.T) {
+	e := &Executor{
+		DAG: &DAG{
+			Nodes: map[string]*Node{
+				"resource.comp": {
+					Address:             "resource.comp",
+					Kind:                NodeResource,
+					CompositeSyntaxBody: &syntax.FactoryBody{},
+				},
+			},
+		},
+	}
+	rs := &runState{
+		composites: map[string]*EvalContext{"resource.comp": {}},
+	}
+	pf := &PlanFile{
+		Steps: []PlanStep{
+			{Address: "resource.comp", Kind: NodeResource, Composite: true, Decision: DecisionEval},
+		},
+	}
+	err := e.reconcileCompositeOutputs(rs, pf, map[string]bool{"resource.comp": true})
+	pe, ok := errors.AsType[*PanicError](err)
+	require.True(t, ok, "want *PanicError, got %v", err)
+	assert.True(t, pe.Core)
+	assert.NotEmpty(t, pe.Stack)
+}
+
+func TestRethrowCorePanics(t *testing.T) {
+	prev := rethrowCorePanics.Swap(true)
+	t.Cleanup(func() { rethrowCorePanics.Store(prev) })
+
+	require.PanicsWithValue(t, "internal boom", func() {
+		_, _ = guard("testing", true, func() (int, error) {
+			panic("internal boom")
+		})
+	})
+
+	_, err := guard("testing", false, func() (int, error) {
+		panic("library boom")
+	})
+	pe := requirePanicError(t, err, "library boom")
+	assert.False(t, pe.Core)
 }

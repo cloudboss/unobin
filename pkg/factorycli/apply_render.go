@@ -1,8 +1,10 @@
 package factorycli
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/cloudboss/unobin/pkg/runtime"
@@ -146,6 +148,9 @@ func renderApplyError(out io.Writer, ae *runtime.ApplyError, format Format) {
 		fmt.Fprintf(out, "  Library: %s\n", ae.Alias)
 	}
 	fmt.Fprintf(out, "  Error:  %v\n", ae.Err)
+	if pe, ok := errors.AsType[*runtime.PanicError](ae.Err); ok && len(pe.Stack) > 0 {
+		fmt.Fprintf(out, "\n%s\n", strings.TrimRight(string(pe.Stack), "\n"))
+	}
 	fmt.Fprintln(out)
 	if ae.SkippedCount > 0 {
 		fmt.Fprintf(out,

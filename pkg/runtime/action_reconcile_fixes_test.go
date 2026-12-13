@@ -340,7 +340,7 @@ func TestReconcileCompositeOutputsPropagatesToSiblingInDAGOrder(t *testing.T) {
 		},
 	}
 	changed := map[string]bool{"resource.root": true}
-	e.reconcileCompositeOutputs(rs, pf, changed)
+	require.NoError(t, e.reconcileCompositeOutputs(rs, pf, changed))
 
 	entA := rs.nextEntry("resource.longer_a")
 	require.NotNil(t, entA)

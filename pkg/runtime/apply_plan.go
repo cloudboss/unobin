@@ -153,7 +153,9 @@ func (e *Executor) ApplyPlan(ctx context.Context, pf *PlanFile) (result *ExecRes
 	// and output evaluation are skipped and the snapshot ends with no
 	// outputs.
 	if !pf.Destroy {
-		e.reconcileChangedOutputs(ctx, rs, pf)
+		if err := e.reconcileChangedOutputs(ctx, rs, pf); err != nil {
+			return nil, NewApplyFailure(ApplyFailureFinalize, err)
+		}
 		if err := e.evalPlanOutputs(rs); err != nil {
 			return nil, NewApplyFailure(ApplyFailureFinalize, err)
 		}
