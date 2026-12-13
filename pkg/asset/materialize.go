@@ -361,7 +361,7 @@ func lstatMaterializedPayload(root, relative string) (fs.FileInfo, error) {
 	return info, nil
 }
 
-func validateCompletedTree(root string, reference *Reference) error {
+func validateCompletedTree(root string, reference *Reference, expectedIdentity string) error {
 	var expected map[string]*Entry
 	if reference != nil {
 		expected = map[string]*Entry{}
@@ -373,6 +373,7 @@ func validateCompletedTree(root string, reference *Reference) error {
 		}
 	}
 	seen := map[string]bool{}
+	var captured []CapturedEntry
 	err := filepath.WalkDir(root, func(path string, item fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -400,6 +401,31 @@ func validateCompletedTree(root string, reference *Reference) error {
 			return fmt.Errorf("tree path %q is not a regular file or directory", path)
 		}
 		if reference == nil {
+			if info.IsDir() {
+				if info.Mode()&^fs.ModeDir != 0o755 {
+					return fmt.Errorf("tree path %q has the wrong mode", relative)
+				}
+				captured = append(captured, CapturedEntry{
+					InternalPath: relative,
+					Kind:         EntryKindDirectory,
+					Mode:         "0755",
+				})
+				return nil
+			}
+			mode := fmt.Sprintf("%04o", info.Mode())
+			if mode != "0644" && mode != "0755" {
+				return fmt.Errorf("tree path %q has the wrong mode", relative)
+			}
+			content, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			captured = append(captured, CapturedEntry{
+				InternalPath: relative,
+				Kind:         EntryKindFile,
+				Mode:         mode,
+				Content:      content,
+			})
 			return nil
 		}
 		entry, ok := expected[relative]
@@ -430,6 +456,16 @@ func validateCompletedTree(root string, reference *Reference) error {
 	})
 	if err != nil {
 		return err
+	}
+	if reference == nil {
+		archive, err := canonicalDirectoryArchive(captured)
+		if err != nil {
+			return err
+		}
+		if entryIdentity(EntryKindDirectory, "0755", contentSHA256(archive)) != expectedIdentity {
+			return fmt.Errorf("tree payload does not match the reference")
+		}
+		return nil
 	}
 	for path := range expected {
 		if !seen[path] {

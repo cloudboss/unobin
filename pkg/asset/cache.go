@@ -278,7 +278,7 @@ func readCompletedValue(
 			if !info.IsDir() {
 				return nil, fmt.Errorf("tree payload is not a directory")
 			}
-			if err := validateCompletedTree(payloadPath, embedded); err != nil {
+			if err := validateCompletedTree(payloadPath, embedded, marker.EntryIdentity); err != nil {
 				return nil, err
 			}
 			return payloadPath, nil
@@ -318,10 +318,31 @@ func readCompletedValue(
 			if err := verifyEntryContent(embedded.Entry, content); err != nil {
 				return nil, err
 			}
+		} else if err := verifyHistoricalContent(marker, content); err != nil {
+			return nil, err
 		}
 		return content, nil
 	default:
 		return nil, fmt.Errorf("unsupported reference kind %q", marker.ReferenceKind)
+	}
+}
+
+func verifyHistoricalContent(marker completion, content []byte) error {
+	digest := contentSHA256(content)
+	switch marker.Payload {
+	case "content.zip":
+		if entryIdentity(EntryKindDirectory, "0755", digest) != marker.EntryIdentity {
+			return fmt.Errorf("content payload does not match the reference")
+		}
+		return nil
+	case "content.bin":
+		if entryIdentity(EntryKindFile, "0644", digest) != marker.EntryIdentity &&
+			entryIdentity(EntryKindFile, "0755", digest) != marker.EntryIdentity {
+			return fmt.Errorf("content payload does not match the reference")
+		}
+		return nil
+	default:
+		return fmt.Errorf("invalid payload %q for content reference", marker.Payload)
 	}
 }
 
