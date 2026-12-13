@@ -1,0 +1,30 @@
+# Multiline expressions with trailing comments in fields, arrays, calls, and comprehensions.
+multiline: 1 +
+  2 +
+  3  # keep on arithmetic
+next-key: 4
+
+items: [
+  1 +
+    2,  # keep on array item
+  !
+    false,  # keep on prefix item
+  if true then 1 else
+    2,  # keep on conditional item
+]
+
+called: fn(
+  1 +
+    2,  # keep on call arg
+  3,
+)
+
+comp: [
+  for x in
+    items:  # keep on source
+    x +
+      1  # keep on body
+  when
+    x >
+      0  # keep on filter
+]

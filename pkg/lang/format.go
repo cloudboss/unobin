@@ -265,8 +265,8 @@ func (w *formatter) hasBlankLineBetween(prev, next *Field) bool {
 	if w.canonicalExpr {
 		return false
 	}
-	cursorLine := fieldEndLine(prev)
 	nextOff := next.S.Start.Offset
+	cursorLine := w.fieldSourceEndLine(prev, nextOff)
 	for k := w.cIdx; k < len(w.comments); k++ {
 		c := w.comments[k]
 		if c.S.Start.Offset <= prev.S.Start.Offset {
@@ -2243,6 +2243,20 @@ func (w *formatter) maybeBlankLine(nextLine int) {
 func valueEndLine(e Expr) int {
 	if e == nil {
 		return 0
+	}
+	switch x := e.(type) {
+	case *Infix:
+		if line := valueEndLine(x.Right); line > 0 {
+			return line
+		}
+	case *Prefix:
+		if line := valueEndLine(x.Expr); line > 0 {
+			return line
+		}
+	case *Conditional:
+		if line := valueEndLine(x.Else); line > 0 {
+			return line
+		}
 	}
 	s := e.Span()
 	if s.End.Line > 0 {
