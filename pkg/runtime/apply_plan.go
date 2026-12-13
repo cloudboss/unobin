@@ -565,7 +565,7 @@ func (e *Executor) applyResource(
 		}
 		rs.mu.Lock()
 		rs.removeNext(step.Address)
-		pruneUnusedScopes(rs.next)
+		PruneUnusedScopes(rs.next)
 		ver := rs.markNextDirty()
 		rs.mu.Unlock()
 		if _, persistErr := e.persistVersion(rs, ver); persistErr != nil {
@@ -866,7 +866,7 @@ func (e *Executor) applyDestroy(ctx context.Context, rs *runState, step *PlanSte
 	}
 	rs.mu.Lock()
 	rs.removeNext(step.Address)
-	pruneUnusedScopes(rs.next)
+	PruneUnusedScopes(rs.next)
 	ver := rs.markNextDirty()
 	rs.mu.Unlock()
 	_, err = e.persistVersion(rs, ver)
@@ -880,7 +880,7 @@ func (e *Executor) applyDestroy(ctx context.Context, rs *runState, step *PlanSte
 func (e *Executor) removeRecord(rs *runState, step *PlanStep) error {
 	rs.mu.Lock()
 	rs.removeNext(step.Address)
-	pruneUnusedScopes(rs.next)
+	PruneUnusedScopes(rs.next)
 	ver := rs.markNextDirty()
 	rs.mu.Unlock()
 	_, err := e.persistVersion(rs, ver)

@@ -541,6 +541,7 @@ func removeStateMetadataContext(
 }
 
 func removeSnapshotTarget(snap *state.Snapshot, ref runtime.EntryRef) error {
+	priorDeps := runtime.BuildPriorDependencyMap(snap)
 	isComposite := snap.FindScope(ref.Address) != nil
 	if !isComposite {
 		for _, e := range snap.Entries {
@@ -584,17 +585,8 @@ func removeSnapshotTarget(snap *state.Snapshot, ref runtime.EntryRef) error {
 		return fmt.Errorf("no entry at %s", ref.String())
 	}
 	snap.Entries = keptEntries
-	for _, e := range snap.Entries {
-		if len(e.DependsOn) == 0 {
-			continue
-		}
-		e.DependsOn = slices.DeleteFunc(e.DependsOn, func(dep string) bool {
-			return removed[dep]
-		})
-		if len(e.DependsOn) == 0 {
-			e.DependsOn = nil
-		}
-	}
+	runtime.CollapseSnapshotDependsOn(snap, priorDeps)
+	runtime.PruneUnusedScopes(snap)
 	return nil
 }
 

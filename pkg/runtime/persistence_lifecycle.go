@@ -7,7 +7,9 @@ import (
 	"github.com/cloudboss/unobin/pkg/sdk/state"
 )
 
-func buildPriorDependencyMap(snap *state.Snapshot) map[string][]string {
+// BuildPriorDependencyMap returns each snapshot entry's direct dependencies,
+// including synthetic parent-to-child edges for composite entries.
+func BuildPriorDependencyMap(snap *state.Snapshot) map[string][]string {
 	if snap == nil {
 		return nil
 	}
@@ -34,7 +36,7 @@ func deletionOrder(prior *state.Snapshot, destroying map[string]bool) map[string
 		return nil
 	}
 	consumers := make(map[string][]string, len(prior.Entries))
-	for addr, deps := range buildPriorDependencyMap(prior) {
+	for addr, deps := range BuildPriorDependencyMap(prior) {
 		for _, dep := range deps {
 			consumers[dep] = append(consumers[dep], addr)
 		}
@@ -102,7 +104,9 @@ func collapseDependsOn(
 	return slices.Compact(out)
 }
 
-func collapseSnapshotDependsOn(snap *state.Snapshot, priorDeps map[string][]string) {
+// CollapseSnapshotDependsOn rewrites each surviving entry's DependsOn slice so
+// transitive edges through removed entries remain intact.
+func CollapseSnapshotDependsOn(snap *state.Snapshot, priorDeps map[string][]string) {
 	if snap == nil || len(snap.Entries) == 0 || len(priorDeps) == 0 {
 		return
 	}
@@ -141,15 +145,15 @@ func (e *Executor) applyRefreshPersistenceTransitions(rs, priorRS *runState) err
 		rs.next.Entries = kept
 	}
 
-	priorDeps := buildPriorDependencyMap(rs.prior)
-	collapseSnapshotDependsOn(rs.next, priorDeps)
+	priorDeps := BuildPriorDependencyMap(rs.prior)
+	CollapseSnapshotDependsOn(rs.next, priorDeps)
 
 	for _, ent := range rs.next.Entries {
 		if err := e.scrubRefreshConfiguration(rs, priorRS, ent); err != nil {
 			return err
 		}
 	}
-	pruneUnusedScopes(rs.next)
+	PruneUnusedScopes(rs.next)
 	return nil
 }
 

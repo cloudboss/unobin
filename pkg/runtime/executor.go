@@ -797,7 +797,7 @@ func pruneStateEntries(snap *state.Snapshot, steps []PlanStep) {
 			keep[step.Address] = true
 		}
 	}
-	priorDeps := buildPriorDependencyMap(snap)
+	priorDeps := BuildPriorDependencyMap(snap)
 	out := snap.Entries[:0]
 	for _, ent := range snap.Entries {
 		if keep[ent.Address] {
@@ -805,11 +805,12 @@ func pruneStateEntries(snap *state.Snapshot, steps []PlanStep) {
 		}
 	}
 	snap.Entries = out
-	collapseSnapshotDependsOn(snap, priorDeps)
-	pruneUnusedScopes(snap)
+	CollapseSnapshotDependsOn(snap, priorDeps)
+	PruneUnusedScopes(snap)
 }
 
-func pruneUnusedScopes(snap *state.Snapshot) {
+// PruneUnusedScopes drops scopes that no surviving snapshot entry references.
+func PruneUnusedScopes(snap *state.Snapshot) {
 	if snap == nil || len(snap.Scopes) == 0 {
 		return
 	}
