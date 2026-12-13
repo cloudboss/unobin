@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"strconv"
 )
 
@@ -71,8 +72,7 @@ func (id *ID) UnmarshalJSON(data []byte) error {
 	}
 	var text string
 	if err := json.Unmarshal(data, &text); err == nil {
-		id.kind = idKindString
-		id.text = text
+		*id = ID{kind: idKindString, text: text}
 		return nil
 	}
 
@@ -80,9 +80,11 @@ func (id *ID) UnmarshalJSON(data []byte) error {
 	decoder.UseNumber()
 	var number json.Number
 	if err := decoder.Decode(&number); err == nil {
-		id.kind = idKindNumber
-		id.number = number
-		return nil
+		var extra any
+		if err := decoder.Decode(&extra); err == io.EOF {
+			*id = ID{kind: idKindNumber, number: number}
+			return nil
+		}
 	}
 	return fmt.Errorf("invalid JSON-RPC id")
 }

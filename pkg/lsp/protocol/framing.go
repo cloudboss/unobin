@@ -13,6 +13,7 @@ import (
 const (
 	maxMessageSize    = 64 << 20
 	maxHeaderLineSize = 64 << 10
+	maxHeaderCount    = 128
 )
 
 // ReadMessage reads one Content-Length-framed JSON-RPC message body.
@@ -23,6 +24,7 @@ func ReadMessage(r io.Reader) ([]byte, error) {
 	}
 
 	length := -1
+	headers := 0
 	for {
 		line, err := readBoundedHeaderLine(reader, maxHeaderLineSize)
 		if err != nil {
@@ -31,6 +33,10 @@ func ReadMessage(r io.Reader) ([]byte, error) {
 		line = strings.TrimRight(line, "\r\n")
 		if line == "" {
 			break
+		}
+		headers++
+		if headers > maxHeaderCount {
+			return nil, fmt.Errorf("LSP header count exceeds maximum %d", maxHeaderCount)
 		}
 		name, value, ok := strings.Cut(line, ":")
 		if !ok {
@@ -50,9 +56,12 @@ func ReadMessage(r io.Reader) ([]byte, error) {
 	if length > maxMessageSize {
 		return nil, fmt.Errorf("Content-Length %d exceeds maximum %d", length, maxMessageSize)
 	}
-	body := make([]byte, length)
-	if _, err := io.ReadFull(reader, body); err != nil {
+	body, err := io.ReadAll(io.LimitReader(reader, int64(length)))
+	if err != nil {
 		return nil, err
+	}
+	if len(body) < length {
+		return nil, io.ErrUnexpectedEOF
 	}
 	return body, nil
 }
