@@ -224,16 +224,39 @@ func (v *evaluatedValue) member(key string) (*evaluatedValue, bool) {
 	if v.definiteMembers[key] {
 		domain = nil
 	}
-	return attachParentMetadata(child, v.origins, domain, v.evalPrereqs), true
+	res := attachParentMetadata(child, v.origins, domain, v.evalPrereqs)
+	return withChildReferencePath(res, v, key, -1), true
 }
 
 func (v *evaluatedValue) element(index int) (*evaluatedValue, bool) {
 	if v == nil || v.kind != valueList || index < 0 || index >= len(v.elements) {
 		return nil, false
 	}
-	return attachParentMetadata(
+	res := attachParentMetadata(
 		v.elements[index], v.origins, v.domainOrigins, v.evalPrereqs,
-	), true
+	)
+	return withChildReferencePath(res, v, "", index), true
+}
+
+func withChildReferencePath(
+	child, parent *evaluatedValue, key string, index int,
+) *evaluatedValue {
+	if child == nil || child.referencePath != "" || parent.referencePath == "" {
+		return child
+	}
+	if child.kind != valueObject && child.kind != valueList {
+		return child
+	}
+	copied := *child
+	switch {
+	case parent.hasTemporaryOrigin():
+		copied.referencePath = parent.referencePath + "[temporary]"
+	case index >= 0:
+		copied.referencePath = fmt.Sprintf("%s[%d]", parent.referencePath, index)
+	default:
+		copied.referencePath = parent.referencePath + "." + key
+	}
+	return &copied
 }
 
 func (v *evaluatedValue) entries() ([]evaluatedEntry, error) {

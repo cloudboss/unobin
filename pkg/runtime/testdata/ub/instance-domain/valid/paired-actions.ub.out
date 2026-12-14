@@ -1,6 +1,6 @@
 resource.item['a'] update map[tag:changed]
 resource.item['b'] no-op map[tag:two]
-action.notify['a'] rerun map[echo:{[resource.item.a.tag]}]
+action.notify['a'] rerun map[echo:{[resource.item['a'].tag]}]
 action.notify['b'] skip map[echo:two]
 map[] map[notify:map[a:map[echo:changed len:7] b:map[echo:two len:3]]]
 resource.item['a'] no-op

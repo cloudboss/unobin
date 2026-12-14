@@ -185,3 +185,114 @@ func TestEvaluateIntegerLimits(t *testing.T) {
 		return values.String(), diags
 	})
 }
+
+func TestReferencePathPropagation(t *testing.T) {
+	localsSrc := map[string]string{
+		"wrapped": "{ first: resource.cluster }",
+		"plain":   "{ a: { x: 'hi' } }",
+	}
+	localExprs := make(map[string]lang.Expr, len(localsSrc))
+	for name, raw := range localsSrc {
+		expr, err := lang.ParseExpr(name, []byte(raw))
+		require.NoError(t, err)
+		localExprs[name] = expr
+	}
+	scope := NewEvalContextFromLocals(localExprs)
+	scope.Resources = map[string]any{}
+	scope.repeated = map[string]bool{"resource.subnets": true}
+	require.NoError(t, seedScopeValue(
+		scope, NodeResource, "resource.subnets", "a", map[string]any{"cidr": "10.0.1.0/24"},
+	))
+	require.NoError(t, seedScopeValue(
+		scope, NodeResource, "resource.subnets", "b", map[string]any{"cidr": "10.0.2.0/24"},
+	))
+	require.NoError(t, seedScopeValue(
+		scope, NodeResource, "resource.cluster", "", map[string]any{"region": "us-east-1"},
+	))
+	require.NoError(t, seedScopeValue(
+		scope, NodeResource, "resource.app", "", map[string]any{
+			"items": []any{map[string]any{"name": "one"}},
+		},
+	))
+
+	tests := []struct {
+		name string
+		expr string
+		want any
+	}{
+		{
+			name: "comprehension dot access over repeated resource",
+			expr: "{for k, s in resource.subnets : k => s.id}",
+			want: map[string]any{
+				"a": PendingValue{Refs: []string{"resource.subnets['a'].id"}},
+				"b": PendingValue{Refs: []string{"resource.subnets['b'].id"}},
+			},
+		},
+		{
+			name: "comprehension bracket access over repeated resource",
+			expr: "{for k, s in resource.subnets : k => s['id']}",
+			want: map[string]any{
+				"a": PendingValue{Refs: []string{"resource.subnets['a'].id"}},
+				"b": PendingValue{Refs: []string{"resource.subnets['b'].id"}},
+			},
+		},
+		{
+			name: "local map wrapping resource dot access",
+			expr: "local.wrapped.first.id",
+			want: PendingValue{Refs: []string{"resource.cluster.id"}},
+		},
+		{
+			name: "local map wrapping resource bracket access",
+			expr: "local.wrapped['first']['id']",
+			want: PendingValue{Refs: []string{"resource.cluster.id"}},
+		},
+		{
+			name: "comprehension over local map wrapping resource",
+			expr: "{for k, v in local.wrapped : k => v['id']}",
+			want: map[string]any{
+				"first": PendingValue{Refs: []string{"resource.cluster.id"}},
+			},
+		},
+		{
+			name: "comprehension over list inside resource",
+			expr: "[for item in resource.app.items : item['id']]",
+			want: []any{
+				PendingValue{Refs: []string{"resource.app.items[0].id"}},
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			expr, err := lang.ParseExpr(tt.name, []byte(tt.expr))
+			require.NoError(t, err)
+			val, err := evaluate(expr, scope)
+			require.NoError(t, err)
+			got, err := val.display()
+			require.NoError(t, err)
+			require.Equal(t, tt.want, got)
+		})
+	}
+
+	t.Run("plain local bracket miss stays an error", func(t *testing.T) {
+		expr, err := lang.ParseExpr("plain-miss", []byte("[for k, v in local.plain : v['missing']]"))
+		require.NoError(t, err)
+		_, err = evaluate(expr, scope)
+		require.ErrorIs(t, err, ErrEvalNotFound)
+	})
+
+	t.Run("temporary container redacts child reference path", func(t *testing.T) {
+		origin := lookupOrigin{address: "data-source.session", binding: "auth.lookup"}
+		raw, err := newEvaluatedValue(map[string]any{
+			"secret-key": map[string]any{"nested": "val"},
+		})
+		require.NoError(t, err)
+		priv := raw.withOrigins(origin)
+		copied := *priv
+		copied.referencePath = "data-source.session"
+		member, ok := copied.member("secret-key")
+		require.True(t, ok)
+		require.Equal(t, "data-source.session[temporary]", member.referencePath)
+		require.NotContains(t, member.referencePath, "secret-key")
+	})
+}

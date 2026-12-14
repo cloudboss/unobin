@@ -80,6 +80,11 @@ func seedScopeValue(
 		displayPrefix = instanceAddress(displayPrefix, key)
 	}
 	value = rebaseDisplayRefs(value, displayPrefix)
+	if value.kind == valueObject {
+		copied := *value
+		copied.referencePath = displayPrefix
+		value = &copied
+	}
 	plain, err := value.display()
 	if err != nil {
 		return err

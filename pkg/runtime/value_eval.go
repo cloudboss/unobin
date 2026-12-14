@@ -608,6 +608,10 @@ func navigateSegment(
 				}
 				return nil, path, fmt.Errorf("eval: %s: %w", path, ErrEvalNotFound)
 			}
+			if elem.referencePath != "" &&
+				!selector.hasTemporaryOrigin() && !value.hasTemporaryOrigin() {
+				path = elem.referencePath
+			}
 			return controlledValue(elem, selector), path, nil
 		}
 		var ok bool
@@ -639,6 +643,10 @@ func navigateSegment(
 		missing := missingValue(path, scope)
 		missing = attachParentMetadata(missing, value.origins, value.domainOrigins, value.evalPrereqs)
 		return controlledValue(missing, selector), path, nil
+	}
+	if selected.referencePath != "" &&
+		(selector == nil || !selector.hasTemporaryOrigin()) && !value.hasTemporaryOrigin() {
+		path = selected.referencePath
 	}
 	return controlledValue(selected, selector), path, nil
 }
