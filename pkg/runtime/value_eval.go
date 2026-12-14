@@ -699,8 +699,17 @@ func evaluateCall(call *lang.Call, scope *EvalContext) (*evaluatedValue, error) 
 	if err != nil {
 		return nil, err
 	}
-	if core && call.Func.Name == "merge" {
-		return evaluateMerge(call, scope)
+	if core {
+		switch call.Func.Name {
+		case "merge":
+			return evaluateMerge(call, scope)
+		case "length":
+			return evaluateLength(call, scope)
+		case "has-key":
+			return evaluateHasKey(call, scope)
+		case "lookup":
+			return evaluateLookup(call, scope)
+		}
 	}
 	args := make([]any, len(call.Args))
 	operands := make([]*evaluatedValue, len(call.Args))
@@ -717,14 +726,7 @@ func evaluateCall(call *lang.Call, scope *EvalContext) (*evaluatedValue, error) 
 			}
 			continue
 		}
-		partialCollection := core && i == 0 &&
-			(call.Func.Name == "length" || call.Func.Name == "lookup" ||
-				call.Func.Name == "has-key")
-		if scope.partialConstraints && partialCollection {
-			args[i], err = val.display()
-		} else {
-			args[i], err = val.ordinary()
-		}
+		args[i], err = val.ordinary()
 		if err != nil {
 			if errors.Is(err, ErrEvalNotFound) {
 				if pendingArg == -1 {

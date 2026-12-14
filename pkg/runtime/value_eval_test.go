@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/cloudboss/unobin/internal/ubtest"
+	"github.com/cloudboss/unobin/pkg/asset"
 	"github.com/cloudboss/unobin/pkg/lang"
 )
 
@@ -294,5 +295,148 @@ func TestReferencePathPropagation(t *testing.T) {
 		require.True(t, ok)
 		require.Equal(t, "data-source.session[temporary]", member.referencePath)
 		require.NotContains(t, member.referencePath, "secret-key")
+	})
+}
+
+func TestCoreStructuralFunctionsEvaluateOnPartialValues(t *testing.T) {
+	origin := lookupOrigin{address: "data-source.session", binding: "auth.lookup"}
+	secret, err := newEvaluatedValue("secret-token")
+	require.NoError(t, err)
+	secret = secret.withOrigins(origin)
+
+	privObj, err := newEvaluatedValue(map[string]any{"secret-k": "secret-v"})
+	require.NoError(t, err)
+	privObj = privObj.withOrigins(origin)
+
+	pathRef, err := newEvaluatedValue(asset.PathRef("unobin-asset:path:example"))
+	require.NoError(t, err)
+
+	inputs := objectEvaluatedValue(map[string]*evaluatedValue{
+		"secret":         secret,
+		"private-object": privObj,
+		"asset-path":     pathRef,
+	})
+	localsSrc := map[string]string{
+		"partial-map":  "{ a: resource.cluster.name, b: 'ok' }",
+		"partial-list": "[resource.cluster.name, 'ok']",
+		"merged-pend":  "@core.merge(resource.pending, { region: 'east' })",
+		"mixed-temp":   "{ pub: 'ok', sec: input.secret }",
+		"asset-map":    "{ 'unobin-asset:path:example': 'found' }",
+	}
+	localExprs := make(map[string]lang.Expr, len(localsSrc))
+	for name, raw := range localsSrc {
+		expr, err := lang.ParseExpr(name, []byte(raw))
+		require.NoError(t, err)
+		localExprs[name] = expr
+	}
+	scope := NewEvalContextFromLocals(localExprs)
+	scope.inputValue = inputs
+
+	evalExpr := func(t *testing.T, src string) *evaluatedValue {
+		t.Helper()
+		expr, err := lang.ParseExpr(src, []byte(src))
+		require.NoError(t, err)
+		val, err := evaluate(expr, scope)
+		require.NoError(t, err)
+		return val
+	}
+
+	t.Run("length on collections with pending values", func(t *testing.T) {
+		for _, src := range []string{
+			"@core.length(local.partial-map)",
+			"@core.length(local.partial-list)",
+		} {
+			val := evalExpr(t, src)
+			require.False(t, val.isPending(), src)
+			require.Equal(t, int64(2), val.scalar, src)
+			require.Equal(t, []valuePrerequisite{{address: "resource.cluster.name"}},
+				valueEvalPrereqs(val), src)
+			_, err := val.ordinary()
+			require.ErrorIs(t, err, ErrEvalNotFound, src)
+		}
+		require.True(t, evalExpr(t, "@core.length(local.merged-pend)").isPending())
+	})
+
+	t.Run("has-key on partial and merged maps", func(t *testing.T) {
+		val := evalExpr(t, "@core.has-key(local.partial-map, 'a')")
+		require.False(t, val.isPending())
+		require.Equal(t, true, val.scalar)
+
+		val = evalExpr(t, "@core.has-key(local.partial-map, 'missing')")
+		require.False(t, val.isPending())
+		require.Equal(t, false, val.scalar)
+
+		val = evalExpr(t, "@core.has-key(local.merged-pend, 'region')")
+		require.False(t, val.isPending())
+		require.Equal(t, true, val.scalar)
+
+		require.True(t, evalExpr(t, "@core.has-key(local.merged-pend, 'other')").isPending())
+
+		val = evalExpr(t, "@core.has-key(null, 'a')")
+		require.False(t, val.isPending())
+		require.Equal(t, false, val.scalar)
+	})
+
+	t.Run("lookup on partial maps, lists, and merged maps", func(t *testing.T) {
+		val := evalExpr(t, "@core.lookup(local.partial-map, 'b')")
+		require.False(t, val.isPending())
+		require.Equal(t, "ok", val.scalar)
+
+		val = evalExpr(t, "@core.lookup(local.partial-map, 'missing')")
+		require.False(t, val.isPending())
+		require.Equal(t, valueNull, val.kind)
+
+		val = evalExpr(t, "@core.lookup(local.partial-map, 'a')")
+		require.True(t, val.isPending())
+		got, err := val.display()
+		require.NoError(t, err)
+		require.Equal(t, PendingValue{Refs: []string{"resource.cluster.name"}}, got)
+
+		val = evalExpr(t, "@core.lookup(local.partial-list, 1)")
+		require.False(t, val.isPending())
+		require.Equal(t, "ok", val.scalar)
+
+		val = evalExpr(t, "@core.lookup(local.merged-pend, 'region')")
+		require.False(t, val.isPending())
+		require.Equal(t, "east", val.scalar)
+
+		require.True(t, evalExpr(t, "@core.lookup(local.merged-pend, 'other')").isPending())
+	})
+
+	t.Run("asset path references resolve as strings", func(t *testing.T) {
+		val := evalExpr(t, "@core.length(input.asset-path)")
+		require.Equal(t, int64(len("unobin-asset:path:example")), val.scalar)
+
+		val = evalExpr(t, "@core.has-key(local.asset-map, input.asset-path)")
+		require.Equal(t, true, val.scalar)
+
+		val = evalExpr(t, "@core.lookup(local.asset-map, input.asset-path)")
+		require.Equal(t, "found", val.scalar)
+	})
+
+	t.Run("origins stay scoped to container or selected entry", func(t *testing.T) {
+		pub := evalExpr(t, "@core.lookup(local.mixed-temp, 'pub')")
+		require.Equal(t, "ok", pub.scalar)
+		require.Empty(t, valueOrigins(pub))
+
+		sec := evalExpr(t, "@core.lookup(local.mixed-temp, 'sec')")
+		require.Equal(t, "secret-token", sec.scalar)
+		require.Equal(t, []lookupOrigin{origin}, valueOrigins(sec))
+
+		pubLen := evalExpr(t, "@core.length(local.mixed-temp)")
+		require.Equal(t, int64(2), pubLen.scalar)
+		require.Empty(t, valueOrigins(pubLen))
+
+		privLen := evalExpr(t, "@core.length(input.private-object)")
+		require.Equal(t, int64(1), privLen.scalar)
+		require.Equal(t, []lookupOrigin{origin}, valueOrigins(privLen))
+
+		pubHas := evalExpr(t, "@core.has-key(local.mixed-temp, 'pub')")
+		require.Equal(t, true, pubHas.scalar)
+		require.Empty(t, valueOrigins(pubHas))
+
+		privHas := evalExpr(t, "@core.has-key(input.private-object, 'secret-k')")
+		require.Equal(t, true, privHas.scalar)
+		require.Equal(t, []lookupOrigin{origin}, valueOrigins(privHas))
 	})
 }
