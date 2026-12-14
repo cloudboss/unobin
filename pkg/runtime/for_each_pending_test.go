@@ -506,3 +506,91 @@ resources: {
 	require.NoError(t, err)
 	assert.Equal(t, "old-live", scope.Inputs["name"])
 }
+
+func TestValidateCompositeConstraintsChecksKnownFieldsWithPendingSiblings(t *testing.T) {
+	libs := pendingForEachLibraries()
+	compBody := `
+inputs: {
+  cluster-name: { type: string }
+  retention:    { type: integer }
+}
+constraints: [
+  {
+    kind:    predicate
+    when:    true
+    require: input.retention > 0
+    message: 'retention must be positive'
+  },
+  {
+    kind:    predicate
+    when:    true
+    require: input.cluster-name != ''
+    message: 'cluster-name required'
+  },
+]
+resources: {
+  lg: core.log-group { name: input.cluster-name }
+}
+`
+	comp := syntaxResourceComposite(t, "obs", compBody)
+	comp.Libraries = map[string]*Library{"core": libs["core"]}
+	libs["cw"] = &Library{
+		Name:               "cw",
+		ResourceComposites: map[string]*CompositeType{"obs": comp},
+	}
+
+	t.Run("plain composite catches known violation alongside pending arg", func(t *testing.T) {
+		src := `
+resources: {
+  cluster: core.cluster { base: 'prod' }
+  obs: cw.obs {
+    cluster-name: resource.cluster.name
+    retention:    0
+  }
+}
+`
+		info := state.FactoryInfo{Name: "val-plain", Version: "v0", ContentRevision: "c0"}
+		exec := planTestExecutor(t, src, libs, newStateStore(t), info)
+		err := exec.ValidateCompositeConstraints()
+		require.Error(t, err)
+		assert.ErrorContains(t, err, "retention must be positive")
+	})
+
+	t.Run("for-each composite catches known violations alongside pending values", func(t *testing.T) {
+		src := `
+resources: {
+  cluster: core.cluster { base: 'prod' }
+  obs: cw.obs {
+    @for-each: {
+      a: { name: resource.cluster.name, retention: 0 }
+      b: { name: '',                    retention: 14 }
+    }
+    cluster-name: @each.value.name
+    retention:    @each.value.retention
+  }
+}
+`
+		info := state.FactoryInfo{Name: "val-fe", Version: "v0", ContentRevision: "c0"}
+		exec := planTestExecutor(t, src, libs, newStateStore(t), info)
+		err := exec.ValidateCompositeConstraints()
+		require.Error(t, err)
+		assert.ErrorContains(t, err, "retention must be positive")
+		assert.ErrorContains(t, err, "cluster-name required")
+	})
+
+	t.Run("valid known inputs with pending sibling pass pre-plan validation", func(t *testing.T) {
+		src := `
+resources: {
+  cluster: core.cluster { base: 'prod' }
+  obs: cw.obs {
+    @for-each: { a: resource.cluster.name, b: 'static' }
+    cluster-name: @each.value
+    retention:    14
+  }
+}
+`
+		info := state.FactoryInfo{Name: "val-ok", Version: "v0", ContentRevision: "c0"}
+		exec := planTestExecutor(t, src, libs, newStateStore(t), info)
+		require.NoError(t, exec.ValidateCompositeConstraints())
+	})
+}

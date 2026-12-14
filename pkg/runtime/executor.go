@@ -580,7 +580,7 @@ func (e *Executor) ensureCompositeScope(rs *runState, callSite string) (*EvalCon
 	if err := applyCompositeInputDefaults(boundary, args); err != nil {
 		return nil, diagnostic.Context(fmt.Sprintf("composite %s", callSite), err)
 	}
-	if !rs.planning {
+	if rs.applying {
 		if _, err := args.ordinary(); err != nil {
 			return nil, diagnostic.Context(
 				fmt.Sprintf("composite %s: eval call args", callSite), err,
