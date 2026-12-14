@@ -156,7 +156,15 @@ func doPlanWithOptions(
 		Destroy:     destroy,
 	}
 	assets.configureExecutor(exec)
+	stopProgress := func() {}
+	if format == cmdout.FormatText {
+		exec.PlanEvents, stopProgress = startPlanProgress(
+			cmd.ErrOrStderr(), "Planning", true,
+		)
+		defer stopProgress()
+	}
 	plan, err := exec.Plan(ctx)
+	stopProgress()
 	if err != nil {
 		return fail(err)
 	}
@@ -291,7 +299,15 @@ func doRefreshWithFormat(
 		},
 	}
 	assets.configureExecutor(exec)
+	stopProgress := func() {}
+	if format == cmdout.FormatText {
+		exec.PlanEvents, stopProgress = startPlanProgress(
+			cmd.ErrOrStderr(), "Refreshing", false,
+		)
+		defer stopProgress()
+	}
 	res, err := exec.Refresh(ctx)
+	stopProgress()
 	if format == cmdout.FormatText {
 		if err != nil {
 			return err

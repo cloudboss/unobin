@@ -311,11 +311,7 @@ func (e *Executor) Plan(ctx context.Context) (*Plan, error) {
 	if e.Store == nil {
 		return nil, errors.New("executor: Store is required")
 	}
-	revision, err := checkedCurrentRevision(ctx, e.Store)
-	if err != nil {
-		return nil, err
-	}
-	rs, err := e.initRun(ctx, revision, e.Inputs)
+	rs, err := e.initObservedRun(ctx)
 	if err != nil {
 		return nil, err
 	}

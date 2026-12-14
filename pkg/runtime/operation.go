@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"sync"
+	"time"
 
 	"github.com/cloudboss/unobin/pkg/diagnostic"
 )
@@ -39,6 +40,14 @@ type operationContext struct {
 	acquisitions               map[acquisitionKey]*acquisitionSlot
 	priorConfigurationBindings map[string]bool
 	priorScopeLibraries        map[string]map[string]*Library
+	onPlanEvent                func(PlanEvent)
+}
+
+func (op *operationContext) emitPlanEvent(ev PlanEvent) {
+	if op == nil || op.onPlanEvent == nil {
+		return
+	}
+	op.onPlanEvent(ev)
 }
 
 func newOperationContext(ctx context.Context) *operationContext {
@@ -96,11 +105,31 @@ func (op *operationContext) startAcquisition(
 		op.acquisitions[key] = slot
 		op.workers.Go(func() {
 			defer close(slot.done)
+			start := time.Now()
+			op.emitPlanEvent(PlanEvent{
+				Address: key.address,
+				Kind:    NodeDataSource,
+				Op:      PlanOpRead,
+				Stage:   StageStart,
+				Time:    start,
+			})
 			val, err := guard("reading data source", true, func() (*evaluatedValue, error) {
 				return run(op.ctx)
 			})
 			slot.value = val
 			slot.err = err
+			stage := StageDone
+			if err != nil {
+				stage = StageFail
+			}
+			op.emitPlanEvent(PlanEvent{
+				Address: key.address,
+				Kind:    NodeDataSource,
+				Op:      PlanOpRead,
+				Stage:   stage,
+				Elapsed: time.Since(start),
+				Err:     err,
+			})
 		})
 	}
 	op.internalMu.Unlock()

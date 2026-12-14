@@ -5,6 +5,7 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"time"
 
 	"github.com/cloudboss/unobin/pkg/diagnostic"
 	"github.com/cloudboss/unobin/pkg/sdk/state"
@@ -33,16 +34,12 @@ func (e *Executor) Refresh(ctx context.Context) (result *RefreshResult, err erro
 		return nil, err
 	}
 	defer func() { err = release(err) }()
-	startingRevision, err := checkedCurrentRevision(ctx, e.Store)
+	rs, err := e.initObservedRun(ctx)
 	if err != nil {
 		return nil, err
 	}
+	startingRevision := rs.priorRevision
 	res := &RefreshResult{}
-
-	rs, err := e.initRun(ctx, startingRevision, e.Inputs)
-	if err != nil {
-		return nil, err
-	}
 	defer rs.operation.finish()
 	ctx = rs.operation.ctx
 	if rs.prior == nil {
@@ -82,11 +79,35 @@ func (e *Executor) Refresh(ctx context.Context) (result *RefreshResult, err erro
 		e.effectiveParallelism(),
 		jobs,
 		func(callCtx context.Context, i int, ent *state.Entry) {
+			start := time.Now()
+			e.emitPlanEvent(PlanEvent{
+				Address: ent.Address,
+				Kind:    NodeResource,
+				Op:      PlanOpRefresh,
+				Stage:   StageStart,
+				Time:    start,
+			})
 			var dropped bool
-			updated, err := guard("refreshing this resource", true, func() (*state.Entry, error) {
-				u, d, rerr := e.refreshLeaf(callCtx, rs, ent)
-				dropped = d
-				return u, rerr
+			updated, err := guard(
+				"refreshing this resource",
+				true,
+				func() (*state.Entry, error) {
+					u, d, rerr := e.refreshLeaf(callCtx, rs, ent)
+					dropped = d
+					return u, rerr
+				},
+			)
+			stage := StageDone
+			if err != nil {
+				stage = StageFail
+			}
+			e.emitPlanEvent(PlanEvent{
+				Address: ent.Address,
+				Kind:    NodeResource,
+				Op:      PlanOpRefresh,
+				Stage:   stage,
+				Elapsed: time.Since(start),
+				Err:     err,
 			})
 			results[i] = leafResult{idx: i, updated: updated, dropped: dropped, err: err}
 		},

@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/cloudboss/unobin/pkg/diagnostic"
 	"github.com/cloudboss/unobin/pkg/sdk/state"
@@ -76,8 +77,28 @@ func (e *Executor) readDestroySteps(
 		e.effectiveParallelism(),
 		readJobs,
 		func(callCtx context.Context, i int, s *PlanStep) {
+			start := time.Now()
+			e.emitPlanEvent(PlanEvent{
+				Address: s.Address,
+				Kind:    NodeResource,
+				Op:      PlanOpRefresh,
+				Stage:   StageStart,
+				Time:    start,
+			})
 			gone[i], errs[i] = guard("reading this resource", true, func() (bool, error) {
 				return e.readDestroyTarget(callCtx, rs, s)
+			})
+			stage := StageDone
+			if errs[i] != nil {
+				stage = StageFail
+			}
+			e.emitPlanEvent(PlanEvent{
+				Address: s.Address,
+				Kind:    NodeResource,
+				Op:      PlanOpRefresh,
+				Stage:   stage,
+				Elapsed: time.Since(start),
+				Err:     errs[i],
 			})
 		},
 		func(i int, _ *PlanStep, err error) {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/cloudboss/unobin/pkg/diagnostic"
 	"github.com/cloudboss/unobin/pkg/sdk/state"
@@ -271,8 +272,34 @@ func (e *Executor) runPendingReads(ctx context.Context, rs *runState) error {
 		e.effectiveParallelism(),
 		jobs,
 		func(callCtx context.Context, _ int, pr *pendingRead) {
-			pr.observed, pr.err = guard("reading this resource", true, func() (map[string]any, error) {
-				return e.readResourceTarget(callCtx, rs, pr)
+			start := time.Now()
+			e.emitPlanEvent(PlanEvent{
+				Address: pr.step.Address,
+				Kind:    NodeResource,
+				Op:      PlanOpRefresh,
+				Stage:   StageStart,
+				Time:    start,
+			})
+			pr.observed, pr.err = guard(
+				"reading this resource",
+				true,
+				func() (map[string]any, error) {
+					return e.readResourceTarget(callCtx, rs, pr)
+				},
+			)
+			stage := StageDone
+			var evErr error
+			if pr.err != nil && !errors.Is(pr.err, ErrNotFound) {
+				stage = StageFail
+				evErr = pr.err
+			}
+			e.emitPlanEvent(PlanEvent{
+				Address: pr.step.Address,
+				Kind:    NodeResource,
+				Op:      PlanOpRefresh,
+				Stage:   stage,
+				Elapsed: time.Since(start),
+				Err:     evErr,
 			})
 		},
 		func(_ int, pr *pendingRead, err error) {

@@ -79,6 +79,12 @@ type Executor struct {
 	// event emission.
 	Events chan<- ApplyEvent
 
+	// PlanEvents, when non-nil, receives one PlanEvent per stage for
+	// state loading, resource refreshes, and data-source reads during
+	// Plan and Refresh. The caller owns the channel and closes it after
+	// Plan or Refresh returns.
+	PlanEvents chan<- PlanEvent
+
 	persistTimeout time.Duration
 	unlockTimeout  time.Duration
 }
