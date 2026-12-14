@@ -578,7 +578,7 @@ func (e *Executor) preparePriorDataNode(
 		}
 		for _, key := range sortedKeys(instances) {
 			instAddr := instanceAddress(node.Address, key)
-			instScope := childScopeWithEach(scope, key, instances[key])
+			instScope := childScopeWithEach(scope, instances[key])
 			if err := e.preparePriorDataInstance(
 				ctx, priorRS, node, instAddr, key, scope, instScope, owners, evalLookups,
 			); err != nil {

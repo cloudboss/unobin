@@ -744,11 +744,11 @@ func instanceScope(
 	if err != nil {
 		return nil, err
 	}
-	value, ok := instances[instKey]
+	entry, ok := instances[instKey]
 	if !ok {
 		return nil, fmt.Errorf("@for-each instance %q no longer in iterable", instKey)
 	}
-	return childScopeWithEach(parent, instKey, value), nil
+	return childScopeWithEach(parent, entry), nil
 }
 
 func (e *Executor) verifyPriorPlanStepBindings(rs *runState, steps []PlanStep) error {

@@ -25,7 +25,7 @@ func (e *Executor) newStateScopes(
 		operation:        op,
 		eval:             root,
 		composites:       map[string]*EvalContext{},
-		forEachInstances: map[string]map[string]any{},
+		forEachInstances: map[string]map[string]evaluatedEntry{},
 		scopeSnapshot:    indexSnapshotEntries(snapshot),
 		scopeChildren:    map[string][]*state.Entry{},
 	}
@@ -167,8 +167,8 @@ func (e *Executor) stateScopeInputs(
 		if err != nil && !errors.Is(err, ErrEvalNotFound) {
 			return nil, err
 		}
-		if value, ok := instances[key]; ok {
-			scope = childScopeWithEach(parent, key, value)
+		if entry, ok := instances[key]; ok {
+			scope = childScopeWithEach(parent, entry)
 		} else {
 			missingEach = true
 		}

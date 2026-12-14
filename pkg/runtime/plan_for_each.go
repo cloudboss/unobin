@@ -39,7 +39,7 @@ func (e *Executor) planForEachLeaf(
 	}
 	var steps []*PlanStep
 	for _, key := range sortedKeys(instances) {
-		inst := childScopeWithEach(scope, key, instances[key])
+		inst := childScopeWithEach(scope, instances[key])
 		addr := instanceAddress(n.Address, key)
 		step, err := e.planOneInstance(ctx, rs, n, inst, addr)
 		if err != nil {
@@ -51,7 +51,11 @@ func (e *Executor) planForEachLeaf(
 }
 
 func (e *Executor) planDataInstances(
-	ctx context.Context, rs *runState, n *Node, scope *EvalContext, instances map[string]any,
+	ctx context.Context,
+	rs *runState,
+	n *Node,
+	scope *EvalContext,
+	instances map[string]evaluatedEntry,
 ) ([]*PlanStep, error) {
 	limit := e.effectiveParallelism()
 	if n.LockName != "" {
@@ -83,7 +87,7 @@ func (e *Executor) planDataInstances(
 			idx := nextIdx
 			key := keys[idx]
 			nextIdx++
-			inst := childScopeWithEach(scope, key, instances[key])
+			inst := childScopeWithEach(scope, instances[key])
 			addr := instanceAddress(n.Address, key)
 			read, err := e.startPlanData(ctx, rs, n, inst, addr)
 			if err != nil {

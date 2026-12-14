@@ -406,8 +406,9 @@ func lookupEachPath(path *lang.DotPath, scope *EvalContext) (*evaluatedValue, er
 	if !strings.HasPrefix(path.Root.Name, "@") {
 		return nil, fmt.Errorf("eval: unknown address root %q", path.Root.Name)
 	}
-	binding, ok := scope.Each[path.Root.Name]
-	if !ok {
+	entry, hasEntry := scope.eachValues[path.Root.Name]
+	binding, hasBinding := scope.Each[path.Root.Name]
+	if !hasEntry && !hasBinding {
 		if path.Root.Name == "@each" {
 			return nil, errors.New("eval: @each is only valid inside a @for-each body")
 		}
@@ -417,17 +418,25 @@ func lookupEachPath(path *lang.DotPath, scope *EvalContext) (*evaluatedValue, er
 	if len(path.Segments) == 0 {
 		return nil, fmt.Errorf("eval: %s requires .key or .value", path.Root.Name)
 	}
-	var raw any
+	var value *evaluatedValue
+	var err error
 	switch path.Segments[0].Name {
 	case "key":
-		raw = binding.Key
+		if hasEntry {
+			value = entry.key
+		} else {
+			value, err = newEvaluatedValue(binding.Key)
+		}
 	case "value":
-		raw = binding.Value
+		if hasEntry {
+			value = entry.value
+		} else {
+			value, err = newEvaluatedValue(binding.Value)
+		}
 	default:
 		return nil, fmt.Errorf("eval: %s.%s: only %s.key and %s.value are valid",
 			path.Root.Name, path.Segments[0].Name, path.Root.Name, path.Root.Name)
 	}
-	value, err := newEvaluatedValue(raw)
 	if err != nil {
 		return nil, err
 	}

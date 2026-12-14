@@ -166,7 +166,7 @@ func (e *Executor) reconcileCompositeOutputs(
 		}
 		return cmp.Compare(a.Address, b.Address)
 	})
-	rs.forEachInstances = map[string]map[string]any{}
+	rs.forEachInstances = map[string]map[string]evaluatedEntry{}
 	for addr, scope := range rs.composites {
 		if !affected[addr] || scope == nil {
 			continue
@@ -245,11 +245,11 @@ func (e *Executor) refreshCompositeScopeInputs(
 		if err != nil {
 			return err
 		}
-		value, ok := instances[instKey]
+		entry, ok := instances[instKey]
 		if !ok {
 			return nil
 		}
-		bodyScope = childScopeWithEach(parent, instKey, value)
+		bodyScope = childScopeWithEach(parent, entry)
 	}
 	args, err := evaluateBody(boundary.Body, bodyScope)
 	if err != nil {

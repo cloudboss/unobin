@@ -266,7 +266,7 @@ type runState struct {
 	composites map[string]*EvalContext
 
 	// Sibling keys reuse an iterable within one enclosing instance.
-	forEachInstances map[string]map[string]any
+	forEachInstances map[string]map[string]evaluatedEntry
 
 	// unsavedDataValues holds plan-time tagged values for nonpersistent data
 	// sources so seedStepAttrs seeds them into scopes without saving outputs on
@@ -352,7 +352,7 @@ func (e *Executor) initRun(
 		order:             order,
 		outputs:           make(map[string]any),
 		composites:        make(map[string]*EvalContext),
-		forEachInstances:  make(map[string]map[string]any),
+		forEachInstances:  make(map[string]map[string]evaluatedEntry),
 		unsavedDataValues: make(map[string]*evaluatedValue),
 		next:              state.NewSnapshot(e.Factory, e.Store.Stack()),
 	}
@@ -565,11 +565,11 @@ func (e *Executor) ensureCompositeScope(rs *runState, callSite string) (*EvalCon
 				fmt.Sprintf("composite %s: eval @for-each", callSite), err,
 			)
 		}
-		value, ok := instances[instKey]
+		entry, ok := instances[instKey]
 		if !ok {
 			return nil, diagnostic.Context(fmt.Sprintf("composite %s", callSite), ErrInstanceGone)
 		}
-		bodyScope = childScopeWithEach(parent, instKey, value)
+		bodyScope = childScopeWithEach(parent, entry)
 	}
 	args, err := evaluateBody(boundary.Body, bodyScope)
 	if err != nil {
@@ -1015,22 +1015,28 @@ func (e *Executor) finalizeComposite(
 // Each iterable is cached by declaration within its enclosing instance.
 func forEachInstancesFor(
 	rs *runState, address string, expr lang.Expr, scope *EvalContext,
-) (map[string]any, error) {
+) (map[string]evaluatedEntry, error) {
 	if instances, ok := rs.forEachInstances[address]; ok {
 		return instances, nil
 	}
-	instances, err := evalForEach(expr, scope)
+	instances, err := evalForEach(expr, scope, rs.applying)
 	if err != nil {
 		return nil, err
+	}
+	if rs.forEachInstances == nil {
+		rs.forEachInstances = map[string]map[string]evaluatedEntry{}
 	}
 	rs.forEachInstances[address] = instances
 	return instances, nil
 }
 
-// evalForEach reduces a `@for-each:` expression to the iterable's
-// key-value pairs. Only a map iterates: each instance needs a stable
-// key, which a list's positions cannot provide.
-func evalForEach(expr lang.Expr, scope *EvalContext) (map[string]any, error) {
+// evalForEach reduces a `@for-each:` expression to its key-value entries.
+// Only a map with known keys iterates: each instance needs a stable key,
+// which a list's positions cannot provide. Outside apply, map values may
+// remain pending while keys are known.
+func evalForEach(
+	expr lang.Expr, scope *EvalContext, requireResolved bool,
+) (map[string]evaluatedEntry, error) {
 	value, err := evaluate(expr, scope)
 	if err != nil {
 		return nil, diagnostic.Context("@for-each", err)
@@ -1038,29 +1044,44 @@ func evalForEach(expr lang.Expr, scope *EvalContext) (map[string]any, error) {
 	if err := rejectTemporaryValue("@for-each", value); err != nil {
 		return nil, err
 	}
-	v, err := value.ordinary()
-	if err != nil {
-		return nil, diagnostic.Context("@for-each", err)
+	if value.isPending() {
+		return nil, diagnostic.Context(
+			"@for-each", pendingError(value.pendingPrereqs, value.waitingContext),
+		)
 	}
-	switch x := v.(type) {
-	case map[string]any:
-		return x, nil
-	case []any:
+	switch value.kind {
+	case valueObject:
+		if requireResolved {
+			if _, err := value.ordinary(); err != nil {
+				return nil, diagnostic.Context("@for-each", err)
+			}
+		}
+		entries, err := value.entries()
+		if err != nil {
+			return nil, diagnostic.Context("@for-each", err)
+		}
+		out := make(map[string]evaluatedEntry, len(entries))
+		for _, entry := range entries {
+			key, _ := entry.key.scalar.(string)
+			out[key] = entry
+		}
+		return out, nil
+	case valueList:
 		return nil, fmt.Errorf("@for-each: lists are not a valid iterable; use a map")
 	}
-	return nil, fmt.Errorf("@for-each: expected a map, got %s", lang.TypeMessage(v))
+	return nil, fmt.Errorf("@for-each: expected a map, got %s", evaluatedTypeMessage(value))
 }
 
 // childScopeWithEach returns a per-instance evaluation scope whose
 // `@each.key` and `@each.value` bindings are set to the iteration's
-// pair. The parent's Inputs, Resources, Data, Actions, and Libraries are
+// entry. The parent's Inputs, Resources, Data, Actions, and Libraries are
 // shared by reference.
-func childScopeWithEach(parent *EvalContext, key string, value any) *EvalContext {
+func childScopeWithEach(parent *EvalContext, entry evaluatedEntry) *EvalContext {
 	child := *parent
-	each := make(map[string]lang.EachValue, len(parent.Each)+1)
-	maps.Copy(each, parent.Each)
-	each["@each"] = lang.EachValue{Key: key, Value: value}
-	child.Each = each
+	each := make(map[string]evaluatedEntry, len(parent.eachValues)+1)
+	maps.Copy(each, parent.eachValues)
+	each["@each"] = entry
+	child.eachValues = each
 	return &child
 }
 

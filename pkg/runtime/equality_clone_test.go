@@ -11,8 +11,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/cloudboss/unobin/pkg/lang"
 )
 
 func TestMixedNumberComparison(t *testing.T) {
@@ -54,13 +52,21 @@ func TestCloneValueEqualityAndChildScopeMergeEach(t *testing.T) {
 		map[string]any{"data": "YWJj"},
 	))
 
+	outerKey, err := newEvaluatedValue("ok")
+	require.NoError(t, err)
+	outerVal, err := newEvaluatedValue("ov")
+	require.NoError(t, err)
+	innerKey, err := newEvaluatedValue("k")
+	require.NoError(t, err)
+	innerVal, err := newEvaluatedValue("v")
+	require.NoError(t, err)
 	parent := &EvalContext{
-		Each: map[string]lang.EachValue{"@outer": {Key: "ok", Value: "ov"}},
+		eachValues: map[string]evaluatedEntry{"@outer": {key: outerKey, value: outerVal}},
 	}
-	child := childScopeWithEach(parent, "k", "v")
-	assert.Contains(t, child.Each, "@outer")
-	assert.Contains(t, child.Each, "@each")
-	assert.NotContains(t, parent.Each, "@each")
+	child := childScopeWithEach(parent, evaluatedEntry{key: innerKey, value: innerVal})
+	assert.Contains(t, child.eachValues, "@outer")
+	assert.Contains(t, child.eachValues, "@each")
+	assert.NotContains(t, parent.eachValues, "@each")
 }
 
 type timeFieldStruct struct {

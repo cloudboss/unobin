@@ -138,6 +138,11 @@ func possibleExpressionOrigins(
 		if !ok {
 			if path.Root.Name == "input" {
 				value = scope.inputValue
+			} else if entry, hasEach := scope.eachValues[path.Root.Name]; hasEach {
+				value = objectEvaluatedValue(map[string]*evaluatedValue{
+					"key":   entry.key,
+					"value": entry.value,
+				})
 			} else if ev, hasEach := scope.Each[path.Root.Name]; hasEach {
 				eachMap := map[string]any{"key": ev.Key, "value": ev.Value}
 				value, _ = newEvaluatedValue(eachMap)

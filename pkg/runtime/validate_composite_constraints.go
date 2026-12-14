@@ -35,7 +35,7 @@ func (e *Executor) compositeValidationState() (*runState, error) {
 	return &runState{
 		eval:             scope,
 		composites:       map[string]*EvalContext{},
-		forEachInstances: map[string]map[string]any{},
+		forEachInstances: map[string]map[string]evaluatedEntry{},
 	}, nil
 }
 

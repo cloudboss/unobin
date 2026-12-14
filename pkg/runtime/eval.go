@@ -26,6 +26,7 @@ type EvalContext struct {
 	inputValue           *evaluatedValue
 	callerInputValue     *evaluatedValue
 	boundValues          map[string]*evaluatedValue
+	eachValues           map[string]evaluatedEntry
 	valueRoots           map[string]*evaluatedValue
 	repeated             map[string]bool
 	scopeAddress         string

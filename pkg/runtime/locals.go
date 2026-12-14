@@ -99,6 +99,7 @@ func (ls *localScope) forceValue(name string, ctx *EvalContext) (*evaluatedValue
 	}
 	child := *ctx
 	child.boundValues = nil
+	child.eachValues = nil
 	child.Bindings = nil
 	child.Each = nil
 	child.localStack = maps.Clone(ctx.localStack)
