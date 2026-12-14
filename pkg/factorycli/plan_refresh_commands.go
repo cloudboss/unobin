@@ -25,6 +25,7 @@ func newPlanCmd(info Info) *cobra.Command {
 		parallelism          int
 		destroy              bool
 		ascii                bool
+		full                 bool
 	)
 	cmd := &cobra.Command{
 		Use:   "plan",
@@ -46,8 +47,9 @@ func newPlanCmd(info Info) *cobra.Command {
 			if err := verifyFactoryEnvelope(info, config, configPath, allowVersionMismatch); err != nil {
 				return commandResultFailure(cmd, format, collector.Diagnostics(), err)
 			}
-			return doPlanWithFormat(
-				cmd, info, config, configPath, outPath, parallelism, destroy, ascii,
+			return doPlanWithOptions(
+				cmd, info, config, configPath, outPath, parallelism, destroy,
+				planRenderOptions{ascii: ascii, full: full},
 				format, collector.Diagnostics(),
 			)
 		},
@@ -66,6 +68,8 @@ func newPlanCmd(info Info) *cobra.Command {
 		"Plan to destroy every resource in state instead of converging on the source.")
 	cmd.Flags().BoolVar(&ascii, "ascii", false,
 		"Render the plan with plain ASCII symbols instead of the default arrows.")
+	cmd.Flags().BoolVar(&full, "full", false,
+		"Print complete plan values without truncating long fields.")
 	return cmd
 }
 
@@ -82,6 +86,19 @@ func doPlan(
 func doPlanWithFormat(
 	cmd *cobra.Command, info Info, config *parsedStack,
 	configPath, outPath string, parallelismOverride int, destroy, ascii bool,
+	format cmdout.Format, diagnostics []diagnostic.Diagnostic,
+) error {
+	return doPlanWithOptions(
+		cmd, info, config, configPath, outPath, parallelismOverride, destroy,
+		planRenderOptions{ascii: ascii},
+		format, diagnostics,
+	)
+}
+
+func doPlanWithOptions(
+	cmd *cobra.Command, info Info, config *parsedStack,
+	configPath, outPath string, parallelismOverride int, destroy bool,
+	renderOpts planRenderOptions,
 	format cmdout.Format, diagnostics []diagnostic.Diagnostic,
 ) error {
 	fail := func(err error) error {
@@ -145,7 +162,7 @@ func doPlanWithFormat(
 	}
 	plan.Backend = toRuntimeStateRef(stateRT.config.Backend)
 	if format == cmdout.FormatText {
-		printPlan(cmd.OutOrStdout(), plan, ascii)
+		printPlanWithOptions(cmd.OutOrStdout(), plan, renderOpts)
 		_, _, err := writePlanArtifact(ctx, outPath, plan, enc)
 		return err
 	}

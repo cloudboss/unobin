@@ -15,6 +15,30 @@ import (
 )
 
 func printPlan(out io.Writer, plan *runtime.Plan, ascii bool) {
+	printPlanWithOptions(out, plan, planRenderOptions{ascii: ascii})
+}
+
+type planPrinter struct {
+	out         io.Writer
+	ascii       bool
+	maxValueLen int
+	truncated   bool
+}
+
+func (p *planPrinter) formatValue(v any) (string, bool) {
+	s, truncated := formatPlanValue(v, p.maxValueLen)
+	if truncated {
+		p.truncated = true
+	}
+	return s, truncated
+}
+
+func printPlanWithOptions(out io.Writer, plan *runtime.Plan, opts planRenderOptions) {
+	p := &planPrinter{
+		out:         out,
+		ascii:       opts.ascii,
+		maxValueLen: opts.effectiveMaxValueLen(),
+	}
 	printedStateMoves := printStateMoves(out, plan.StateMoves)
 
 	var drift []*runtime.PlanStep
@@ -29,7 +53,7 @@ func printPlan(out io.Writer, plan *runtime.Plan, ascii bool) {
 	if len(drift) > 0 {
 		fmt.Fprintf(out, "Drift detected (%d):\n", len(drift))
 		for _, s := range drift {
-			printDriftStep(out, s)
+			p.printDriftStep(s)
 		}
 		fmt.Fprintln(out)
 	}
@@ -41,10 +65,11 @@ func printPlan(out io.Writer, plan *runtime.Plan, ascii bool) {
 			fmt.Fprintln(out, "No changes.")
 		}
 		printDeferredReads(out, plan.Steps)
+		p.printTruncationHint()
 		return
 	}
 
-	renderPlanTree(out, tree, "", 0, ascii)
+	p.renderPlanTree(tree, "", 0)
 	printDeferredReads(out, plan.Steps)
 
 	var leaves []*runtime.PlanStep
@@ -58,6 +83,15 @@ func printPlan(out io.Writer, plan *runtime.Plan, ascii bool) {
 		fmt.Fprintf(out, ", %d conditional", c.conditional)
 	}
 	fmt.Fprintln(out, ".")
+	p.printTruncationHint()
+}
+
+func (p *planPrinter) printTruncationHint() {
+	if !p.truncated {
+		return
+	}
+	fmt.Fprintln(p.out)
+	fmt.Fprintln(p.out, "Some values were truncated. Pass --full to show complete values.")
 }
 
 func printStateMoves(out io.Writer, moves []runtime.PlannedEntryMove) bool {
@@ -132,7 +166,7 @@ func buildPlanTree(steps []*runtime.PlanStep) *planTree {
 	return t
 }
 
-func renderPlanTree(out io.Writer, t *planTree, parent string, depth int, ascii bool) {
+func (p *planPrinter) renderPlanTree(t *planTree, parent string, depth int) {
 	children := append([]*runtime.PlanStep{}, t.children[parent]...)
 	slices.SortFunc(children, func(a, b *runtime.PlanStep) int {
 		return cmp.Compare(a.Address, b.Address)
@@ -148,17 +182,17 @@ func renderPlanTree(out io.Writer, t *planTree, parent string, depth int, ascii 
 				i++
 				continue
 			}
-			sym := decisionSymbol(boundaryDecisionRecursive(t, child.Address), ascii)
-			fmt.Fprintf(out, "%s%s %s  (composite)\n",
+			sym := decisionSymbol(boundaryDecisionRecursive(t, child.Address), p.ascii)
+			fmt.Fprintf(p.out, "%s%s %s  (composite)\n",
 				symPad, sym, relTo(child.Address, parent))
-			renderStepInputs(out, fieldPad, child)
-			renderPlanTree(out, t, child.Address, depth+1, ascii)
+			p.renderStepInputs(fieldPad, child)
+			p.renderPlanTree(t, child.Address, depth+1)
 			i++
 			continue
 		}
 		tmpl, key := runtime.SplitInstanceAddress(child.Address)
 		if key != "" {
-			n := renderForEachGroup(out, t, parent, children, i, tmpl, depth, ascii)
+			n := p.renderForEachGroup(t, parent, children, i, tmpl, depth)
 			i += n
 			continue
 		}
@@ -166,10 +200,10 @@ func renderPlanTree(out io.Writer, t *planTree, parent string, depth int, ascii 
 			i++
 			continue
 		}
-		fmt.Fprintf(out, "%s%s %s%s\n",
-			symPad, stepDecisionSymbol(child, ascii), relTo(child.Address, parent),
+		fmt.Fprintf(p.out, "%s%s %s%s\n",
+			symPad, stepDecisionSymbol(child, p.ascii), relTo(child.Address, parent),
 			destroyNote(child)+conditionalNote(child))
-		renderStepInputs(out, fieldPad, child)
+		p.renderStepInputs(fieldPad, child)
 		i++
 	}
 }
@@ -178,10 +212,10 @@ func renderPlanTree(out io.Writer, t *planTree, parent string, depth int, ascii 
 // changed from the prior apply reads as `old -> new`; one still waiting on an
 // upstream shows the source addresses in angle brackets; a field that forces a
 // replacement is tagged so the reason for the replace is visible.
-func renderStepInputs(out io.Writer, pad string, step *runtime.PlanStep) {
+func (p *planPrinter) renderStepInputs(pad string, step *runtime.PlanStep) {
 	for _, key := range stepInputKeys(step) {
-		fmt.Fprintf(out, "%s%s: %s%s\n",
-			pad, key, renderInputValue(step, key), replaceNote(step, key))
+		fmt.Fprintf(p.out, "%s%s: %s%s\n",
+			pad, key, p.renderInputValue(step, key), replaceNote(step, key))
 	}
 }
 
@@ -215,9 +249,9 @@ func stepInputKeys(step *runtime.PlanStep) []string {
 // prior inputs and this field changed or was removed, it reads as
 // `old -> new`; an unchanged field, or a create with no prior, shows
 // the new value alone.
-func renderInputValue(step *runtime.PlanStep, field string) string {
+func (p *planPrinter) renderInputValue(step *runtime.PlanStep, field string) string {
 	sensitive := wasSensitive(field, step.PriorSensitiveInputs, step.SensitiveInputs)
-	newVal := newInputValue(step, field)
+	newVal, newTrunc := p.newInputValue(step, field)
 	prior, ok := step.PriorInputs[field]
 	cur, hasCur := step.Inputs[field]
 	if !ok {
@@ -230,26 +264,31 @@ func renderInputValue(step *runtime.PlanStep, field string) string {
 		return newVal
 	}
 	priorVal := sensitivePlaceholder
+	var priorTrunc bool
 	if !sensitive {
-		priorVal = formatValue(prior)
+		priorVal, priorTrunc = p.formatValue(prior)
 	}
-	return priorVal + " -> " + newVal
+	out := priorVal + " -> " + newVal
+	if !sensitive && priorTrunc && newTrunc && priorVal == newVal {
+		out += "  (difference beyond cutoff)"
+	}
+	return out
 }
 
 // newInputValue renders the field's new value: a masked placeholder for a
 // sensitive field, the upstream sources for one still waiting on an upstream,
 // otherwise the formatted value.
-func newInputValue(step *runtime.PlanStep, field string) string {
+func (p *planPrinter) newInputValue(step *runtime.PlanStep, field string) (string, bool) {
 	if slices.Contains(step.SensitiveInputs, field) {
-		return sensitivePlaceholder
+		return sensitivePlaceholder, false
 	}
 	v := step.Inputs[field]
 	if v == nil {
 		if refs := step.UnresolvedInputs[field]; len(refs) > 0 {
-			return formatPending(runtime.PendingValue{Refs: refs})
+			return formatPending(runtime.PendingValue{Refs: refs}), false
 		}
 	}
-	return formatValue(v)
+	return p.formatValue(v)
 }
 
 // replaceNote tags a field the plan flagged as forcing a replacement.
@@ -295,15 +334,13 @@ func conditionalNote(step *runtime.PlanStep) string {
 // indented one level deeper. start is the first index in children
 // belonging to the group; the returned count is how many entries
 // were consumed.
-func renderForEachGroup(
-	out io.Writer,
+func (p *planPrinter) renderForEachGroup(
 	t *planTree,
 	parent string,
 	children []*runtime.PlanStep,
 	start int,
 	tmpl string,
 	depth int,
-	ascii bool,
 ) int {
 	end := start
 	for end < len(children) {
@@ -326,18 +363,19 @@ func renderForEachGroup(
 	symPad := strings.Repeat("  ", depth+1)
 	instSymPad := strings.Repeat("  ", depth+2)
 	instFieldPad := strings.Repeat("  ", depth+4)
-	header := decisionSymbol(strongestDecision(changing), ascii)
+	header := decisionSymbol(strongestDecision(changing), p.ascii)
 	instanceLabel := "instance"
 	if len(group) != 1 {
 		instanceLabel += "s"
 	}
-	fmt.Fprintf(out, "%s%s %s  (for-each, %d %s)\n",
+	fmt.Fprintf(p.out, "%s%s %s  (for-each, %d %s)\n",
 		symPad, header, relTo(tmpl, parent), len(group), instanceLabel)
 	for _, inst := range changing {
 		_, k := runtime.SplitInstanceAddress(inst.Address)
-		fmt.Fprintf(out, "%s%s ['%s']%s\n",
-			instSymPad, stepDecisionSymbol(inst, ascii), k, destroyNote(inst)+conditionalNote(inst))
-		renderStepInputs(out, instFieldPad, inst)
+		fmt.Fprintf(p.out, "%s%s ['%s']%s\n",
+			instSymPad, stepDecisionSymbol(inst, p.ascii), k,
+			destroyNote(inst)+conditionalNote(inst))
+		p.renderStepInputs(instFieldPad, inst)
 	}
 	return end - start
 }
@@ -448,22 +486,27 @@ func isChange(d runtime.Decision) bool {
 	return true
 }
 
-func printDriftStep(out io.Writer, s *runtime.PlanStep) {
+func (p *planPrinter) printDriftStep(s *runtime.PlanStep) {
 	if s.Gone() {
-		fmt.Fprintf(out, "  ! %s  (no longer present)\n", s.Address)
+		fmt.Fprintf(p.out, "  ! %s  (no longer present)\n", s.Address)
 		return
 	}
-	fmt.Fprintf(out, "  ~ %s\n", s.Address)
+	fmt.Fprintf(p.out, "  ~ %s\n", s.Address)
 	for _, key := range driftedFields(s) {
 		prior := sensitivePlaceholder
 		observed := sensitivePlaceholder
+		var priorTrunc, obsTrunc bool
 		if !wasSensitive(key, s.PriorSensitiveOutputs, s.SensitiveOutputs) {
-			prior = formatValue(s.PriorOutputs[key])
+			prior, priorTrunc = p.formatValue(s.PriorOutputs[key])
 		}
 		if !slices.Contains(s.SensitiveOutputs, key) {
-			observed = formatValue(s.ObservedOutputs[key])
+			observed, obsTrunc = p.formatValue(s.ObservedOutputs[key])
 		}
-		fmt.Fprintf(out, "      %s: %s -> %s\n", key, prior, observed)
+		note := ""
+		if priorTrunc && obsTrunc && prior == observed {
+			note = "  (difference beyond cutoff)"
+		}
+		fmt.Fprintf(p.out, "      %s: %s -> %s%s\n", key, prior, observed, note)
 	}
 }
 
