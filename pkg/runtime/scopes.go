@@ -83,8 +83,7 @@ func (e *Executor) newValueScope(
 			scope.repeated = make(map[string]bool, len(nodes))
 			for _, node := range nodes {
 				scope.repeated[node.Address] = true
-				target := scopeMapForCategory(scope, node.Category())
-				seedAddress(target, node.Address, map[string]any{})
+				seedEmptyRepeatedNode(scope, node, isNonpersistentDataNode(e.DAG, node))
 			}
 		}
 	}

@@ -124,7 +124,18 @@ func (e *Executor) seedStepAttrs(rs *runState, step *PlanStep) error {
 		if unsaved, ok := rs.unsavedDataValues[step.Address]; ok {
 			return seedScopeValue(scope, step.Kind, tmpl, instKey, unsaved)
 		}
-		return nil
+		node := e.DAG.Nodes[declarationAddress(step.Address)]
+		origin := lookupOrigin{address: step.Address, binding: bindingLabel(node)}
+		prereq := valuePrerequisite{
+			address:    step.Address,
+			view:       scope.view,
+			generation: scope.generation,
+		}
+		pending := pendingEvaluatedValue(
+			[]valuePrerequisite{prereq}, []lookupOrigin{origin}, lifetimeTemporary,
+		)
+		pending.pendingPath = true
+		return seedScopeValue(scope, step.Kind, tmpl, instKey, pending)
 	}
 	outputs := step.PriorOutputs
 	if step.ObservedOutputs != nil {

@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 
 	"github.com/cloudboss/unobin/pkg/diagnostic"
@@ -141,6 +142,27 @@ func (v *evaluatedValue) scopeSnapshot() *evaluatedValue {
 	return &result
 }
 
+func seedEmptyRepeatedNode(scope *EvalContext, node *Node, nonpersistent bool) {
+	target := scopeMapForCategory(scope, node.Category())
+	seedAddress(target, node.Address, map[string]any{})
+	path, ok := addressValuePath(node.Address)
+	if !ok {
+		return
+	}
+	empty := objectEvaluatedValue(nil)
+	if nonpersistent {
+		empty = empty.withOrigins(lookupOrigin{
+			address: node.Address,
+			binding: bindingLabel(node),
+		})
+	}
+	cat := string(node.Category())
+	if scope.valueRoots == nil {
+		scope.valueRoots = map[string]*evaluatedValue{}
+	}
+	scope.valueRoots[cat] = setValuePath(scope.valueRoots[cat], path, empty)
+}
+
 func setValuePath(root *evaluatedValue, path []string, value *evaluatedValue) *evaluatedValue {
 	if len(path) == 0 {
 		return value
@@ -148,7 +170,9 @@ func setValuePath(root *evaluatedValue, path []string, value *evaluatedValue) *e
 	if root == nil || root.kind != valueObject {
 		root = objectEvaluatedValue(nil)
 	} else if !root.scopeOwned {
-		root = objectEvaluatedValue(root.members)
+		copied := *root
+		copied.members = maps.Clone(root.members)
+		root = &copied
 	}
 	root.scopeOwned = true
 	if root.members == nil {

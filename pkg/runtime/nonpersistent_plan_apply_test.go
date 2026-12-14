@@ -786,3 +786,130 @@ func TestSyntaxPersistMetaKeyControlsNonpersistence(t *testing.T) {
 	require.NoError(t, err)
 	require.NotContains(t, string(snapBytes), "secret-")
 }
+
+func TestRepeatedNonpersistentDataSourceEmptyAndDeferred(t *testing.T) {
+	newLibs := func() map[string]*Library {
+		libs := pendingForEachLibraries()
+		libs["auth"] = &Library{
+			Name: "auth",
+			DataSources: map[string]DataSourceRegistration{
+				"lookup": MakeDataSource[pendingSecretLookupIn, *pendingSecretLookupOut, any](),
+			},
+		}
+		return libs
+	}
+	info := state.FactoryInfo{Name: "np-repeated", Version: "v0", ContentRevision: "c0"}
+
+	rejected := []struct {
+		name string
+		src  string
+	}{
+		{
+			name: "empty repeated nonpersistent data source in for-each",
+			src: `
+data-sources: {
+  session: auth.lookup {
+    @persist:  false
+    @for-each: {}
+    key:       @each.key
+  }
+}
+resources: {
+  lg: core.log-group {
+    @for-each: data-source.session
+    name:      @each.key
+  }
+}
+`,
+		},
+		{
+			name: "empty repeated nonpersistent data source in root output",
+			src: `
+data-sources: {
+  session: auth.lookup {
+    @persist:  false
+    @for-each: {}
+    key:       @each.key
+  }
+}
+outputs: {
+  leaked: { value: data-source.session }
+}
+`,
+		},
+		{
+			name: "deferred repeated nonpersistent data source in resource input",
+			src: `
+resources: {
+  cluster: core.cluster { base: 'prod' }
+  lg: core.log-group {
+    name: data-source.session['a'].secret
+  }
+}
+data-sources: {
+  session: auth.lookup {
+    @persist:  false
+    @for-each: { a: resource.cluster.id }
+    key:       @each.value
+  }
+}
+`,
+		},
+		{
+			name: "deferred repeated nonpersistent data source in for-each",
+			src: `
+resources: {
+  cluster: core.cluster { base: 'prod' }
+  lg: core.log-group {
+    @for-each: data-source.session
+    name:      @each.key
+  }
+}
+data-sources: {
+  session: auth.lookup {
+    @persist:  false
+    @for-each: { a: resource.cluster.id }
+    key:       @each.value
+  }
+}
+`,
+		},
+	}
+
+	for _, tc := range rejected {
+		t.Run(tc.name, func(t *testing.T) {
+			exec := planTestExecutor(t, tc.src, newLibs(), newStateStore(t), info)
+			_, err := exec.Plan(t.Context())
+			require.Error(t, err)
+			require.ErrorContains(t, err, "nonpersistent data source values cannot be used here")
+		})
+	}
+
+	t.Run("deferred repeated source flows to nonpersistent consumer", func(t *testing.T) {
+		src := `
+resources: {
+  cluster: core.cluster { base: 'prod' }
+}
+data-sources: {
+  session: auth.lookup {
+    @persist:  false
+    @for-each: { a: resource.cluster.id }
+    key:       @each.value
+  }
+  downstream: auth.lookup {
+    @persist: false
+    key:      data-source.session['a'].secret
+  }
+}
+`
+		exec := planTestExecutor(t, src, newLibs(), newStateStore(t), info)
+		plan, err := exec.Plan(t.Context())
+		require.NoError(t, err)
+		step := findStep(t, plan, "data-source.downstream")
+		require.NotNil(t, step)
+		require.Equal(t, []string{"data-source.session['a'].secret"}, step.UnresolvedInputs["key"])
+
+		_, err = planAndApplyExisting(exec, plan)
+		require.NoError(t, err)
+	})
+}
