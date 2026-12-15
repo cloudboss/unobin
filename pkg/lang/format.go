@@ -286,7 +286,7 @@ func (w *formatter) findAlignmentGroup(fields []*Field, start int, indent string
 
 func (w *formatter) alignmentValueWidth(e Expr) (width int, alwaysFits, neverFits bool) {
 	switch x := e.(type) {
-	case *ObjectLit, *ArrayLit, *Call, *Infix, *Conditional, *Comprehension:
+	case *ObjectLit, *ArrayLit, *Call, *Infix, *Prefix, *DotPath, *Conditional, *Comprehension:
 		width = w.singleLineWidth(e)
 		if width < 0 {
 			return 0, false, true
@@ -381,25 +381,7 @@ func (w *formatter) isSingleLineField(field *Field) bool {
 	if field.Decl != nil {
 		return false
 	}
-	switch x := field.Value.(type) {
-	case *ObjectLit:
-		return w.singleLineWidth(x) >= 0
-	case *ArrayLit:
-		return w.singleLineWidth(x) >= 0
-	case *StringLit:
-		return !isMultilineStringLit(x)
-	case *InterpolatedString:
-		return w.singleLineWidth(x) >= 0
-	case *Call:
-		return w.singleLineWidth(x) >= 0
-	case *Conditional:
-		return w.singleLineWidth(x) >= 0
-	case *Comprehension:
-		return w.singleLineWidth(x) >= 0
-	case *TypeObject:
-		return len(x.Fields) == 0
-	}
-	return true
+	return w.singleLineWidth(field.Value) >= 0
 }
 
 func keyWidth(k FieldKey) int {

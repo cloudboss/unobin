@@ -269,3 +269,59 @@ func TestFormatRightAssociatedLogicalWrapIsIdempotent(t *testing.T) {
 
 	assert.Equal(t, string(out1), string(out2))
 }
+
+func TestFormatPrefixAndDotPathAlignmentIsIdempotent(t *testing.T) {
+	tests := []struct {
+		name string
+		opts FormatOptions
+		src  string
+		want string
+	}{
+		{
+			name: "multiline prefix array breaks alignment group",
+			src:  "A0:A(#20\n9\n)XY87:![0000000\n#\n]A0:0",
+			want: "A0: A(\n" +
+				"  #20\n" +
+				"  9,\n" +
+				")\n" +
+				"XY87: ![\n" +
+				"  0000000,\n" +
+				"  #\n" +
+				"]\n" +
+				"A0: 0\n",
+		},
+		{
+			name: "prefix object near max column breaks alignment group",
+			opts: FormatOptions{MaxColumn: 40},
+			src:  "very-long-key: 1\na: !{ x: '1234567890123456' }\n",
+			want: "very-long-key: 1\na: !{ x: '1234567890123456' }\n",
+		},
+		{
+			name: "multiline dot-path index breaks alignment group",
+			src: "long-key: x[{\n" +
+				"  k: 1\n" +
+				"}]\n" +
+				"a: 2\n",
+			want: "long-key: x[{\n" +
+				"  k: 1\n" +
+				"}]\n" +
+				"a: 2\n",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f1, err := ParseSource("t.ub", []byte(tt.src))
+			require.NoError(t, err)
+			out1, err := FormatWith(f1, tt.opts)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, string(out1))
+
+			f2, err := ParseSource("t.ub", out1)
+			require.NoError(t, err)
+			out2, err := FormatWith(f2, tt.opts)
+			require.NoError(t, err)
+			assert.Equal(t, string(out1), string(out2))
+		})
+	}
+}

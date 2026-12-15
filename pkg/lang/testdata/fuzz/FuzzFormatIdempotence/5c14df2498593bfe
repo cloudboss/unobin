@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("A0:A(#20\n9\n)XY87:![0000000\n#\n]A0:0")
