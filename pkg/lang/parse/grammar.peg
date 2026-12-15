@@ -1349,7 +1349,7 @@ VerbBody <- "%" ( !"}}" !"\n" !"\r" !"'" . )* {
 	return strings.TrimRight(string(c.text), " \t"), nil
 }
 
-InterpolatedSingleLiteral <- ( "\\" . / !"{{" !"'" !"\n" !"\r" . )+ {
+InterpolatedSingleLiteral <- ( "\\{{" / "\\" . / !"{{" !"'" !"\n" !"\r" . )+ {
 	lit, err := unquoteInterpolated(string(c.text))
 	if err != nil {
 		return InterpolatedPart{}, err

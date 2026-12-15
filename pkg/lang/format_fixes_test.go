@@ -208,6 +208,38 @@ func TestFormatInterpolatedMultilineFallbackPreservesValue(t *testing.T) {
 			name: "nul byte in multiline interpolated string",
 			src:  "A: $'''|\n  \x000:\x00 {{ x }}\n  '''\n",
 		},
+		{
+			name: "three open braces in single-quoted interpolated string",
+			src:  "A: $'{\\{{'\n",
+		},
+		{
+			name: "escaped double brace before open brace",
+			src:  "A: $'\\{{{'\n",
+		},
+		{
+			name: "escaped double brace before slot",
+			src:  "A: $'\\{{{{ x }}'\n",
+		},
+		{
+			name: "three open braces before slot",
+			src:  "A: $'{\\{{{{ x }}'\n",
+		},
+		{
+			name: "three open braces before slot in triple-quoted interpolated string",
+			src:  "A: $'''{\\{{{{ x }}'''\n",
+		},
+		{
+			name: "joined interpolated string with brace line before slot",
+			src:  "A: $'''\\-\n  {\n  {{ x }}\n  '''\n",
+		},
+		{
+			name: "joined interpolated string with backslash line before slot",
+			src:  "A: $'''\\-\n  \\\n  {{ x }}\n  '''\n",
+		},
+		{
+			name: "long single-quoted interpolated string with backslash before slot",
+			src:  "A: $'a bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\\\\{{ x }}'\n",
+		},
 	}
 
 	for _, tt := range tests {

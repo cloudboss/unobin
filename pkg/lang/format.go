@@ -892,6 +892,10 @@ func (w *formatter) canWrapInterpolated(s *InterpolatedString) bool {
 		if i == len(s.Parts)-1 && strings.HasSuffix(part.Lit, " ") {
 			return false
 		}
+		if i+1 < len(s.Parts) && s.Parts[i+1].Expr != nil &&
+			(strings.HasSuffix(part.Lit, `\`) || strings.HasSuffix(part.Lit, "{")) {
+			return false
+		}
 	}
 	return true
 }
@@ -997,6 +1001,22 @@ func isAllByte(s string, want byte) bool {
 	return true
 }
 
+// writeEscapedOpenBraces escapes a run of consecutive `{` characters
+// so no bare `{{` opens a slot and no run of two or more braces leaves a
+// trailing unescaped `{` before a following `{{` slot.
+func writeEscapedOpenBraces(b *strings.Builder, count int) {
+	if count == 1 {
+		b.WriteByte('{')
+		return
+	}
+	if count%2 == 1 {
+		b.WriteByte('{')
+	}
+	for range count / 2 {
+		b.WriteString(`\{{`)
+	}
+}
+
 // escapeTripleInterpolatedLiteral renders a literal run for a triple-
 // quoted interpolated string: the body is raw, so only a `{{` is escaped
 // (to `\{{`) so it does not reopen a slot when re-parsed.
@@ -1005,13 +1025,18 @@ func escapeTripleInterpolatedLiteral(s string) string {
 		return s
 	}
 	var b strings.Builder
-	for i := 0; i < len(s); i++ {
-		if s[i] == '{' && i+1 < len(s) && s[i+1] == '{' {
-			b.WriteString(`\{{`)
-			i++
+	for i := 0; i < len(s); {
+		if s[i] == '{' {
+			j := i
+			for j < len(s) && s[j] == '{' {
+				j++
+			}
+			writeEscapedOpenBraces(&b, j-i)
+			i = j
 			continue
 		}
 		b.WriteByte(s[i])
+		i++
 	}
 	return b.String()
 }
@@ -1022,7 +1047,7 @@ func escapeTripleInterpolatedLiteral(s string) string {
 // it does not reopen a slot when re-parsed. A single `{` stays literal.
 func escapeInterpolatedLiteral(s string) string {
 	var b strings.Builder
-	for i := 0; i < len(s); i++ {
+	for i := 0; i < len(s); {
 		switch c := s[i]; c {
 		case '\\':
 			b.WriteString(`\\`)
@@ -1037,15 +1062,17 @@ func escapeInterpolatedLiteral(s string) string {
 		case 0:
 			b.WriteString(`\0`)
 		case '{':
-			if i+1 < len(s) && s[i+1] == '{' {
-				b.WriteString(`\{{`)
-				i++
-				continue
+			j := i
+			for j < len(s) && s[j] == '{' {
+				j++
 			}
-			b.WriteByte('{')
+			writeEscapedOpenBraces(&b, j-i)
+			i = j
+			continue
 		default:
 			b.WriteByte(c)
 		}
+		i++
 	}
 	return b.String()
 }
@@ -1425,16 +1452,11 @@ func (w *formatter) writeJoinedTriple(value, indent string, clip bool) error {
 	w.buf.WriteByte('\n')
 	width := max(w.maxColumn-len(inner), 1)
 	for _, line := range smartColumnBreak(body, width) {
-		if isTripleCloseLine(line) {
-			split := strings.Index(line, "'''") + 2
+		for _, part := range splitJoinedTripleLine(line) {
 			w.buf.WriteString(inner)
-			w.buf.WriteString(line[:split])
+			w.buf.WriteString(part)
 			w.buf.WriteByte('\n')
-			line = line[split:]
 		}
-		w.buf.WriteString(inner)
-		w.buf.WriteString(line)
-		w.buf.WriteByte('\n')
 	}
 	w.buf.WriteString(inner)
 	w.buf.WriteString("'''")
@@ -1528,6 +1550,48 @@ func nextFoldBreak(s string, start int) int {
 		if isFoldBreakAt(s, k) {
 			return k
 		}
+	}
+	return -1
+}
+
+// splitJoinedTripleLine breaks a joined-mode line when a raw triple-quote
+// closer would start the line or when a trailing `\` or `{` sits right
+// before an interpolation sentinel, which would otherwise merge with `{{`
+// on re-parse.
+func splitJoinedTripleLine(line string) []string {
+	var out []string
+	for len(line) > 0 {
+		if isTripleCloseLine(line) {
+			split := strings.Index(line, "'''") + 2
+			out = append(out, line[:split])
+			line = line[split:]
+			continue
+		}
+		split := joinedSentinelSplit(line)
+		if split <= 0 {
+			out = append(out, line)
+			break
+		}
+		out = append(out, line[:split])
+		line = line[split:]
+	}
+	return out
+}
+
+func joinedSentinelSplit(line string) int {
+	for i := 0; i < len(line); {
+		if line[i] != 0 {
+			i++
+			continue
+		}
+		end := strings.IndexByte(line[i+1:], 0)
+		if end < 0 {
+			return -1
+		}
+		if i > 0 && (line[i-1] == '\\' || line[i-1] == '{') {
+			return i
+		}
+		i = i + 1 + end + 1
 	}
 	return -1
 }
