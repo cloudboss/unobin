@@ -99,3 +99,137 @@ func TestWordWrapAtHandlesMultibyteUTF8AndLeadingSpace(t *testing.T) {
 func TestRenderStringEscapesNUL(t *testing.T) {
 	assert.Equal(t, `'a\0b'`, renderString("a\x00b"))
 }
+
+func TestFormatTripleQuotedWrapPreservesValueAndIdempotence(t *testing.T) {
+	opts := FormatOptions{MaxColumn: 40, WrapStrings: true}
+	tests := []struct {
+		name string
+		src  string
+	}{
+		{
+			name: "joined string with internal space",
+			src: "A: '''\\\n" +
+				"  00000000000000000000000000000000 00000000000000000000000000000000\n" +
+				"  '''\n",
+		},
+		{
+			name: "joined string with internal tabs and spaces",
+			src: "A: '''\\-\n" +
+				"  00000000000000000000000000000000\t  00000000000000000000000000000000\n" +
+				"  '''\n",
+		},
+		{
+			name: "joined string decoding to triple quotes",
+			src: "A: '''\\\n" +
+				"  ''\n" +
+				"  '\n" +
+				"  '''\n",
+		},
+		{
+			name: "joined string with triple quotes at break boundary",
+			src: "A: '''\\-\n" +
+				"  00000000000000000000000000000000000 ''' 000000000000000000000000000000\n" +
+				"  '''\n",
+		},
+		{
+			name: "folded string with consecutive spaces",
+			src: "A: '''>-\n" +
+				"  aaaaaaaaaaaaaaaaaaaa  bbbbbbbbbbbbbbbbbbbb\n" +
+				"  '''\n",
+		},
+		{
+			name: "folded string with tab adjacent to space",
+			src: "A: '''>-\n" +
+				"  aaaaaaaaaaaaaaaaaaaa\t bbbbbbbbbbbbbbbbbbbb\n" +
+				"  '''\n",
+		},
+		{
+			name: "folded string with more-indented line",
+			src: "A: '''>-\n" +
+				"   aaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbb\n" +
+				"  '''\n",
+		},
+		{
+			name: "folded string with triple quote token after space",
+			src: "A: '''>-\n" +
+				"  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ''' bbbbbbbbbbbbbbbbbbbb\n" +
+				"  '''\n",
+		},
+		{
+			name: "literal string with carriage return before trailing space",
+			src:  "A: '''|\n\r \n'''\n",
+		},
+		{
+			name: "joined string with carriage return before trailing space",
+			src:  "A: '''\\-\n  foo\r \n  '''\n",
+		},
+		{
+			name: "folded string with carriage return before trailing space",
+			src:  "A: '''>-\n  foo\r \n  '''\n",
+		},
+		{
+			name: "aligned fields with carriage return triple string",
+			src:  "A0: 'x'\nA: '''|\n\r \n'''\n",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f1, err := ParseSource("t.ub", []byte(tt.src))
+			require.NoError(t, err)
+			lastIdx := len(f1.Body.Fields) - 1
+			wantVal := f1.Body.Fields[lastIdx].Value.(*StringLit).Value
+
+			out1, err := FormatWith(f1, opts)
+			require.NoError(t, err)
+
+			f2, err := ParseSource("t.ub", out1)
+			require.NoError(t, err, "formatted output failed to parse:\n%s", out1)
+			gotVal := f2.Body.Fields[lastIdx].Value.(*StringLit).Value
+			assert.Equal(t, wantVal, gotVal, "decoded value changed:\n%s", out1)
+
+			out2, err := FormatWith(f2, opts)
+			require.NoError(t, err)
+			assert.Equal(t, string(out1), string(out2))
+		})
+	}
+}
+
+func TestFormatInterpolatedMultilineFallbackPreservesValue(t *testing.T) {
+	tests := []struct {
+		name string
+		src  string
+	}{
+		{
+			name: "carriage return in multiline interpolated string",
+			src:  "A: $'''|\n  {{ x }}\r \n  '''\n",
+		},
+		{
+			name: "nul byte in multiline interpolated string",
+			src:  "A: $'''|\n  \x000:\x00 {{ x }}\n  '''\n",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f1, err := ParseSource("t.ub", []byte(tt.src))
+			require.NoError(t, err)
+			wantParts := f1.Body.Fields[0].Value.(*InterpolatedString).Parts
+
+			out1, err := FormatWith(f1, FormatOptions{MaxColumn: 40, WrapStrings: true})
+			require.NoError(t, err)
+
+			f2, err := ParseSource("t.ub", out1)
+			require.NoError(t, err, "formatted output failed to parse:\n%s", out1)
+			gotParts := f2.Body.Fields[0].Value.(*InterpolatedString).Parts
+			require.Len(t, gotParts, len(wantParts))
+			for i := range wantParts {
+				assert.Equal(t, wantParts[i].Lit, gotParts[i].Lit)
+			}
+
+			out2, err := FormatWith(f2, FormatOptions{MaxColumn: 40, WrapStrings: true})
+			require.NoError(t, err)
+			assert.Equal(t, string(out1), string(out2))
+		})
+	}
+}

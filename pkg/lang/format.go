@@ -387,7 +387,7 @@ func (w *formatter) isSingleLineField(field *Field) bool {
 	case *ArrayLit:
 		return w.singleLineWidth(x) >= 0
 	case *StringLit:
-		return !x.Form.IsMultiLine()
+		return !isMultilineStringLit(x)
 	case *InterpolatedString:
 		return w.singleLineWidth(x) >= 0
 	case *Call:
@@ -437,7 +437,7 @@ func renderSelector(sel Selector) string {
 func (w *formatter) singleLineWidth(e Expr) int {
 	switch x := e.(type) {
 	case *StringLit:
-		if x.Form.IsMultiLine() {
+		if isMultilineStringLit(x) {
 			return -1
 		}
 		return stringInlineWidth(x)
@@ -814,7 +814,7 @@ func (w *formatter) writeExpr(expr Expr, indent string) error {
 // overflowing single-quoted value is rewritten as a folded or joined
 // triple-quote.
 func (w *formatter) writeInterpolated(s *InterpolatedString, indent string) error {
-	if s.Form.IsMultiLine() {
+	if isMultilineInterpolated(s) {
 		return w.writeInterpolatedMultiline(s, s.Form, indent)
 	}
 	if s.Form == StringSingleQuoted && w.wrapStrings && w.shouldWrapInterpolated(s) {
@@ -937,7 +937,7 @@ func (w *formatter) interpolatedHasSpace(s *InterpolatedString) bool {
 }
 
 func (w *formatter) interpolatedInlineWidth(s *InterpolatedString) int {
-	if s.Form.IsMultiLine() {
+	if isMultilineInterpolated(s) {
 		return -1
 	}
 	opener, closer, esc := "$'", "'", escapeInterpolatedLiteral
@@ -1294,10 +1294,10 @@ func (w *formatter) writeString(s *StringLit, indent string) error {
 		w.buf.WriteString(s.Value)
 		w.buf.WriteString("'''")
 		return nil
-	case s.Form.IsMultiLine():
+	case isMultilineStringLit(s):
 		return w.writeMultilineString(s, indent)
 	}
-	if w.wrapStrings && w.shouldWrapSingleQuoted(s) {
+	if s.Form == StringSingleQuoted && w.wrapStrings && w.shouldWrapSingleQuoted(s) {
 		if strings.ContainsRune(s.Value, ' ') {
 			return w.writeFoldedTriple(s.Value, indent, false)
 		}
@@ -1305,6 +1305,22 @@ func (w *formatter) writeString(s *StringLit, indent string) error {
 	}
 	w.buf.WriteString(renderString(s.Value))
 	return nil
+}
+
+func isMultilineStringLit(s *StringLit) bool {
+	return s.Form.IsMultiLine() && !strings.ContainsRune(s.Value, '\r')
+}
+
+func isMultilineInterpolated(s *InterpolatedString) bool {
+	if !s.Form.IsMultiLine() {
+		return false
+	}
+	for _, part := range s.Parts {
+		if part.Expr == nil && strings.ContainsAny(part.Lit, "\r\x00") {
+			return false
+		}
+	}
+	return true
 }
 
 // shouldWrapSingleQuoted reports whether a single-quoted string can
@@ -1397,6 +1413,12 @@ func (w *formatter) writeFoldedTriple(value, indent string, clip bool) error {
 		if seg == "" {
 			continue
 		}
+		if seg[0] == ' ' || seg[0] == '\t' {
+			w.buf.WriteString(inner)
+			w.buf.WriteString(seg)
+			w.buf.WriteByte('\n')
+			continue
+		}
 		for _, line := range wordWrap(seg, width) {
 			w.buf.WriteString(inner)
 			w.buf.WriteString(line)
@@ -1421,6 +1443,13 @@ func (w *formatter) writeJoinedTriple(value, indent string, clip bool) error {
 	w.buf.WriteByte('\n')
 	width := max(w.maxColumn-len(inner), 1)
 	for _, line := range smartColumnBreak(body, width) {
+		if isTripleCloseLine(line) {
+			split := strings.Index(line, "'''") + 2
+			w.buf.WriteString(inner)
+			w.buf.WriteString(line[:split])
+			w.buf.WriteByte('\n')
+			line = line[split:]
+		}
 		w.buf.WriteString(inner)
 		w.buf.WriteString(line)
 		w.buf.WriteByte('\n')
@@ -1462,7 +1491,7 @@ func wordWrap(s string, width int) []string {
 }
 
 // wordWrapAt is greedy word-wrap: each line takes as many space-separated
-// words as fit within width, breaking at the last space that fits. A
+// words as fit within width, breaking at the last safe space that fits. A
 // word longer than width gets its own line and exceeds width.
 func wordWrapAt(s string, width int) []string {
 	if s == "" {
@@ -1474,13 +1503,10 @@ func wordWrapAt(s string, width int) []string {
 	var lines []string
 	for utf8.RuneCountInString(s) > width {
 		limit := byteOffsetAtRune(s, width+1)
-		breakAt := strings.LastIndex(s[:limit], " ")
-		if breakAt <= 0 {
-			// Avoid breaking at index 0 (which would emit an empty line
-			// that decodes as a paragraph break in folded triple strings).
-			if next := strings.Index(s[1:], " "); next >= 0 {
-				breakAt = next + 1
-			} else {
+		breakAt := lastFoldBreak(s, limit)
+		if breakAt < 0 {
+			breakAt = nextFoldBreak(s, limit)
+			if breakAt < 0 {
 				break
 			}
 		}
@@ -1491,6 +1517,54 @@ func wordWrapAt(s string, width int) []string {
 		lines = append(lines, s)
 	}
 	return lines
+}
+
+// isFoldBreakAt reports whether breaking folded-string text at index k
+// preserves the decoded value and avoids starting the next line with a
+// closing triple quote.
+func isFoldBreakAt(s string, k int) bool {
+	if k <= 0 || k >= len(s)-1 || s[k] != ' ' {
+		return false
+	}
+	if s[k-1] == ' ' || s[k-1] == '\t' || s[k+1] == ' ' || s[k+1] == '\t' {
+		return false
+	}
+	return !isTripleCloseLine(s[k+1:])
+}
+
+func lastFoldBreak(s string, limit int) int {
+	for k := min(limit, len(s)) - 1; k > 0; k-- {
+		if isFoldBreakAt(s, k) {
+			return k
+		}
+	}
+	return -1
+}
+
+func nextFoldBreak(s string, start int) int {
+	for k := max(start, 1); k < len(s)-1; k++ {
+		if isFoldBreakAt(s, k) {
+			return k
+		}
+	}
+	return -1
+}
+
+// isTripleCloseLine reports whether line would close a multi-line
+// triple-quoted string in the grammar.
+func isTripleCloseLine(line string) bool {
+	trimmed := strings.TrimLeft(line, " \t")
+	if !strings.HasPrefix(trimmed, "'''") {
+		return false
+	}
+	if len(trimmed) == 3 {
+		return true
+	}
+	switch trimmed[3] {
+	case ' ', '\t', ',', ')', '}', ']', '#', '\r', '\n':
+		return true
+	}
+	return false
 }
 
 func byteOffsetAtRune(s string, n int) int {
@@ -1518,18 +1592,40 @@ type breakToken struct {
 }
 
 // tokenizeForJoinedBreak splits s into atomic units so joined-mode
-// wrapping never splits a UTF-8 rune or an interpolation sentinel.
+// wrapping never splits a UTF-8 rune, an interpolation sentinel, or
+// leaves trailing spaces or tabs at the end of a wrapped line.
 func tokenizeForJoinedBreak(s string) []breakToken {
 	tokens := make([]breakToken, 0, len(s))
 	for i := 0; i < len(s); {
+		wsStart := i
+		wsCols := 0
+		for i < len(s) && (s[i] == ' ' || s[i] == '\t') {
+			i++
+			wsCols++
+		}
+		if i == len(s) {
+			if len(tokens) > 0 {
+				last := &tokens[len(tokens)-1]
+				last.end = len(s)
+				last.cols += wsCols
+				last.breakAfter = false
+			} else {
+				tokens = append(tokens, breakToken{
+					start: wsStart,
+					end:   len(s),
+					cols:  wsCols,
+				})
+			}
+			break
+		}
 		if s[i] == 0 {
 			end := strings.IndexByte(s[i+1:], 0)
 			if end >= 0 {
 				tokEnd := i + 1 + end + 1
 				tokens = append(tokens, breakToken{
-					start: i,
+					start: wsStart,
 					end:   tokEnd,
-					cols:  tokEnd - i,
+					cols:  wsCols + (tokEnd - i),
 				})
 				i = tokEnd
 				continue
@@ -1537,9 +1633,9 @@ func tokenizeForJoinedBreak(s string) []breakToken {
 		}
 		_, size := utf8.DecodeRuneInString(s[i:])
 		tokens = append(tokens, breakToken{
-			start:      i,
+			start:      wsStart,
 			end:        i + size,
-			cols:       1,
+			cols:       wsCols + 1,
 			breakAfter: size == 1 && isJoinedBreakChar(s[i]),
 		})
 		i += size
@@ -1936,7 +2032,7 @@ func isAtom(e Expr) bool {
 	case *NumberLit, *BoolLit, *NullLit, *Ident:
 		return true
 	case *StringLit:
-		return !x.Form.IsMultiLine()
+		return !isMultilineStringLit(x)
 	}
 	return false
 }
