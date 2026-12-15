@@ -138,12 +138,63 @@ func (w *formatter) writeFields(fields []*Field, indent string, endOffset int) e
 // provides the upper bound (either the next field or the enclosing
 // delimiter).
 func (w *formatter) fieldSourceEndLine(field *Field, nextOffset int) int {
-	if field.Decl != nil || field.Value == nil || len(w.source) == 0 {
+	if field.Decl != nil || field.Value == nil {
 		return fieldEndLine(field)
 	}
-	start := field.Value.Span().Start
+	return w.exprSourceEndLine(field.Value, nextOffset)
+}
+
+// exprSourceStart returns the offset and line of the first source byte
+// of e, walking back past any leading grouping parentheses within
+// [minOffset, e.Span().Start.Offset).
+func (w *formatter) exprSourceStart(e Expr, minOffset int) (int, int) {
+	if e == nil {
+		return 0, 0
+	}
+	start := e.Span().Start
+	if len(w.source) == 0 || start.Offset <= minOffset || start.Offset > len(w.source) {
+		return start.Offset, start.Line
+	}
+	if minOffset < 0 {
+		minOffset = 0
+	}
+	firstOffset := start.Offset
+	for offset := start.Offset - 1; offset >= minOffset; offset-- {
+		if commentStart, ok := w.sourceCommentStart(offset, minOffset, start.Offset); ok {
+			offset = commentStart
+			continue
+		}
+		switch w.source[offset] {
+		case ' ', '\t', '\r', '\n':
+			continue
+		case '(':
+			firstOffset = offset
+			continue
+		}
+		break
+	}
+	if firstOffset == start.Offset {
+		return start.Offset, start.Line
+	}
+	line := start.Line
+	for _, b := range w.source[firstOffset:start.Offset] {
+		if b == '\n' {
+			line--
+		}
+	}
+	return firstOffset, line
+}
+
+// exprSourceEndLine finds the final source line occupied by e before
+// nextOffset, including closing grouping parentheses and compound
+// suffixes whose AST spans omit an end position.
+func (w *formatter) exprSourceEndLine(e Expr, nextOffset int) int {
+	if e == nil || len(w.source) == 0 {
+		return valueEndLine(e)
+	}
+	start := e.Span().Start
 	if start.Offset < 0 || nextOffset <= start.Offset || nextOffset > len(w.source) {
-		return fieldEndLine(field)
+		return valueEndLine(e)
 	}
 	for offset := nextOffset - 1; offset >= start.Offset; offset-- {
 		if commentStart, ok := w.sourceCommentStart(offset, start.Offset, nextOffset); ok {
@@ -162,7 +213,7 @@ func (w *formatter) fieldSourceEndLine(field *Field, nextOffset int) int {
 		}
 		return line
 	}
-	return fieldEndLine(field)
+	return valueEndLine(e)
 }
 
 func (w *formatter) sourceCommentStart(offset, minOffset, maxOffset int) (int, bool) {
@@ -533,8 +584,15 @@ func authorExpandedObject(o *ObjectLit) bool {
 // authorExpandedArray is the array counterpart of authorExpandedObject:
 // an array whose first element starts below the opening bracket stays
 // multi-line, which keeps record-style lists one entry per line.
-func authorExpandedArray(a *ArrayLit) bool {
-	return len(a.Elements) > 0 && a.Elements[0].Span().Start.Line > a.S.Start.Line
+func (w *formatter) authorExpandedArray(a *ArrayLit) bool {
+	if len(a.Elements) == 0 {
+		return false
+	}
+	startLine := a.Elements[0].Span().Start.Line
+	if minOffset, ok := w.arrayElemsStartOffset(a); ok {
+		_, startLine = w.exprSourceStart(a.Elements[0], minOffset)
+	}
+	return startLine > a.S.Start.Line
 }
 
 func (w *formatter) objectInlineWidth(o *ObjectLit) int {
@@ -568,7 +626,7 @@ func (w *formatter) arrayInlineWidth(a *ArrayLit) int {
 	if w.hasCommentInSpan(a.S.Start.Offset, a.S.End.Offset) {
 		return -1
 	}
-	if !w.canonicalExpr && authorExpandedArray(a) {
+	if !w.canonicalExpr && w.authorExpandedArray(a) {
 		return -1
 	}
 	if len(a.Elements) == 0 {
@@ -1060,6 +1118,7 @@ func (w *formatter) writeComprehension(c *Comprehension, indent string) error {
 	w.buf.WriteByte('\n')
 	w.lastLine = c.S.Start.Line
 	hasComments := w.hasCommentInSpan(c.S.Start.Offset, c.S.End.Offset)
+	hasSource := w.comprehensionHasSource(c)
 	if hasComments && c.Source != nil && c.Source.Span().Start.Offset > 0 {
 		w.flushBefore(c.Source.Span().Start.Offset, inner)
 	}
@@ -1067,15 +1126,23 @@ func (w *formatter) writeComprehension(c *Comprehension, indent string) error {
 	if err := w.writeComprehensionHeader(c, inner); err != nil {
 		return err
 	}
-	if hasComments && c.Source != nil {
-		w.lastLine = valueEndLine(c.Source)
-		w.flushTrailingOnLine(w.lastLine)
-	}
-	w.buf.WriteByte('\n')
 	bodyStart := c.Value
 	if c.Kind == CompMap && c.Key != nil {
 		bodyStart = c.Key
 	}
+	if hasComments && c.Source != nil {
+		if hasSource {
+			nextOffset := c.S.End.Offset - 1
+			if bodyStart != nil {
+				nextOffset, _ = w.exprSourceStart(bodyStart, c.Source.Span().Start.Offset)
+			}
+			w.lastLine = w.exprSourceEndLine(c.Source, nextOffset)
+		} else {
+			w.lastLine = valueEndLine(c.Source)
+		}
+		w.flushTrailingOnLine(w.lastLine)
+	}
+	w.buf.WriteByte('\n')
 	if hasComments && bodyStart != nil && bodyStart.Span().Start.Offset > 0 {
 		w.flushBefore(bodyStart.Span().Start.Offset, inner)
 	}
@@ -1084,7 +1151,16 @@ func (w *formatter) writeComprehension(c *Comprehension, indent string) error {
 		return err
 	}
 	if hasComments && c.Value != nil {
-		w.lastLine = valueEndLine(c.Value)
+		if hasSource {
+			nextOffset := c.S.End.Offset - 1
+			if c.Filter != nil {
+				filterStart, _ := w.exprSourceStart(c.Filter, c.Value.Span().Start.Offset)
+				nextOffset = w.comprehensionWhenOffset(c.Value.Span().Start.Offset, filterStart)
+			}
+			w.lastLine = w.exprSourceEndLine(c.Value, nextOffset)
+		} else {
+			w.lastLine = valueEndLine(c.Value)
+		}
 		w.flushTrailingOnLine(w.lastLine)
 	}
 	if c.Filter != nil {
@@ -1098,7 +1174,11 @@ func (w *formatter) writeComprehension(c *Comprehension, indent string) error {
 			return err
 		}
 		if hasComments {
-			w.lastLine = valueEndLine(c.Filter)
+			if hasSource {
+				w.lastLine = w.exprSourceEndLine(c.Filter, c.S.End.Offset-1)
+			} else {
+				w.lastLine = valueEndLine(c.Filter)
+			}
 			w.flushTrailingOnLine(w.lastLine)
 		}
 	}
@@ -1112,6 +1192,40 @@ func (w *formatter) writeComprehension(c *Comprehension, indent string) error {
 		w.lastLine = c.S.End.Line
 	}
 	return nil
+}
+
+func (w *formatter) comprehensionHasSource(c *Comprehension) bool {
+	if len(w.source) == 0 || c.S.Start.Offset < 0 || c.S.End.Offset <= c.S.Start.Offset ||
+		c.S.End.Offset > len(w.source) {
+		return false
+	}
+	open, closer := byte('['), byte(']')
+	if c.Kind == CompMap {
+		open, closer = '{', '}'
+	}
+	return w.source[c.S.Start.Offset] == open && w.source[c.S.End.Offset-1] == closer
+}
+
+func (w *formatter) comprehensionWhenOffset(minOffset, filterStart int) int {
+	if len(w.source) == 0 || minOffset < 0 || filterStart <= minOffset ||
+		filterStart > len(w.source) {
+		return filterStart
+	}
+	for offset := filterStart - 1; offset >= minOffset; offset-- {
+		if commentStart, ok := w.sourceCommentStart(offset, minOffset, filterStart); ok {
+			offset = commentStart
+			continue
+		}
+		switch w.source[offset] {
+		case ' ', '\t', '\r', '\n':
+			continue
+		}
+		if offset >= minOffset+3 && string(w.source[offset-3:offset+1]) == "when" {
+			return offset - 3
+		}
+		break
+	}
+	return filterStart
 }
 
 func (w *formatter) writeComprehensionInline(c *Comprehension) error {
@@ -1679,18 +1793,47 @@ func (w *formatter) writeArrayInline(a *ArrayLit) error {
 	return nil
 }
 
+func (w *formatter) arrayElemsStartOffset(a *ArrayLit) (int, bool) {
+	if len(w.source) == 0 {
+		return 0, false
+	}
+	open := a.S.Start.Offset
+	if open < 0 || open >= len(w.source) || w.source[open] != '[' {
+		return 0, false
+	}
+	return open + 1, true
+}
+
 func (w *formatter) writeArrayPerLine(a *ArrayLit, indent, inner string) error {
-	for _, elem := range a.Elements {
+	minOffset, hasSource := w.arrayElemsStartOffset(a)
+	endOffset := a.S.End.Offset
+	if endOffset > 0 {
+		endOffset--
+	}
+	for i, elem := range a.Elements {
+		startLine := elem.Span().Start.Line
+		if hasSource {
+			_, startLine = w.exprSourceStart(elem, minOffset)
+		}
 		w.flushBefore(elem.Span().Start.Offset, inner)
-		w.maybeBlankLine(elem.Span().Start.Line)
+		w.maybeBlankLine(startLine)
 		w.buf.WriteString(inner)
 		if err := w.writeExpr(elem, inner); err != nil {
 			return err
 		}
 		w.buf.WriteByte(',')
-		w.lastLine = valueEndLine(elem)
+		if hasSource {
+			nextOffset := endOffset
+			if i+1 < len(a.Elements) {
+				nextOffset, _ = w.exprSourceStart(a.Elements[i+1], elem.Span().Start.Offset)
+			}
+			w.lastLine = w.exprSourceEndLine(elem, nextOffset)
+		} else {
+			w.lastLine = valueEndLine(elem)
+		}
 		w.flushTrailingOnLine(w.lastLine)
 		w.buf.WriteByte('\n')
+		minOffset = elem.Span().Start.Offset
 	}
 	w.flushBefore(a.S.End.Offset, inner)
 	w.buf.WriteString(indent)
@@ -1906,20 +2049,57 @@ func (w *formatter) callArgsFitInline(c *Call) bool {
 	return w.column()+width <= w.maxColumn
 }
 
+func (w *formatter) callArgsStartOffset(c *Call) (int, bool) {
+	if len(w.source) == 0 {
+		return 0, false
+	}
+	open := c.S.Start.Offset
+	switch {
+	case c.Library != nil && c.Func != nil:
+		open += len(c.Library.Name) + 1 + len(c.Func.Name)
+	case c.Callee != nil:
+		open += len(c.Callee.Name)
+	default:
+		return 0, false
+	}
+	if open < 0 || open >= len(w.source) || w.source[open] != '(' {
+		return 0, false
+	}
+	return open + 1, true
+}
+
 func (w *formatter) writeCallArgsPerLine(c *Call, indent, inner string) error {
-	for _, arg := range c.Args {
+	minOffset, hasSource := w.callArgsStartOffset(c)
+	endOffset := c.S.End.Offset
+	if endOffset > 0 {
+		endOffset--
+	}
+	for i, arg := range c.Args {
 		if arg.Span().Start.Offset > 0 {
+			startLine := arg.Span().Start.Line
+			if hasSource {
+				_, startLine = w.exprSourceStart(arg, minOffset)
+			}
 			w.flushBefore(arg.Span().Start.Offset, inner)
-			w.maybeBlankLine(arg.Span().Start.Line)
+			w.maybeBlankLine(startLine)
 		}
 		w.buf.WriteString(inner)
 		if err := w.writeExpr(arg, inner); err != nil {
 			return err
 		}
 		w.buf.WriteByte(',')
-		w.lastLine = valueEndLine(arg)
+		if hasSource {
+			nextOffset := endOffset
+			if i+1 < len(c.Args) {
+				nextOffset, _ = w.exprSourceStart(c.Args[i+1], arg.Span().Start.Offset)
+			}
+			w.lastLine = w.exprSourceEndLine(arg, nextOffset)
+		} else {
+			w.lastLine = valueEndLine(arg)
+		}
 		w.flushTrailingOnLine(w.lastLine)
 		w.buf.WriteByte('\n')
+		minOffset = arg.Span().Start.Offset
 	}
 	if c.S.End.Offset > 0 {
 		w.flushBefore(c.S.End.Offset, inner)
@@ -2163,7 +2343,11 @@ func (w *formatter) writeTypeObject(o *TypeObject, indent string) error {
 	inner := indent + fmtStep
 	w.buf.WriteString("object({\n")
 	w.lastLine = o.S.Start.Line
-	for _, field := range o.Fields {
+	endOffset := o.S.End.Offset
+	if endOffset > 0 {
+		endOffset--
+	}
+	for i, field := range o.Fields {
 		if field.S.Start.Offset > 0 {
 			w.flushBefore(field.S.Start.Offset, inner)
 			w.maybeBlankLine(field.S.Start.Line)
@@ -2172,6 +2356,10 @@ func (w *formatter) writeTypeObject(o *TypeObject, indent string) error {
 		w.buf.WriteString(RenderKey(field.Name))
 		w.buf.WriteString(": ")
 		var endLine int
+		nextOffset := endOffset
+		if i+1 < len(o.Fields) {
+			nextOffset = o.Fields[i+1].S.Start.Offset
+		}
 		switch {
 		case field.Decl != nil:
 			if err := w.writeObject(field.Decl, inner); err != nil {
@@ -2182,7 +2370,7 @@ func (w *formatter) writeTypeObject(o *TypeObject, indent string) error {
 			if err := w.writeTypeExpr(field.Type, inner); err != nil {
 				return err
 			}
-			endLine = valueEndLine(field.Type)
+			endLine = w.exprSourceEndLine(field.Type, nextOffset)
 		}
 		if endLine > 0 {
 			w.lastLine = endLine

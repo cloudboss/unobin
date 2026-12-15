@@ -47,3 +47,206 @@ func TestFormatMultilineExpressionsWithTrailingComments(t *testing.T) {
 	assert.Contains(t, first, "x + 1  # keep on body\n")
 	assert.Contains(t, first, "when x > 0  # keep on filter\n")
 }
+
+func TestFormatParenthesizedExpressionsAreIdempotent(t *testing.T) {
+	tests := []struct {
+		name string
+		src  string
+		want string
+	}{
+		{
+			name: "wrapped logical call argument",
+			src: "A {\n" +
+				"  A: ''\n" +
+				"}\n" +
+				"A0: ''\n" +
+				"A0: '0000000000000000000000000000000'\n" +
+				"A:  A(0000)\n" +
+				"A: A(\n" +
+				"  (\n" +
+				"    {\n" +
+				"      A: 000\n" +
+				"    }\n" +
+				"    || 0\n" +
+				"  ),\n" +
+				")\n",
+			want: "A {\n" +
+				"  A: ''\n" +
+				"}\n" +
+				"A0: ''\n" +
+				"A0: '0000000000000000000000000000000'\n" +
+				"A:  A(0000)\n" +
+				"A: A(\n" +
+				"  (\n" +
+				"    {\n" +
+				"      A: 000\n" +
+				"    }\n" +
+				"    || 0\n" +
+				"  ),\n" +
+				")\n",
+		},
+		{
+			name: "call with multiple wrapped logical arguments and comments",
+			src: "x: fn(\n" +
+				"  {\n" +
+				"    a: 1\n" +
+				"  } || 0,  # keep on first\n" +
+				"  {\n" +
+				"    b: 2\n" +
+				"  } && 1,\n" +
+				"  # trailing comment\n" +
+				")\n",
+			want: "x: fn(\n" +
+				"  (\n" +
+				"    {\n" +
+				"      a: 1\n" +
+				"    }\n" +
+				"    || 0\n" +
+				"  ),  # keep on first\n" +
+				"  (\n" +
+				"    {\n" +
+				"      b: 2\n" +
+				"    }\n" +
+				"    && 1\n" +
+				"  ),\n" +
+				"  # trailing comment\n" +
+				")\n",
+		},
+		{
+			name: "array with wrapped logical elements and comments",
+			src: "x: [\n" +
+				"  {\n" +
+				"    a: 1\n" +
+				"  } || 0,  # keep on first\n" +
+				"  {\n" +
+				"    b: 2\n" +
+				"  } && 1,\n" +
+				"  # trailing comment\n" +
+				"]\n",
+			want: "x: [\n" +
+				"  (\n" +
+				"    {\n" +
+				"      a: 1\n" +
+				"    }\n" +
+				"    || 0\n" +
+				"  ),  # keep on first\n" +
+				"  (\n" +
+				"    {\n" +
+				"      b: 2\n" +
+				"    }\n" +
+				"    && 1\n" +
+				"  ),\n" +
+				"  # trailing comment\n" +
+				"]\n",
+		},
+		{
+			name: "intentional blank lines around parenthesized elements stay",
+			src: "x: [\n" +
+				"\n" +
+				"  (\n" +
+				"    {\n" +
+				"      a: 1\n" +
+				"    }\n" +
+				"    || 0\n" +
+				"  ),\n" +
+				"\n" +
+				"  (\n" +
+				"    {\n" +
+				"      b: 2\n" +
+				"    }\n" +
+				"    && 1\n" +
+				"  ),\n" +
+				"]\n",
+			want: "x: [\n" +
+				"\n" +
+				"  (\n" +
+				"    {\n" +
+				"      a: 1\n" +
+				"    }\n" +
+				"    || 0\n" +
+				"  ),\n" +
+				"\n" +
+				"  (\n" +
+				"    {\n" +
+				"      b: 2\n" +
+				"    }\n" +
+				"    && 1\n" +
+				"  ),\n" +
+				"]\n",
+		},
+		{
+			name: "multiline dot path index in array and call",
+			src: "a: [\n" +
+				"  x[{\n" +
+				"    k: 1\n" +
+				"  }],\n" +
+				"  2,\n" +
+				"]\n" +
+				"b: fn(\n" +
+				"  x[{\n" +
+				"    k: 1\n" +
+				"  }],\n" +
+				"  2,\n" +
+				")\n",
+			want: "a: [\n" +
+				"  x[{\n" +
+				"    k: 1\n" +
+				"  }],\n" +
+				"  2,\n" +
+				"]\n" +
+				"b: fn(\n" +
+				"  x[{\n" +
+				"    k: 1\n" +
+				"  }],\n" +
+				"  2,\n" +
+				")\n",
+		},
+		{
+			name: "comprehension with wrapped logical clauses and comments",
+			src: "a: [\n" +
+				"  for x in {\n" +
+				"    k: 1\n" +
+				"  } || 0 :  # keep on source\n" +
+				"  {\n" +
+				"    v: 2\n" +
+				"  } || 1  # keep on value\n" +
+				"  # before when\n" +
+				"  when {\n" +
+				"    f: 3\n" +
+				"  } && 1  # keep on filter\n" +
+				"  # end comment\n" +
+				"]\n",
+			want: "a: [\n" +
+				"  for x in (\n" +
+				"    {\n" +
+				"      k: 1\n" +
+				"    }\n" +
+				"    || 0\n" +
+				"  ) :  # keep on source\n" +
+				"  (\n" +
+				"    {\n" +
+				"      v: 2\n" +
+				"    }\n" +
+				"    || 1\n" +
+				"  )  # keep on value\n" +
+				"  # before when\n" +
+				"  when (\n" +
+				"    {\n" +
+				"      f: 3\n" +
+				"    }\n" +
+				"    && 1\n" +
+				"  )  # keep on filter\n" +
+				"  # end comment\n" +
+				"]\n",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			first := formatString(t, tt.src)
+			assert.Equal(t, tt.want, first)
+			second := formatString(t, first)
+			assert.Equal(t, first, second)
+		})
+	}
+}
