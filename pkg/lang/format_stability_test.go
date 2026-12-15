@@ -325,3 +325,66 @@ func TestFormatPrefixAndDotPathAlignmentIsIdempotent(t *testing.T) {
 		})
 	}
 }
+
+func TestFormatWrappedStringsInArraysAndCallsAreIdempotent(t *testing.T) {
+	opts := FormatOptions{MaxColumn: 40, WrapStrings: true}
+	tests := []struct {
+		name string
+		src  string
+		want string
+	}{
+		{
+			name: "array with wrapped single-quoted string uses per-line layout",
+			src:  "A: ['0000000000000000000000000000000000000', '', '']\n",
+			want: "A: [\n" +
+				"  '''\\-\n" +
+				"    0000000000000000000\n" +
+				"    000000000000000000\n" +
+				"    ''',\n" +
+				"  '',\n" +
+				"  '',\n" +
+				"]\n",
+		},
+		{
+			name: "call with wrapped single-quoted string uses per-line layout",
+			src:  "A: fn('0000000000000000000000000000000000000', '', '')\n",
+			want: "A: fn(\n" +
+				"  '''\\-\n" +
+				"    0000000000000000000\n" +
+				"    000000000000000000\n" +
+				"    ''',\n" +
+				"  '',\n" +
+				"  '',\n" +
+				")\n",
+		},
+		{
+			name: "oversized unwrapped string does not widen later packed lines",
+			src: "A: [\n" +
+				"  'aaaaaaaaaaaaaaaaaaaaaaaa  aaaaaaaaaaaaaaaaaaaaaaaa',\n" +
+				"  '0123456789',\n" +
+				"  'abcdefghijklmnopqrstuvwxyz01234',\n" +
+				"]\n",
+			want: "A: [\n" +
+				"  'aaaaaaaaaaaaaaaaaaaaaaaa  aaaaaaaaaaaaaaaaaaaaaaaa',\n" +
+				"  '0123456789',\n" +
+				"  'abcdefghijklmnopqrstuvwxyz01234',\n" +
+				"]\n",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f1, err := ParseSource("t.ub", []byte(tt.src))
+			require.NoError(t, err)
+			out1, err := FormatWith(f1, opts)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, string(out1))
+
+			f2, err := ParseSource("t.ub", out1)
+			require.NoError(t, err)
+			out2, err := FormatWith(f2, opts)
+			require.NoError(t, err)
+			assert.Equal(t, string(out1), string(out2))
+		})
+	}
+}

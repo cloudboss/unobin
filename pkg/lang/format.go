@@ -1851,7 +1851,7 @@ func (w *formatter) writeArray(a *ArrayLit, indent string) error {
 	w.buf.WriteByte('\n')
 	w.lastLine = a.S.Start.Line
 	hasComments := w.hasCommentInSpan(a.S.Start.Offset, a.S.End.Offset)
-	if !hasComments && elementsAreAtoms(a.Elements) {
+	if !hasComments && w.elementsArePackableAtoms(a.Elements, len(inner)) {
 		return w.writeArrayPacked(a, indent, inner)
 	}
 	return w.writeArrayPerLine(a, indent, inner)
@@ -1960,27 +1960,26 @@ func (w *formatter) writeArrayPacked(a *ArrayLit, indent, inner string) error {
 	return nil
 }
 
-// evenLineCap returns the smallest per-line cap that fits the items
-// into the same number of lines as a greedy pack at budget would.
-// Items are separated by a single space within a line; each width
-// already includes its trailing comma. The returned cap may exceed
-// budget when a single item is wider than budget (the item still
-// gets its own line, overflowing the user's max).
+// evenLineCap returns the smallest per-line cap within budget that fits
+// the items into the same number of lines as a greedy pack at budget
+// would. Items are separated by a single space within a line; each width
+// already includes its trailing comma. An item wider than budget stays
+// on its own line without widening the cap for other lines.
 func evenLineCap(widths []int, budget int) int {
-	if len(widths) <= 1 {
+	if len(widths) <= 1 || budget <= 0 {
 		return budget
 	}
-	maxw := widths[0]
-	for _, w := range widths[1:] {
-		if w > maxw {
-			maxw = w
+	maxFit := 0
+	for _, w := range widths {
+		if w <= budget && w > maxFit {
+			maxFit = w
 		}
 	}
-	if maxw > budget {
-		budget = maxw
+	if maxFit == 0 {
+		return budget
 	}
 	lines := linesNeeded(widths, budget)
-	lo, hi := maxw, budget
+	lo, hi := maxFit, budget
 	for lo < hi {
 		mid := (lo + hi) / 2
 		if linesNeeded(widths, mid) <= lines {
@@ -2009,19 +2008,26 @@ func linesNeeded(widths []int, cap int) int {
 	return lines
 }
 
-func isAtom(e Expr) bool {
+func (w *formatter) isPackableAtom(e Expr, innerLen int) bool {
 	switch x := e.(type) {
 	case *NumberLit, *BoolLit, *NullLit, *Ident:
 		return true
 	case *StringLit:
-		return !isMultilineStringLit(x)
+		if isMultilineStringLit(x) {
+			return false
+		}
+		if w.wrapStrings && x.Form == StringSingleQuoted &&
+			canWrapStringValue(x.Value) && innerLen+stringInlineWidth(x) > w.maxColumn {
+			return false
+		}
+		return true
 	}
 	return false
 }
 
-func elementsAreAtoms(elems []Expr) bool {
+func (w *formatter) elementsArePackableAtoms(elems []Expr, innerLen int) bool {
 	for _, e := range elems {
-		if !isAtom(e) {
+		if !w.isPackableAtom(e, innerLen) {
 			return false
 		}
 	}
@@ -2088,7 +2094,7 @@ func (w *formatter) writeCall(c *Call, indent string) error {
 	w.lastLine = c.S.Start.Line
 	inner := indent + fmtStep
 	hasComments := w.hasCommentInSpan(c.S.Start.Offset, c.S.End.Offset)
-	if !hasComments && elementsAreAtoms(c.Args) {
+	if !hasComments && w.elementsArePackableAtoms(c.Args, len(inner)) {
 		return w.writeCallArgsPacked(c, indent, inner)
 	}
 	return w.writeCallArgsPerLine(c, indent, inner)
