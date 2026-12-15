@@ -2291,7 +2291,7 @@ func appendInfixOperands(out []Expr, expr Expr, op string) []Expr {
 		return append(out, expr)
 	}
 	out = appendInfixOperands(out, infix.Left, op)
-	return appendInfixOperands(out, infix.Right, op)
+	return append(out, infix.Right)
 }
 
 func (w *formatter) writePrefix(p *Prefix, indent string) error {

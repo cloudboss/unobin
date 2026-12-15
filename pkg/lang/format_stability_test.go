@@ -250,3 +250,22 @@ func TestFormatParenthesizedExpressionsAreIdempotent(t *testing.T) {
 		})
 	}
 }
+
+func TestFormatRightAssociatedLogicalWrapIsIdempotent(t *testing.T) {
+	opts := FormatOptions{MaxColumn: 40}
+	src := "x: aaaaaaaaaa || (bbbbbbbbbb || cccccccc)\n"
+	want := "x: (\n  aaaaaaaaaa\n  || (bbbbbbbbbb || cccccccc)\n)\n"
+
+	f1, err := ParseSource("t.ub", []byte(src))
+	require.NoError(t, err)
+	out1, err := FormatWith(f1, opts)
+	require.NoError(t, err)
+	assert.Equal(t, want, string(out1))
+
+	f2, err := ParseSource("t.ub", out1)
+	require.NoError(t, err)
+	out2, err := FormatWith(f2, opts)
+	require.NoError(t, err)
+
+	assert.Equal(t, string(out1), string(out2))
+}
