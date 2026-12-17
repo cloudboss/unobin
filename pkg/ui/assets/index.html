@@ -15,6 +15,12 @@
 <main>
   <div id="graph-pane">
     <svg id="graph" role="img" aria-label="run graph"></svg>
+    <div id="controls" role="toolbar" aria-label="graph view controls" hidden>
+      <button id="zoom-out" type="button" title="Zoom out (-)" aria-label="Zoom out">−</button>
+      <button id="zoom-reset" type="button" title="Zoom to 100% (1)" aria-label="Zoom to 100%">100%</button>
+      <button id="zoom-in" type="button" title="Zoom in (+)" aria-label="Zoom in">+</button>
+      <button id="zoom-fit" type="button" title="Fit whole graph (0)" aria-label="Fit whole graph">Fit</button>
+    </div>
   </div>
   <aside id="detail" hidden>
     <button id="detail-close" type="button">close</button>

@@ -71,11 +71,73 @@ main {
 
 #graph-pane {
   flex: 1;
-  overflow: auto;
-  padding: 1.5rem;
+  position: relative;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
 }
 
-#graph { display: block; }
+#graph-pane.dragging {
+  cursor: grabbing;
+}
+
+#graph {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+#controls {
+  position: absolute;
+  right: 1.2rem;
+  bottom: 1.2rem;
+  z-index: 2;
+  display: flex;
+  align-items: stretch;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+}
+
+#controls[hidden] {
+  display: none;
+}
+
+#controls button {
+  background: none;
+  border: 0;
+  border-right: 1px solid var(--line);
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  padding: 0.45rem 0.65rem;
+  min-width: 2rem;
+}
+
+#controls button:last-child {
+  border-right: 0;
+}
+
+#controls button:hover {
+  background: #252b31;
+}
+
+#controls button:focus-visible,
+#detail-close:focus-visible {
+  outline: 2px solid var(--running-stroke);
+  outline-offset: -2px;
+}
+
+#zoom-reset {
+  min-width: 3.4rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-dim);
+}
 
 #detail {
   width: 340px;
@@ -133,6 +195,7 @@ main {
   fill: var(--pending-fill);
   stroke: var(--pending-stroke);
   stroke-width: 1.2;
+  vector-effect: non-scaling-stroke;
 }
 
 .step text { fill: var(--text-dim); }
@@ -214,10 +277,24 @@ main {
   100% { stroke-opacity: 1; }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .step.running rect.card { animation: none; }
+}
+
 path.edge {
   fill: none;
   stroke: var(--edge);
   stroke-width: 1.4;
+  vector-effect: non-scaling-stroke;
+}
+
+#graph.zoom-far path.edge {
+  stroke-width: 0.8;
+  stroke-opacity: 0.45;
+}
+
+#graph.zoom-far .step text {
+  display: none;
 }
 
 #empty-note {

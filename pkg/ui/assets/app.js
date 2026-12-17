@@ -5,6 +5,11 @@ const NODE_H = 52;
 const COL_GAP = 90;
 const ROW_GAP = 18;
 const PAD = 16;
+const FIT_PAD = 24;
+const MAX_SCALE = 2.5;
+const ZOOM_STEP = 1.3;
+const ZOOM_FAR_THRESHOLD = 0.3;
+const DRAG_THRESHOLD = 4;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 const state = {
@@ -18,6 +23,16 @@ const state = {
   runStartedAt: 0,
   es: null,
   timer: null,
+  view: {
+    tx: 0,
+    ty: 0,
+    scale: 1,
+    graphW: 0,
+    graphH: 0,
+    userMoved: false,
+    viewportEl: null,
+    suppressClick: false,
+  },
 };
 
 function $(id) {
@@ -186,10 +201,85 @@ function detailValue(value) {
   return value || '—';
 }
 
+function paneSize() {
+  const pane = $('graph-pane');
+  return { width: pane.clientWidth, height: pane.clientHeight };
+}
+
+function fitScale() {
+  const { width, height } = paneSize();
+  const { graphW, graphH } = state.view;
+  if (!width || !height || !graphW || !graphH) return 1;
+  const availW = Math.max(1, width - FIT_PAD * 2);
+  const availH = Math.max(1, height - FIT_PAD * 2);
+  return Math.min(availW / graphW, availH / graphH, 1);
+}
+
+function minScale() {
+  return Math.max(0.005, Math.min(0.1, fitScale() * 0.5));
+}
+
+function clampScale(s) {
+  return Math.min(MAX_SCALE, Math.max(minScale(), s));
+}
+
+function applyView() {
+  const v = state.view;
+  if (!v.viewportEl) return;
+  v.viewportEl.setAttribute(
+    'transform',
+    'translate(' + v.tx + ',' + v.ty + ') scale(' + v.scale + ')'
+  );
+  $('graph').classList.toggle('zoom-far', v.scale < ZOOM_FAR_THRESHOLD);
+  const pct = Math.max(1, Math.round(v.scale * 100));
+  $('zoom-reset').textContent = pct + '%';
+}
+
+function fitView() {
+  const v = state.view;
+  const { width, height } = paneSize();
+  if (!width || !height || !v.graphW || !v.graphH) return;
+  v.scale = fitScale();
+  v.tx = (width - v.graphW * v.scale) / 2;
+  v.ty = (height - v.graphH * v.scale) / 2;
+  v.userMoved = false;
+  applyView();
+}
+
+function zoomAt(nextScale, cx, cy) {
+  const v = state.view;
+  if (!v.graphW || !v.graphH) return;
+  const clamped = clampScale(nextScale);
+  if (clamped === v.scale) return;
+  const gx = (cx - v.tx) / v.scale;
+  const gy = (cy - v.ty) / v.scale;
+  v.scale = clamped;
+  v.tx = cx - gx * clamped;
+  v.ty = cy - gy * clamped;
+  v.userMoved = true;
+  applyView();
+}
+
+function zoomBy(factor) {
+  const { width, height } = paneSize();
+  zoomAt(state.view.scale * factor, width / 2, height / 2);
+}
+
+function zoomToActual() {
+  const { width, height } = paneSize();
+  zoomAt(1, width / 2, height / 2);
+}
+
 function render() {
   const svg = $('graph');
   svg.textContent = '';
+  const controls = $('controls');
   if (!state.steps.size) {
+    state.view.graphW = 0;
+    state.view.graphH = 0;
+    state.view.viewportEl = null;
+    state.view.userMoved = false;
+    controls.hidden = true;
     setStatus('nothing to do', 'complete');
     return;
   }
@@ -206,6 +296,7 @@ function render() {
   svg.appendChild(defs);
 
   const { coords, edgePoints, width, height } = layout();
+  const viewport = el('g', { id: 'viewport' });
   const edgeLayer = el('g', {});
   state.edges.forEach((e, i) => {
     edgeLayer.appendChild(el('path', {
@@ -213,7 +304,7 @@ function render() {
       d: edgePath(edgePoints[i]),
     }));
   });
-  svg.appendChild(edgeLayer);
+  viewport.appendChild(edgeLayer);
 
   for (const [addr, st] of state.steps) {
     const { x, y } = coords.get(addr);
@@ -238,11 +329,19 @@ function render() {
     st.el = g;
     st.tagEl = tag;
     st.badgeEl = badge;
-    svg.appendChild(g);
+    viewport.appendChild(g);
     updateStep(addr);
   }
-  svg.setAttribute('width', width);
-  svg.setAttribute('height', height);
+  svg.appendChild(viewport);
+  state.view.viewportEl = viewport;
+  state.view.graphW = width;
+  state.view.graphH = height;
+  controls.hidden = false;
+  if (state.view.userMoved) {
+    applyView();
+  } else {
+    fitView();
+  }
 }
 
 const pastWord = {
@@ -462,12 +561,136 @@ function tick() {
   if (!state.complete && state.steps.size) updateStatus();
 }
 
-$('detail-close').addEventListener('click', () => {
+function closeDetail() {
   const prev = state.selected;
   state.selected = null;
   $('detail').hidden = true;
   if (prev) updateStep(prev);
-});
+}
 
+function initViewportControls() {
+  const pane = $('graph-pane');
+  let drag = null;
+
+  pane.addEventListener('wheel', (e) => {
+    if (!state.view.graphW) return;
+    e.preventDefault();
+    const rect = pane.getBoundingClientRect();
+    const cx = e.clientX - rect.left;
+    const cy = e.clientY - rect.top;
+    let dy = e.deltaY;
+    if (e.deltaMode === 1) dy *= 16;
+    else if (e.deltaMode === 2) dy *= pane.clientHeight || 600;
+    const sensitivity = e.ctrlKey ? 0.01 : 0.002;
+    const clamped = Math.max(-300, Math.min(300, dy));
+    zoomAt(state.view.scale * Math.exp(-clamped * sensitivity), cx, cy);
+  }, { passive: false });
+
+  pane.addEventListener('gesturestart', (e) => {
+    e.preventDefault();
+  });
+
+  pane.addEventListener('pointerdown', (e) => {
+    state.view.suppressClick = false;
+    if (e.button !== 0 || !state.view.graphW) return;
+    if (e.target && e.target.closest && e.target.closest('#controls')) return;
+    drag = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startTx: state.view.tx,
+      startTy: state.view.ty,
+      moved: false,
+    };
+  });
+
+  pane.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    if (!drag.moved) {
+      if (Math.hypot(dx, dy) <= DRAG_THRESHOLD) return;
+      drag.moved = true;
+      pane.classList.add('dragging');
+      if (pane.setPointerCapture) pane.setPointerCapture(e.pointerId);
+    }
+    state.view.tx = drag.startTx + dx;
+    state.view.ty = drag.startTy + dy;
+    state.view.userMoved = true;
+    applyView();
+  });
+
+  function endDrag(e) {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    const moved = drag.moved;
+    drag = null;
+    if (!moved) return;
+    pane.classList.remove('dragging');
+    if (pane.releasePointerCapture) {
+      try { pane.releasePointerCapture(e.pointerId); } catch (_) {}
+    }
+    state.view.suppressClick = true;
+    setTimeout(() => { state.view.suppressClick = false; }, 0);
+  }
+
+  pane.addEventListener('pointerup', endDrag);
+  pane.addEventListener('pointercancel', endDrag);
+
+  pane.addEventListener('click', (e) => {
+    if (!state.view.suppressClick) return;
+    state.view.suppressClick = false;
+    e.stopPropagation();
+    e.preventDefault();
+  }, true);
+
+  pane.addEventListener('dblclick', (e) => {
+    if (!state.view.graphW) return;
+    if (e.target && e.target.closest &&
+        (e.target.closest('#controls') || e.target.closest('.step'))) {
+      return;
+    }
+    const rect = pane.getBoundingClientRect();
+    zoomAt(state.view.scale * 2, e.clientX - rect.left, e.clientY - rect.top);
+  });
+
+  $('zoom-in').addEventListener('click', () => zoomBy(ZOOM_STEP));
+  $('zoom-out').addEventListener('click', () => zoomBy(1 / ZOOM_STEP));
+  $('zoom-reset').addEventListener('click', () => zoomToActual());
+  $('zoom-fit').addEventListener('click', () => fitView());
+
+  window.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const tag = document.activeElement && document.activeElement.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (e.key === '+' || e.key === '=') {
+      e.preventDefault();
+      zoomBy(ZOOM_STEP);
+    } else if (e.key === '-' || e.key === '_') {
+      e.preventDefault();
+      zoomBy(1 / ZOOM_STEP);
+    } else if (e.key === '0' || e.key === 'f' || e.key === 'F') {
+      e.preventDefault();
+      fitView();
+    } else if (e.key === '1') {
+      e.preventDefault();
+      zoomToActual();
+    } else if (e.key === 'Escape' && !$('detail').hidden) {
+      closeDetail();
+    }
+  });
+
+  const onResize = () => {
+    if (!state.view.userMoved && state.view.graphW) fitView();
+  };
+  if (typeof ResizeObserver === 'function') {
+    new ResizeObserver(onResize).observe(pane);
+  } else {
+    window.addEventListener('resize', onResize);
+  }
+}
+
+$('detail-close').addEventListener('click', closeDetail);
+
+initViewportControls();
 connect();
 state.timer = setInterval(tick, 500);
