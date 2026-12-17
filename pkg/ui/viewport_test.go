@@ -56,11 +56,21 @@ type jsViewportReport struct {
 		ClosedOnEsc bool    `json:"closedOnEsc"`
 	} `json:"keyboard"`
 	DragAndClick struct {
-		TXDelta            float64 `json:"txDelta"`
-		TYDelta            float64 `json:"tyDelta"`
-		DetailHiddenOnDrag bool    `json:"detailHiddenOnDrag"`
-		DetailHiddenOnTap  bool    `json:"detailHiddenOnTap"`
-		DetailAddress      string  `json:"detailAddress"`
+		TXDelta              float64 `json:"txDelta"`
+		TYDelta              float64 `json:"tyDelta"`
+		DetailHiddenOnDrag   bool    `json:"detailHiddenOnDrag"`
+		DetailHiddenOnTap    bool    `json:"detailHiddenOnTap"`
+		DetailAddress        string  `json:"detailAddress"`
+		PointerDownPrevented bool    `json:"pointerDownPrevented"`
+		MouseDownPrevented   bool    `json:"mouseDownPrevented"`
+		SelectStartPrevented bool    `json:"selectStartPrevented"`
+		DragStartPrevented   bool    `json:"dragStartPrevented"`
+		ControlDownPrevented bool    `json:"controlDownPrevented"`
+		BodyDraggingDuring   bool    `json:"bodyDraggingDuring"`
+		BodyDraggingAfter    bool    `json:"bodyDraggingAfter"`
+		ZoomLabelWritesOnPan int     `json:"zoomLabelWritesOnPan"`
+		CardStrokeAtFit      string  `json:"cardStrokeAtFit"`
+		CardStrokeAtReset    string  `json:"cardStrokeAtReset"`
 	} `json:"dragAndClick"`
 	Resize struct {
 		ScaleBefore float64 `json:"scaleBefore"`
@@ -160,6 +170,22 @@ func TestAppViewportFitsZoomsAndPans(t *testing.T) {
 	assert.False(t, got.DragAndClick.DetailHiddenOnTap,
 		"clicking a card should still open the detail panel")
 	assert.Equal(t, "library-config.aws", got.DragAndClick.DetailAddress)
+	assert.True(t, got.DragAndClick.PointerDownPrevented,
+		"pointerdown on graph pane must prevent native highlight")
+	assert.True(t, got.DragAndClick.MouseDownPrevented,
+		"mousedown on graph pane must prevent native highlight")
+	assert.True(t, got.DragAndClick.SelectStartPrevented,
+		"selectstart on graph pane must be prevented")
+	assert.True(t, got.DragAndClick.DragStartPrevented,
+		"dragstart on graph pane must be prevented")
+	assert.False(t, got.DragAndClick.ControlDownPrevented,
+		"toolbar button pointerdown must not be prevented")
+	assert.True(t, got.DragAndClick.BodyDraggingDuring)
+	assert.False(t, got.DragAndClick.BodyDraggingAfter)
+	assert.Equal(t, 0, got.DragAndClick.ZoomLabelWritesOnPan,
+		"panning should not rewrite the zoom label DOM")
+	assert.NotEmpty(t, got.DragAndClick.CardStrokeAtFit)
+	assert.Equal(t, "1.2", got.DragAndClick.CardStrokeAtReset)
 
 	assert.Less(t, got.Resize.ScaleAfter, got.Resize.ScaleBefore,
 		"resizing a fitted pane smaller should refit the graph")
@@ -180,6 +206,15 @@ func TestIndexIncludesViewportControls(t *testing.T) {
 	for _, id := range []string{"controls", "zoom-out", "zoom-reset", "zoom-in", "zoom-fit"} {
 		assert.Contains(t, text, `id="`+id+`"`)
 	}
+}
+
+func TestStyleDisablesWebkitHighlightAndNonScalingStroke(t *testing.T) {
+	css, err := assetsFS.ReadFile("assets/style.css")
+	require.NoError(t, err)
+	text := string(css)
+	assert.Contains(t, text, "-webkit-user-select: none;")
+	assert.Contains(t, text, "-webkit-user-drag: none;")
+	assert.NotContains(t, text, "non-scaling-stroke")
 }
 
 const appViewportTestJS = `
@@ -210,6 +245,7 @@ function makeClassList() {
 
 function makeEl(tag, id) {
   const attrs = {};
+  const styles = {};
   const listeners = new Map();
   const children = [];
   const el = {
@@ -223,8 +259,14 @@ function makeEl(tag, id) {
     clientWidth: 0,
     clientHeight: 0,
     _text: '',
+    _textWrites: 0,
+    style: {
+      setProperty(k, v) { styles[k] = String(v); },
+      getPropertyValue(k) { return styles[k] || ''; },
+    },
     get textContent() { return this._text; },
     set textContent(v) {
+      this._textWrites++;
       this._text = String(v);
       if (v === '') this.children.length = 0;
     },
@@ -326,7 +368,9 @@ globalThis.ResizeObserver = class {
   constructor(cb) { resizeCb = cb; }
   observe() {}
 };
+const body = makeEl('body', '');
 globalThis.document = {
+  body,
   activeElement: null,
   getElementById(id) { return byId.get(id) || null; },
   createElementNS(_ns, tag) { return makeEl(tag, ''); },
@@ -523,10 +567,23 @@ report.buttons = {
 };
 
 const firstCard = cards1[0];
+const cardStrokeAtFit = svg.style.getPropertyValue('--card-stroke');
 const trDragBefore = parseTransform(vp1 ? vp1.attrs.transform : '');
-firstCard.dispatch('pointerdown', { button: 0, pointerId: 1, clientX: 500, clientY: 400 });
+const pdEv = firstCard.dispatch('pointerdown', {
+  button: 0, pointerId: 1, clientX: 500, clientY: 400,
+});
+const mdEv = firstCard.dispatch('mousedown', { button: 0 });
+const ssEv = firstCard.dispatch('selectstart', {});
+const dsEv = firstCard.dispatch('dragstart', {});
+const ctrlDownEv = byId.get('zoom-in').dispatch('pointerdown', {
+  button: 0, pointerId: 9, clientX: 10, clientY: 10,
+});
+const zoomWritesBeforePan = byId.get('zoom-reset')._textWrites;
 pane.dispatch('pointermove', { button: 0, pointerId: 1, clientX: 620, clientY: 320 });
+const bodyDraggingDuring = body.classList.contains('dragging');
 pane.dispatch('pointerup', { button: 0, pointerId: 1, clientX: 620, clientY: 320 });
+const zoomWritesAfterPan = byId.get('zoom-reset')._textWrites;
+const bodyDraggingAfter = body.classList.contains('dragging');
 firstCard.dispatch('click', {});
 const trDragAfter = parseTransform(vp1 ? vp1.attrs.transform : '');
 const detailHiddenOnDrag = byId.get('detail').hidden;
@@ -534,12 +591,24 @@ const detailHiddenOnDrag = byId.get('detail').hidden;
 firstCard.dispatch('pointerdown', { button: 0, pointerId: 2, clientX: 500, clientY: 400 });
 firstCard.dispatch('pointerup', { button: 0, pointerId: 2, clientX: 500, clientY: 400 });
 firstCard.dispatch('click', {});
+byId.get('zoom-reset').dispatch('click', {});
+const cardStrokeAtReset = svg.style.getPropertyValue('--card-stroke');
 report.dragAndClick = {
   txDelta: trDragAfter.tx - trDragBefore.tx,
   tyDelta: trDragAfter.ty - trDragBefore.ty,
   detailHiddenOnDrag,
   detailHiddenOnTap: byId.get('detail').hidden,
   detailAddress: byId.get('detail-address').textContent,
+  pointerDownPrevented: !!pdEv.defaultPrevented,
+  mouseDownPrevented: !!mdEv.defaultPrevented,
+  selectStartPrevented: !!ssEv.defaultPrevented,
+  dragStartPrevented: !!dsEv.defaultPrevented,
+  controlDownPrevented: !!ctrlDownEv.defaultPrevented,
+  bodyDraggingDuring,
+  bodyDraggingAfter,
+  zoomLabelWritesOnPan: zoomWritesAfterPan - zoomWritesBeforePan,
+  cardStrokeAtFit,
+  cardStrokeAtReset,
 };
 
 byId.get('zoom-fit').dispatch('click', {});

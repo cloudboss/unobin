@@ -48,6 +48,9 @@ html, body {
   width: 110px;
   height: 110px;
   pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-user-drag: none;
   z-index: 0;
 }
 
@@ -69,13 +72,22 @@ main {
   z-index: 1;
 }
 
+body.dragging {
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: grabbing;
+}
+
 #graph-pane {
   flex: 1;
   position: relative;
   overflow: hidden;
   cursor: grab;
   touch-action: none;
+  -webkit-user-select: none;
   user-select: none;
+  -webkit-user-drag: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 #graph-pane.dragging {
@@ -86,6 +98,15 @@ main {
   display: block;
   width: 100%;
   height: 100%;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#graph text {
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 #controls {
@@ -194,8 +215,7 @@ main {
 .step rect.card {
   fill: var(--pending-fill);
   stroke: var(--pending-stroke);
-  stroke-width: 1.2;
-  vector-effect: non-scaling-stroke;
+  stroke-width: var(--card-stroke, 1.2);
 }
 
 .step text { fill: var(--text-dim); }
@@ -228,7 +248,7 @@ main {
 .step.running rect.card {
   fill: var(--running-fill);
   stroke: var(--running-stroke);
-  stroke-width: 1.8;
+  stroke-width: var(--card-stroke-bold, 1.8);
   animation: pulse 1.2s ease-in-out infinite;
 }
 .step.running text.label { fill: #ead9ae; }
@@ -257,7 +277,7 @@ main {
 .step.fail rect.card {
   fill: var(--fail-fill);
   stroke: var(--fail-stroke);
-  stroke-width: 1.8;
+  stroke-width: var(--card-stroke-bold, 1.8);
 }
 .step.fail text.label { fill: #e4b6b8; }
 .step.fail text.badge { fill: var(--fail-stroke); }
@@ -269,7 +289,7 @@ main {
 .step.blocked text { fill: #6f655a; }
 .step.blocked text.label { fill: #857a6d; }
 
-.step.selected rect.card { stroke-width: 2.4; }
+.step.selected rect.card { stroke-width: var(--card-stroke-active, 2.4); }
 
 @keyframes pulse {
   0%   { stroke-opacity: 1; }
@@ -284,12 +304,10 @@ main {
 path.edge {
   fill: none;
   stroke: var(--edge);
-  stroke-width: 1.4;
-  vector-effect: non-scaling-stroke;
+  stroke-width: var(--edge-stroke, 1.4);
 }
 
 #graph.zoom-far path.edge {
-  stroke-width: 0.8;
   stroke-opacity: 0.45;
 }
 

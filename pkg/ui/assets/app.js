@@ -27,11 +27,13 @@ const state = {
     tx: 0,
     ty: 0,
     scale: 1,
+    lastScale: 0,
     graphW: 0,
     graphH: 0,
     userMoved: false,
     viewportEl: null,
     suppressClick: false,
+    rafId: 0,
   },
 };
 
@@ -223,6 +225,10 @@ function clampScale(s) {
   return Math.min(MAX_SCALE, Math.max(minScale(), s));
 }
 
+function strokeWidth(px, scale) {
+  return (px / scale).toFixed(2).replace(/\.?0+$/, '');
+}
+
 function applyView() {
   const v = state.view;
   if (!v.viewportEl) return;
@@ -230,9 +236,30 @@ function applyView() {
     'transform',
     'translate(' + v.tx + ',' + v.ty + ') scale(' + v.scale + ')'
   );
-  $('graph').classList.toggle('zoom-far', v.scale < ZOOM_FAR_THRESHOLD);
+  if (v.scale === v.lastScale) return;
+  v.lastScale = v.scale;
+  const svg = $('graph');
+  const zoomFar = v.scale < ZOOM_FAR_THRESHOLD;
+  svg.classList.toggle('zoom-far', zoomFar);
+  svg.style.setProperty('--card-stroke', strokeWidth(1.2, v.scale));
+  svg.style.setProperty('--card-stroke-bold', strokeWidth(1.8, v.scale));
+  svg.style.setProperty('--card-stroke-active', strokeWidth(2.4, v.scale));
+  svg.style.setProperty('--edge-stroke', strokeWidth(zoomFar ? 0.8 : 1.4, v.scale));
   const pct = Math.max(1, Math.round(v.scale * 100));
   $('zoom-reset').textContent = pct + '%';
+}
+
+function scheduleView() {
+  const v = state.view;
+  if (typeof requestAnimationFrame !== 'function') {
+    applyView();
+    return;
+  }
+  if (v.rafId) return;
+  v.rafId = requestAnimationFrame(() => {
+    v.rafId = 0;
+    applyView();
+  });
 }
 
 function fitView() {
@@ -246,7 +273,7 @@ function fitView() {
   applyView();
 }
 
-function zoomAt(nextScale, cx, cy) {
+function zoomAt(nextScale, cx, cy, defer) {
   const v = state.view;
   if (!v.graphW || !v.graphH) return;
   const clamped = clampScale(nextScale);
@@ -257,7 +284,11 @@ function zoomAt(nextScale, cx, cy) {
   v.tx = cx - gx * clamped;
   v.ty = cy - gy * clamped;
   v.userMoved = true;
-  applyView();
+  if (defer) {
+    scheduleView();
+  } else {
+    applyView();
+  }
 }
 
 function zoomBy(factor) {
@@ -336,6 +367,7 @@ function render() {
   state.view.viewportEl = viewport;
   state.view.graphW = width;
   state.view.graphH = height;
+  state.view.lastScale = 0;
   controls.hidden = false;
   if (state.view.userMoved) {
     applyView();
@@ -583,10 +615,24 @@ function initViewportControls() {
     else if (e.deltaMode === 2) dy *= pane.clientHeight || 600;
     const sensitivity = e.ctrlKey ? 0.01 : 0.002;
     const clamped = Math.max(-300, Math.min(300, dy));
-    zoomAt(state.view.scale * Math.exp(-clamped * sensitivity), cx, cy);
+    zoomAt(state.view.scale * Math.exp(-clamped * sensitivity), cx, cy, true);
   }, { passive: false });
 
   pane.addEventListener('gesturestart', (e) => {
+    e.preventDefault();
+  });
+
+  pane.addEventListener('selectstart', (e) => {
+    e.preventDefault();
+  });
+
+  pane.addEventListener('dragstart', (e) => {
+    e.preventDefault();
+  });
+
+  pane.addEventListener('mousedown', (e) => {
+    if (e.button !== 0 || !state.view.graphW) return;
+    if (e.target && e.target.closest && e.target.closest('#controls')) return;
     e.preventDefault();
   });
 
@@ -594,6 +640,7 @@ function initViewportControls() {
     state.view.suppressClick = false;
     if (e.button !== 0 || !state.view.graphW) return;
     if (e.target && e.target.closest && e.target.closest('#controls')) return;
+    e.preventDefault();
     drag = {
       pointerId: e.pointerId,
       startX: e.clientX,
@@ -612,12 +659,13 @@ function initViewportControls() {
       if (Math.hypot(dx, dy) <= DRAG_THRESHOLD) return;
       drag.moved = true;
       pane.classList.add('dragging');
+      if (document.body) document.body.classList.add('dragging');
       if (pane.setPointerCapture) pane.setPointerCapture(e.pointerId);
     }
     state.view.tx = drag.startTx + dx;
     state.view.ty = drag.startTy + dy;
     state.view.userMoved = true;
-    applyView();
+    scheduleView();
   });
 
   function endDrag(e) {
@@ -626,6 +674,7 @@ function initViewportControls() {
     drag = null;
     if (!moved) return;
     pane.classList.remove('dragging');
+    if (document.body) document.body.classList.remove('dragging');
     if (pane.releasePointerCapture) {
       try { pane.releasePointerCapture(e.pointerId); } catch (_) {}
     }
