@@ -1,7 +1,7 @@
 package parse
 
 import (
-	"bytes"
+	"strings"
 	"testing"
 
 	"github.com/cloudboss/unobin/internal/ubtest"
@@ -126,22 +126,33 @@ func FuzzInterpolatedSlotParity(f *testing.F) {
 		"{ a: 1 }",
 		"x:04d",
 		"1 # }}",
+		`0}}\\{{1`,
 	}
 	for _, s := range seeds {
 		f.Add(s)
 	}
 
 	f.Fuzz(func(t *testing.T, slot string) {
-		if len(slot) > 512 || bytes.ContainsAny([]byte(slot), "\n\r") {
+		if len(slot) > 512 || strings.ContainsAny(slot, "\n\r") {
 			return
 		}
-		singleSrc := "a: $'pre {{ " + slot + " }} post'\n"
-		tripleInlineSrc := "a: $'''pre {{ " + slot + " }} post'''\n"
+		wrapped := "{{ " + slot + " }}"
+		// An early }} leaves literal text with different escape rules in each form.
+		// Use the slot scanner so quoted and nested braces stay in the expression.
+		if strings.Contains(slot, "}}") {
+			start := Position{Line: 1, Column: 1}
+			source := newInterpolatedTripleSource(start, []byte("$"+wrapped))
+			if end, _, err := parseInterpolatedSlot(source, 0); err == nil {
+				wrapped = wrapped[:end]
+			}
+		}
+		singleSrc := "a: $'pre " + wrapped + " post'\n"
+		tripleInlineSrc := "a: $'''pre " + wrapped + " post'''\n"
 
 		f1, err1 := ParseSource("single.ub", []byte(singleSrc))
 		f2, err2 := ParseSource("triple.ub", []byte(tripleInlineSrc))
 		if (err1 == nil) != (err2 == nil) {
-			if bytes.Contains([]byte(slot), []byte("'")) {
+			if strings.Contains(slot, "'") {
 				return
 			}
 			t.Fatalf(
