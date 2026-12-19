@@ -1,0 +1,11 @@
+inputs: { a: { type: string } longer: { type: integer # count
+} }
+items: [1, { value: 2 # item
+}]
+result: fn(1, { value: 2 # argument
+})
+values: [for x in items : { value: x # body
+} when valid(x # filter
+)]
+block: {
+  a: 1 } # block

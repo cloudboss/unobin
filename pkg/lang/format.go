@@ -125,7 +125,7 @@ func (w *formatter) writeFields(fields []*Field, indent string, endOffset int) e
 				nextOffset = fields[k+1].S.Start.Offset
 			}
 			w.lastLine = w.fieldSourceEndLine(field, nextOffset)
-			w.flushTrailingOnLine(w.lastLine)
+			w.flushTrailingBefore(nextOffset)
 			w.buf.WriteByte('\n')
 		}
 		i = end
@@ -1140,16 +1140,16 @@ func (w *formatter) writeComprehension(c *Comprehension, indent string) error {
 		bodyStart = c.Key
 	}
 	if hasComments && c.Source != nil {
+		nextOffset := c.S.End.Offset - 1
+		if bodyStart != nil {
+			nextOffset, _ = w.exprSourceStart(bodyStart, c.Source.Span().Start.Offset)
+		}
 		if hasSource {
-			nextOffset := c.S.End.Offset - 1
-			if bodyStart != nil {
-				nextOffset, _ = w.exprSourceStart(bodyStart, c.Source.Span().Start.Offset)
-			}
 			w.lastLine = w.exprSourceEndLine(c.Source, nextOffset)
 		} else {
 			w.lastLine = valueEndLine(c.Source)
 		}
-		w.flushTrailingOnLine(w.lastLine)
+		w.flushTrailingBefore(nextOffset)
 	}
 	w.buf.WriteByte('\n')
 	if hasComments && bodyStart != nil && bodyStart.Span().Start.Offset > 0 {
@@ -1160,17 +1160,17 @@ func (w *formatter) writeComprehension(c *Comprehension, indent string) error {
 		return err
 	}
 	if hasComments && c.Value != nil {
+		nextOffset := c.S.End.Offset - 1
+		if c.Filter != nil {
+			filterStart, _ := w.exprSourceStart(c.Filter, c.Value.Span().Start.Offset)
+			nextOffset = w.comprehensionWhenOffset(c.Value.Span().Start.Offset, filterStart)
+		}
 		if hasSource {
-			nextOffset := c.S.End.Offset - 1
-			if c.Filter != nil {
-				filterStart, _ := w.exprSourceStart(c.Filter, c.Value.Span().Start.Offset)
-				nextOffset = w.comprehensionWhenOffset(c.Value.Span().Start.Offset, filterStart)
-			}
 			w.lastLine = w.exprSourceEndLine(c.Value, nextOffset)
 		} else {
 			w.lastLine = valueEndLine(c.Value)
 		}
-		w.flushTrailingOnLine(w.lastLine)
+		w.flushTrailingBefore(nextOffset)
 	}
 	if c.Filter != nil {
 		w.buf.WriteByte('\n')
@@ -1188,7 +1188,7 @@ func (w *formatter) writeComprehension(c *Comprehension, indent string) error {
 			} else {
 				w.lastLine = valueEndLine(c.Filter)
 			}
-			w.flushTrailingOnLine(w.lastLine)
+			w.flushTrailingBefore(c.S.End.Offset - 1)
 		}
 	}
 	w.buf.WriteByte('\n')
@@ -1964,16 +1964,16 @@ func (w *formatter) writeArrayPerLine(a *ArrayLit, indent, inner string) error {
 			return err
 		}
 		w.buf.WriteByte(',')
+		nextOffset := endOffset
+		if i+1 < len(a.Elements) {
+			nextOffset, _ = w.exprSourceStart(a.Elements[i+1], elem.Span().Start.Offset)
+		}
 		if hasSource {
-			nextOffset := endOffset
-			if i+1 < len(a.Elements) {
-				nextOffset, _ = w.exprSourceStart(a.Elements[i+1], elem.Span().Start.Offset)
-			}
 			w.lastLine = w.exprSourceEndLine(elem, nextOffset)
 		} else {
 			w.lastLine = valueEndLine(elem)
 		}
-		w.flushTrailingOnLine(w.lastLine)
+		w.flushTrailingBefore(nextOffset)
 		w.buf.WriteByte('\n')
 		minOffset = elem.Span().Start.Offset
 	}
@@ -2236,16 +2236,16 @@ func (w *formatter) writeCallArgsPerLine(c *Call, indent, inner string) error {
 			return err
 		}
 		w.buf.WriteByte(',')
+		nextOffset := endOffset
+		if i+1 < len(c.Args) {
+			nextOffset, _ = w.exprSourceStart(c.Args[i+1], arg.Span().Start.Offset)
+		}
 		if hasSource {
-			nextOffset := endOffset
-			if i+1 < len(c.Args) {
-				nextOffset, _ = w.exprSourceStart(c.Args[i+1], arg.Span().Start.Offset)
-			}
 			w.lastLine = w.exprSourceEndLine(arg, nextOffset)
 		} else {
 			w.lastLine = valueEndLine(arg)
 		}
-		w.flushTrailingOnLine(w.lastLine)
+		w.flushTrailingBefore(nextOffset)
 		w.buf.WriteByte('\n')
 		minOffset = arg.Span().Start.Offset
 	}
@@ -2522,7 +2522,7 @@ func (w *formatter) writeTypeObject(o *TypeObject, indent string) error {
 		}
 		if endLine > 0 {
 			w.lastLine = endLine
-			w.flushTrailingOnLine(w.lastLine)
+			w.flushTrailingBefore(nextOffset)
 		}
 		w.buf.WriteByte('\n')
 	}
@@ -2552,11 +2552,13 @@ func (w *formatter) flushBefore(target int, indent string) {
 	}
 }
 
-// flushTrailingOnLine emits any pending comments whose start line
-// matches the given source line as inline trailing comments,
-// separated from the preceding token by two spaces.
-func (w *formatter) flushTrailingOnLine(line int) {
-	for w.cIdx < len(w.comments) && w.comments[w.cIdx].S.Start.Line == line {
+// A comment on the same line can belong to the next item or follow a closing delimiter.
+func (w *formatter) flushTrailingBefore(nextOffset int) {
+	for w.cIdx < len(w.comments) {
+		start := w.comments[w.cIdx].S.Start
+		if start.Line != w.lastLine || (nextOffset > 0 && start.Offset >= nextOffset) {
+			return
+		}
 		w.buf.WriteString("  ")
 		w.buf.WriteString(w.comments[w.cIdx].Text)
 		w.cIdx++
